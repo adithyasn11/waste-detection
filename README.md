@@ -5,6 +5,7 @@ A FastAPI-based waste detection system using YOLOv8 with Supabase integration.
 ## 📋 Project Overview
 
 This project detects waste types in images using a trained YOLOv8 model:
+
 - **Classes**: General Waste, Plastic Bag, Plastic Bottle
 - **Backend**: FastAPI with Supabase integration
 - **ML Model**: Custom trained YOLOv8 model
@@ -15,6 +16,7 @@ This project detects waste types in images using a trained YOLOv8 model:
 ## 🚀 Quick Start Setup (for your friend)
 
 ### Prerequisites
+
 - **Python 3.8+** (Tested on Python 3.10)
 - **Git**
 - **pip** (Python package manager)
@@ -29,18 +31,21 @@ cd waste-management
 ### Step 2: Create Python Virtual Environment
 
 **On Windows (PowerShell):**
+
 ```powershell
 python -m venv backend\venv
 backend\venv\Scripts\Activate.ps1
 ```
 
 **On Windows (CMD):**
+
 ```cmd
 python -m venv backend\venv
 backend\venv\Scripts\activate.bat
 ```
 
 **On macOS/Linux:**
+
 ```bash
 python3 -m venv backend/venv
 source backend/venv/bin/activate
@@ -69,6 +74,7 @@ SUPABASE_KEY=your_supabase_publishable_key
 ```
 
 **To get Supabase credentials:**
+
 1. Go to [app.supabase.com](https://app.supabase.com)
 2. Create a new project or use existing one
 3. Go to **Settings → API**
@@ -79,12 +85,14 @@ SUPABASE_KEY=your_supabase_publishable_key
 The model weights are NOT included in git (saved in `.gitignore` to reduce repo size).
 
 **Option A: Use existing trained model**
+
 ```bash
 # The weights should be at: backend/../runs/detect/waste_v2/weights/best.pt
 # Ask you for the weights file or download from your training directory
 ```
 
 **Option B: Train a new model (Advanced)**
+
 ```bash
 # From the backend directory:
 python -c "from ultralytics import YOLO; YOLO('yolov8m.yaml').train(data='../dataset/data.yaml', epochs=100, img=640)"
@@ -98,6 +106,7 @@ python main.py
 ```
 
 Expected output:
+
 ```
 INFO:     Uvicorn running on http://127.0.0.1:8000
 INFO:     Application startup complete
@@ -106,22 +115,25 @@ INFO:     Application startup complete
 ### Step 7: Test the API
 
 **Health Check:**
+
 ```bash
 curl http://localhost:8000/
 ```
 
 **Upload Image for Detection:**
+
 ```bash
 curl -X POST "http://localhost:8000/detect" -F "file=@image.jpg"
 ```
 
 Response example:
+
 ```json
 {
   "total_objects": 2,
   "detections": [
-    {"class": "plastic_bottle", "confidence": 0.95},
-    {"class": "plastic_bag", "confidence": 0.87}
+    { "class": "plastic_bottle", "confidence": 0.95 },
+    { "class": "plastic_bag", "confidence": 0.87 }
   ]
 }
 ```
@@ -167,7 +179,9 @@ waste-management/
 ## ⚙️ Troubleshooting
 
 ### Issue: `ModuleNotFoundError: No module named 'fastapi'`
+
 **Solution:** Make sure virtual environment is activated and dependencies are installed:
+
 ```bash
 # Activate venv first
 # Then reinstall
@@ -175,21 +189,27 @@ pip install -r requirements.txt
 ```
 
 ### Issue: `CUDA out of memory` (GPU error)
+
 **Solution:** Use CPU mode by modifying the model loading:
+
 ```python
 # In backend/main.py, change:
 model = YOLO("../runs/detect/waste_v2/weights/best.pt").to('cpu')
 ```
 
 ### Issue: Model file not found
+
 **Solution:** Download/transfer the weights file:
+
 ```bash
 # Ask for best.pt from original developer
 # Place in: backend/../runs/detect/waste_v2/weights/best.pt
 ```
 
 ### Issue: Supabase connection fails
+
 **Solution:** Verify credentials in `.env`:
+
 ```bash
 # Check if SUPABASE_URL and SUPABASE_KEY are correct
 # Don't commit .env file with real credentials
@@ -208,15 +228,15 @@ model = YOLO("../runs/detect/waste_v2/weights/best.pt").to('cpu')
 
 ## 📦 Key Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `fastapi` | Web framework |
-| `ultralytics` | YOLOv8 model |
-| `python-dotenv` | Environment variables |
-| `supabase` | Database backend |
-| `opencv-python` | Image processing |
-| `torch`, `torchvision` | Deep learning |
-| `uvicorn` | ASGI server |
+| Package                | Purpose               |
+| ---------------------- | --------------------- |
+| `fastapi`              | Web framework         |
+| `ultralytics`          | YOLOv8 model          |
+| `python-dotenv`        | Environment variables |
+| `supabase`             | Database backend      |
+| `opencv-python`        | Image processing      |
+| `torch`, `torchvision` | Deep learning         |
+| `uvicorn`              | ASGI server           |
 
 ---
 
@@ -243,6 +263,7 @@ model = YOLO("../runs/detect/waste_v2/weights/best.pt").to('cpu')
 ## 📞 Support
 
 If your friend encounters issues:
+
 1. Check **Troubleshooting** section above
 2. Verify all dependencies are installed: `pip list`
 3. Ensure virtual environment is activated
@@ -255,7 +276,7 @@ If your friend encounters issues:
 
 - [ ] Clone repository
 - [ ] Create virtual environment
-- [ ] Install dependencies  
+- [ ] Install dependencies
 - [ ] Create `.env` from `.env.example`
 - [ ] Add Supabase credentials
 - [ ] Obtain/download model weights

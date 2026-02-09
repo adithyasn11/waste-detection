@@ -4,7 +4,7 @@ Before cloning the repository, your friend should have:
 
 ## ✅ System Requirements
 
-- [ ] **Git installed** 
+- [ ] **Git installed**
   - Check: `git --version`
   - Windows: https://git-scm.com/download/win
   - macOS: `brew install git` or https://git-scm.com/download/mac
@@ -42,9 +42,11 @@ Before cloning the repository, your friend should have:
 Before cloning, your friend needs to ask you for:
 
 1. **Model weights file** (missing from repo due to size)
+
    ```
    runs/detect/waste_v2/weights/best.pt
    ```
+
    - File size: ~149MB
    - Location: Place in the same path after cloning
 
