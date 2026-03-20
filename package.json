@@ -1,0 +1,11 @@
+{
+  "name": "waste-vision-ai",
+  "version": "1.0.0",
+  "description": "Intelligent Waste Detection System",
+  "scripts": {
+    "dev": "node run-dev.js",
+    "install:all": "cd backend && .\\venv\\Scripts\\python -m pip install -r requirements.txt && cd ../frontend && npm install"
+  },
+  "author": "",
+  "license": "MIT"
+}
