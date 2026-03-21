@@ -880,12 +880,71 @@ Step 5 → Create .env from .env.example (if missing)
 
 ---
 
-## Future Roadmap
+## Future Roadmap — Detailed Feature Plans
 
 > [!TIP]
-> The items below are organized by priority tiers. Each item includes the architectural impact and the files/modules that would need to be created or modified.
+> This roadmap has been enhanced with **detailed architectural diagrams, implementation specifications, and clear scopes** for each feature. Features are prioritized based on value, feasibility, and dependencies.
 
-### 🔴 Phase 1 — Core Infrastructure (Priority: Critical)
+---
+
+## 📋 Feature Planning Overview
+
+### Current State Assessment
+
+**✅ What We Have Now:**
+- Basic image upload and detection via POST /detect
+- Real-time YOLOv8m inference (3 classes)
+- Modern Next.js 16 frontend with drag-and-drop UI
+- Confidence scores and class identification
+- Detection results displayed in clean cards
+- Mock history page (UI ready, no backend)
+- FastAPI backend with CORS enabled
+- Model weights: 155MB YOLOv8m trained on 2,521 images
+
+**⏳ What's Partially Built:**
+- Supabase SDK installed, `.env` configured
+- Empty placeholder files for modular backend (`app/supabase_client.py`, etc.)
+- History page UI complete (mock data only)
+- About page with full project details
+
+**❌ What's Missing:**
+- No bounding box visualization on images
+- No persistent detection history (Supabase not connected)
+- No real-time camera detection
+- No batch processing
+- No analytics/insights dashboard
+- No user authentication
+- No rate limiting or caching
+- No deployment infrastructure
+
+---
+
+## 🎯 Feature Priority Matrix
+
+```mermaid
+quadrant-chart
+    title Feature Value vs. Implementation Effort
+    x-axis Low Effort --> High Effort
+    y-axis Low Value --> High Value
+    quadrant-1 Quick Wins
+    quadrant-2 Major Projects
+    quadrant-3 Fill-Ins
+    quadrant-4 Hard Sells
+
+    Bounding Box Viz: [0.25, 0.85]
+    Supabase History: [0.35, 0.90]
+    Confidence Sliders: [0.15, 0.65]
+    Real-time Camera: [0.70, 0.80]
+    Analytics Dashboard: [0.55, 0.75]
+    Batch Processing: [0.40, 0.70]
+    User Auth: [0.60, 0.65]
+    Mobile App: [0.85, 0.85]
+    IoT Integration: [0.90, 0.70]
+```
+
+---
+
+## 🔴 Phase 1 — Core Infrastructure (Priority: Critical)
 
 #### 1.1 Backend Modularization
 Refactor the monolithic `backend/main.py` into a proper package structure with separation of concerns.
@@ -997,113 +1056,1353 @@ Extend the API to return full bounding box coordinates for visualization.
 
 ---
 
-### 🟠 Phase 2 — Enhanced Frontend (Priority: High)
-
-#### 2.1 Bounding Box Visualization
-Overlay detected bounding boxes directly on the uploaded image using HTML5 Canvas.
-
-**Features:**
-- Color-coded boxes per waste class
-- Confidence labels on each box
-- Interactive hover/click to highlight specific detections
-- Zoom & pan support for large images
-
-#### 2.2 Detection History Dashboard
-A paginated dashboard showing all past detections with filtering and search.
-
-**Components:**
-- Detection history table with thumbnails
-- Class filter dropdown
-- Date range picker
-- Export to CSV functionality
-- Statistics cards (total scans, most common waste type, etc.)
-
-#### 2.3 Real-Time Camera Feed
-WebRTC-based live camera input for real-time waste detection.
-
-**Architecture:**
-```mermaid
-graph LR
-    CAM["Webcam Stream"] --> CANVAS["Canvas Capture"]
-    CANVAS -->|"Frame every 2s"| WS["WebSocket"]
-    WS --> YOLO["YOLOv8 Inference"]
-    YOLO --> OVERLAY["BBox Overlay"]
-    OVERLAY --> DISPLAY["Live Display"]
-```
-
-#### 2.4 Multi-Language Support (i18n)
-Internationalization for the UI to support multiple languages.
+### 🟠 Phase 2 — Enhanced Frontend & Visualization (Priority: High)
 
 ---
 
-### 🟡 Phase 3 — Advanced Features (Priority: Medium)
+#### 2.1 Bounding Box Visualization 📦
 
-> [!NOTE]
-> The current **YOLOv8m model is frozen** — no retraining or model changes are planned. All future ML work focuses on how we **use** and **present** the existing model's output, not on modifying the model itself.
+**🎯 Goal:** Overlay detected bounding boxes directly on uploaded images with interactive visualization.
 
-#### 3.1 Supabase-Backed Detection History
-Connect the history page (already built in Next.js) to real Supabase data.
+**📊 Value Proposition:**
+- Users can **see exactly where** waste objects are located
+- Improves trust in AI predictions
+- Makes detection results more actionable for cleanup efforts
+- Enables screenshot sharing with visual proof
 
-**API routes to create:**
-```typescript
-// src/app/api/detections/route.ts
-GET  /api/detections          → Paginated history list from Supabase
-DELETE /api/detections/:id    → Remove a detection record
-```
-
-**Supabase tables:**
-```sql
-CREATE TABLE detections (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  image_url TEXT,
-  total_objects INT,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-CREATE TABLE detection_items (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  detection_id UUID REFERENCES detections(id),
-  class_name TEXT,
-  confidence FLOAT
-);
-```
-
-#### 3.2 Batch Image Processing API
-Accept multiple images in a single request for bulk detection without retraining.
-
-```
-POST /detect/batch
-Content-Type: multipart/form-data
-files: [image1.jpg, image2.jpg, ...]
-```
-
-#### 3.3 Configurable Confidence Threshold
-Expose confidence and NMS IoU thresholds as API query params (no model changes needed).
-
-```
-POST /detect?min_confidence=0.5&iou_threshold=0.45
-```
-
-Frontend slider in the detect page to let users tune these thresholds interactively.
-
-#### 3.4 Real-Time Camera Detection
-WebRTC-based live webcam input — captures frames every 2s and sends to `/detect`.
+**🏗️ Architecture:**
 
 ```mermaid
-graph LR
-    CAM["Webcam Stream"] --> CANVAS["Canvas Capture"]
-    CANVAS -->|"Frame every 2s"| DETECT["/detect API"]
-    DETECT --> OVERLAY["BBox Overlay"]
-    OVERLAY --> DISPLAY["Live Display"]
+graph TD
+    subgraph Frontend["Frontend Layer"]
+        IMG["Uploaded Image<br/><img>"]
+        CANVAS["HTML5 Canvas Overlay"]
+        BBOX_DATA["BBox Coordinates<br/>from API"]
+    end
+    
+    subgraph Backend["Backend Layer"]
+        API["/detect endpoint"]
+        YOLO["YOLOv8 Model"]
+        EXTRACT["Extract bbox coords<br/>x1, y1, x2, y2"]
+    end
+    
+    subgraph UI["User Interactions"]
+        HOVER["Hover to highlight"]
+        CLICK["Click to focus"]
+        ZOOM["Zoom & Pan controls"]
+    end
+    
+    API --> YOLO
+    YOLO --> EXTRACT
+    EXTRACT -->|"Enhanced JSON"| BBOX_DATA
+    BBOX_DATA --> CANVAS
+    IMG --> CANVAS
+    CANVAS --> HOVER
+    CANVAS --> CLICK
+    CANVAS --> ZOOM
+    
+    style Frontend fill:#1a1a2e,stroke:#667eea,color:#e0e0ff
+    style Backend fill:#16213e,stroke:#e94560,color:#e0e0ff
+    style UI fill:#0f3460,stroke:#06d6a0,color:#e0e0ff
 ```
 
-#### 3.5 Analytics Dashboard Page
-A `/analytics` page showing aggregated insights from detection history:
-- Waste type distribution (pie / donut chart)
-- Detection volume over time (line chart)
-- Average confidence trends
-- Top waste hotspots if geo-tagged
+**📝 Implementation Specifications:**
 
-Library: **Recharts** or **Chart.js** (lightweight, no extra backend needed).
+**Backend Changes:**
+```python
+# backend/main.py - Enhanced detection response
+@app.post("/detect")
+async def detect_image(file: UploadFile = File(...)):
+    # ... existing code ...
+    
+    results = model(file_path)
+    image_height, image_width = results[0].orig_shape
+    
+    detections = []
+    for box in results[0].boxes:
+        x1, y1, x2, y2 = box.xyxy[0].tolist()  # Absolute pixel coordinates
+        detections.append({
+            "class": model.names[int(box.cls)],
+            "confidence": float(box.conf),
+            "bbox": {
+                "x1": int(x1), "y1": int(y1),
+                "x2": int(x2), "y2": int(y2),
+                "width": int(x2 - x1),
+                "height": int(y2 - y1)
+            }
+        })
+    
+    return {
+        "total_objects": len(detections),
+        "detections": detections,
+        "image_url": f"/uploads/{file_id}.jpg",
+        "image_dimensions": {
+            "width": image_width,
+            "height": image_height
+        }
+    }
+```
+
+**Frontend Component:**
+```typescript
+// frontend/src/components/BBoxCanvas.tsx
+interface BBoxCanvasProps {
+  imageUrl: string;
+  imageDimensions: { width: number; height: number };
+  detections: Array<{
+    class: string;
+    confidence: number;
+    bbox: { x1: number; y1: number; x2: number; y2: number };
+  }>;
+}
+
+export function BBoxCanvas({ imageUrl, imageDimensions, detections }: BBoxCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [scale, setScale] = useState(1);
+  
+  // Draw image and bounding boxes on canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.src = imageUrl;
+    
+    img.onload = () => {
+      // Scale canvas to fit container while maintaining aspect ratio
+      const containerWidth = canvas.parentElement?.clientWidth || 800;
+      const scaleFactor = containerWidth / imageDimensions.width;
+      
+      canvas.width = imageDimensions.width * scaleFactor;
+      canvas.height = imageDimensions.height * scaleFactor;
+      
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      
+      // Draw bounding boxes
+      detections.forEach((det, idx) => {
+        const { x1, y1, x2, y2 } = det.bbox;
+        const color = CLASS_COLORS[det.class] || '#667eea';
+        const isSelected = idx === selectedIndex;
+        
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isSelected ? 4 : 2;
+        ctx.strokeRect(
+          x1 * scaleFactor, y1 * scaleFactor,
+          (x2 - x1) * scaleFactor, (y2 - y1) * scaleFactor
+        );
+        
+        // Draw label background
+        const label = `${det.class} ${(det.confidence * 100).toFixed(0)}%`;
+        ctx.font = '14px Inter';
+        const textWidth = ctx.measureText(label).width;
+        ctx.fillStyle = color;
+        ctx.fillRect(x1 * scaleFactor, y1 * scaleFactor - 24, textWidth + 12, 22);
+        
+        // Draw label text
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x1 * scaleFactor + 6, y1 * scaleFactor - 8);
+      });
+    };
+  }, [imageUrl, detections, selectedIndex, scale]);
+  
+  return (
+    <div className={styles.bboxContainer}>
+      <canvas ref={canvasRef} onClick={(e) => handleCanvasClick(e)} />
+      <div className={styles.controls}>
+        <button onClick={() => setScale(s => Math.min(s + 0.2, 3))}>🔍 Zoom In</button>
+        <button onClick={() => setScale(s => Math.max(s - 0.2, 0.5))}>🔍 Zoom Out</button>
+        <button onClick={() => { setScale(1); setSelectedIndex(null); }}>↺ Reset</button>
+      </div>
+    </div>
+  );
+}
+```
+
+**✨ Features:**
+- ✅ Color-coded boxes per waste class (orange for general_waste, red for plastic_bag, blue for plastic_bottle)
+- ✅ Confidence labels overlaid on each box
+- ✅ Click-to-highlight specific detection
+- ✅ Zoom controls (0.5x to 3x)
+- ✅ Pan support for large zoomed images
+- ✅ Responsive scaling to fit container
+- ✅ Export annotated image as PNG
+
+**📦 Files to Create/Modify:**
+- `backend/main.py` — Add bbox coordinates to response
+- `frontend/src/components/BBoxCanvas.tsx` — New canvas component
+- `frontend/src/components/BBoxCanvas.module.css` — Styling
+- `frontend/src/app/page.tsx` — Integrate canvas in results section
+
+**🎯 Success Metrics:**
+- Users can see bounding boxes on 100% of detections
+- Click-to-highlight works smoothly
+- Canvas renders in <500ms after detection
+
+---
+
+#### 2.2 Supabase Detection History Integration 🗄️
+
+**🎯 Goal:** Connect the existing history page to real Supabase database for persistent detection storage.
+
+**📊 Value Proposition:**
+- Permanent record of all detections
+- Search and filter past detections
+- Track waste trends over time
+- Enable multi-user support (future)
+
+**🏗️ Database Schema:**
+
+```sql
+-- Supabase SQL Schema
+
+-- Main detections table
+CREATE TABLE detections (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id UUID,  -- Future: link to auth.users
+    image_url TEXT NOT NULL,
+    image_path TEXT NOT NULL,
+    image_width INTEGER,
+    image_height INTEGER,
+    total_objects INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    metadata JSONB  -- Future: geo-location, device info, etc.
+);
+
+-- Individual detection items (one row per detected object)
+CREATE TABLE detection_items (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    detection_id UUID REFERENCES detections(id) ON DELETE CASCADE,
+    class_name TEXT NOT NULL CHECK (class_name IN ('general_waste', 'plastic_bag', 'plastic_bottle')),
+    confidence FLOAT NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+    bbox_x1 FLOAT,
+    bbox_y1 FLOAT,
+    bbox_x2 FLOAT,
+    bbox_y2 FLOAT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Indexes for fast querying
+CREATE INDEX idx_detections_created_at ON detections(created_at DESC);
+CREATE INDEX idx_detections_user ON detections(user_id);
+CREATE INDEX idx_detection_items_class ON detection_items(class_name);
+CREATE INDEX idx_detection_items_detection_id ON detection_items(detection_id);
+
+-- Analytics view for dashboard
+CREATE VIEW detection_analytics AS
+SELECT
+    DATE(d.created_at) as date,
+    COUNT(DISTINCT d.id) as total_scans,
+    SUM(d.total_objects) as total_objects,
+    AVG(d.total_objects) as avg_objects_per_scan,
+    COUNT(CASE WHEN di.class_name = 'general_waste' THEN 1 END) as general_waste_count,
+    COUNT(CASE WHEN di.class_name = 'plastic_bag' THEN 1 END) as plastic_bag_count,
+    COUNT(CASE WHEN di.class_name = 'plastic_bottle' THEN 1 END) as plastic_bottle_count,
+    AVG(di.confidence) as avg_confidence
+FROM detections d
+LEFT JOIN detection_items di ON d.id = di.detection_id
+GROUP BY DATE(d.created_at)
+ORDER BY date DESC;
+```
+
+**🏗️ Data Flow Architecture:**
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant FastAPI
+    participant Supabase
+    participant Storage
+    
+    User->>Frontend: Upload image
+    Frontend->>FastAPI: POST /detect
+    FastAPI->>FastAPI: Save to local uploads/
+    FastAPI->>FastAPI: Run YOLOv8 inference
+    FastAPI->>Supabase: INSERT into detections table
+    FastAPI->>Supabase: INSERT detection_items (batch)
+    Supabase-->>FastAPI: Return detection_id
+    FastAPI-->>Frontend: JSON response + detection_id
+    Frontend->>Frontend: Display results
+    
+    Note over User,Frontend: Later: View History
+    User->>Frontend: Navigate to /history
+    Frontend->>FastAPI: GET /api/detections?page=1&limit=20
+    FastAPI->>Supabase: SELECT with pagination
+    Supabase-->>FastAPI: Detection records + items
+    FastAPI-->>Frontend: Formatted JSON
+    Frontend->>Frontend: Render history cards
+```
+
+**📝 Backend Implementation:**
+
+```python
+# backend/app/supabase_client.py
+from supabase import create_client, Client
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+async def save_detection(image_url: str, image_path: str, 
+                        total_objects: int, detections: list,
+                        image_width: int, image_height: int) -> str:
+    """Save detection to Supabase and return detection_id"""
+    
+    # Insert main detection record
+    detection_data = {
+        "image_url": image_url,
+        "image_path": image_path,
+        "image_width": image_width,
+        "image_height": image_height,
+        "total_objects": total_objects
+    }
+    
+    result = supabase.table("detections").insert(detection_data).execute()
+    detection_id = result.data[0]["id"]
+    
+    # Insert detection items (batch)
+    if detections:
+        items = [
+            {
+                "detection_id": detection_id,
+                "class_name": det["class"],
+                "confidence": det["confidence"],
+                "bbox_x1": det.get("bbox", {}).get("x1"),
+                "bbox_y1": det.get("bbox", {}).get("y1"),
+                "bbox_x2": det.get("bbox", {}).get("x2"),
+                "bbox_y2": det.get("bbox", {}).get("y2")
+            }
+            for det in detections
+        ]
+        supabase.table("detection_items").insert(items).execute()
+    
+    return detection_id
+
+async def get_detection_history(page: int = 1, limit: int = 20, 
+                                class_filter: str = None):
+    """Get paginated detection history with optional class filter"""
+    
+    offset = (page - 1) * limit
+    
+    query = supabase.table("detections") \
+        .select("*, detection_items(*)") \
+        .order("created_at", desc=True) \
+        .range(offset, offset + limit - 1)
+    
+    if class_filter and class_filter != "all":
+        if class_filter == "clean":
+            query = query.eq("total_objects", 0)
+        else:
+            # Filter by class in detection_items
+            query = query.filter("detection_items.class_name", "eq", class_filter)
+    
+    result = query.execute()
+    return result.data
+
+async def delete_detection(detection_id: str):
+    """Delete detection record (cascade deletes detection_items)"""
+    supabase.table("detections").delete().eq("id", detection_id).execute()
+```
+
+```python
+# backend/main.py - Updated endpoint
+from app.supabase_client import save_detection, get_detection_history
+
+@app.post("/detect")
+async def detect_image(file: UploadFile = File(...)):
+    # ... existing detection code ...
+    
+    # Save to Supabase
+    detection_id = await save_detection(
+        image_url=f"/uploads/{file_id}.jpg",
+        image_path=file_path,
+        total_objects=len(detections),
+        detections=detections,
+        image_width=image_width,
+        image_height=image_height
+    )
+    
+    return {
+        "detection_id": detection_id,
+        "total_objects": len(detections),
+        "detections": detections,
+        "image_url": f"/uploads/{file_id}.jpg"
+    }
+
+@app.get("/api/detections")
+async def list_detections(page: int = 1, limit: int = 20, 
+                          filter: str = "all"):
+    """Get detection history with pagination and filtering"""
+    history = await get_detection_history(page, limit, filter)
+    return {"data": history, "page": page, "limit": limit}
+
+@app.delete("/api/detections/{detection_id}")
+async def remove_detection(detection_id: str):
+    """Delete a detection record"""
+    await delete_detection(detection_id)
+    return {"status": "deleted", "id": detection_id}
+```
+
+**Frontend Integration:**
+```typescript
+// frontend/src/app/history/page.tsx - Updated
+'use client';
+
+import { useState, useEffect } from 'react';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+export default function HistoryPage() {
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  
+  useEffect(() => {
+    fetchHistory();
+  }, [filter, page]);
+  
+  async function fetchHistory() {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/detections?page=${page}&limit=20&filter=${filter}`);
+      const data = await res.json();
+      setHistory(data.data);
+    } catch (err) {
+      console.error('Failed to fetch history:', err);
+    } finally {
+      setLoading(false);
+    }
+  }
+  
+  async function deleteDetection(id: string) {
+    if (!confirm('Delete this detection?')) return;
+    await fetch(`${API_URL}/api/detections/${id}`, { method: 'DELETE' });
+    fetchHistory(); // Refresh list
+  }
+  
+  // ... render history cards with real data ...
+}
+```
+
+**📦 Files to Create/Modify:**
+- `backend/app/supabase_client.py` — Database operations
+- `backend/main.py` — Add `/api/detections` endpoints
+- `frontend/src/app/history/page.tsx` — Replace mock data with API calls
+- **Supabase Dashboard** — Create tables using SQL schema above
+
+**🎯 Success Metrics:**
+- 100% of detections saved to Supabase
+- History page loads in <2s with 20 records
+- Filter/pagination works smoothly
+- Delete function removes records
+
+---
+
+#### 2.3 Real-Time Camera Detection 📹
+
+**🎯 Goal:** Enable live webcam detection for continuous waste monitoring.
+
+**📊 Value Proposition:**
+- Monitor waste bins in real-time
+- No need to save/upload images manually
+- Perfect for kiosks and public installations
+- Enables live demo experiences
+
+**🏗️ Architecture:**
+
+```mermaid
+graph TD
+    subgraph Browser["Browser"]
+        CAM["navigator.mediaDevices<br/>getUserMedia()"]
+        VIDEO["<video> element<br/>live stream"]
+        CANVAS["Canvas capture<br/>every 2 seconds"]
+        BLOB["Image Blob<br/>JPEG 80% quality"]
+    end
+    
+    subgraph Network["Network Layer"]
+        FORMDATA["FormData<br/>multipart upload"]
+        API["/detect API"]
+    end
+    
+    subgraph Processing["Backend Processing"]
+        YOLO["YOLOv8 Inference"]
+        RESPONSE["JSON Response"]
+    end
+    
+    subgraph UI["Live UI"]
+        OVERLAY["BBox Overlay<br/>on video"]
+        DETECTIONS["Detection Feed<br/>scrollable list"]
+    end
+    
+    CAM --> VIDEO
+    VIDEO --> CANVAS
+    CANVAS -->|"setInterval 2s"| BLOB
+    BLOB --> FORMDATA
+    FORMDATA --> API
+    API --> YOLO
+    YOLO --> RESPONSE
+    RESPONSE --> OVERLAY
+    RESPONSE --> DETECTIONS
+    
+    style Browser fill:#1a1a2e,stroke:#667eea,color:#e0e0ff
+    style Network fill:#16213e,stroke:#764ba2,color:#e0e0ff
+    style Processing fill:#0f3460,stroke:#e94560,color:#e0e0ff
+    style UI fill:#0f1a0f,stroke:#06d6a0,color:#e0e0ff
+```
+
+**📝 Implementation:**
+
+```typescript
+// frontend/src/components/LiveCamera.tsx
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import styles from './LiveCamera.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+export function LiveCamera() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [detections, setDetections] = useState<any[]>([]);
+  const [fps, setFps] = useState(0);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { width: 1280, height: 720, facingMode: 'environment' } 
+      });
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+        setIsStreaming(true);
+        startDetectionLoop();
+      }
+    } catch (err) {
+      alert('Camera access denied. Please enable camera permissions.');
+    }
+  }
+  
+  function stopCamera() {
+    const video = videoRef.current;
+    if (video && video.srcObject) {
+      const stream = video.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+    }
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    setIsStreaming(false);
+  }
+  
+  function startDetectionLoop() {
+    let lastTime = Date.now();
+    intervalRef.current = setInterval(async () => {
+      await captureAndDetect();
+      const now = Date.now();
+      setFps(Math.round(1000 / (now - lastTime)));
+      lastTime = now;
+    }, 2000); // Capture every 2 seconds
+  }
+  
+  async function captureAndDetect() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+    
+    // Draw video frame to canvas
+    const ctx = canvas.getContext('2d');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    
+    // Convert canvas to blob
+    const blob = await new Promise<Blob>((resolve) => {
+      canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.8);
+    });
+    
+    // Send to API
+    const formData = new FormData();
+    formData.append('file', blob, 'frame.jpg');
+    
+    try {
+      const res = await fetch(`${API_URL}/detect`, { method: 'POST', body: formData });
+      const data = await res.json();
+      
+      // Add to detection feed (keep last 20)
+      setDetections(prev => [
+        { ...data, timestamp: new Date().toISOString() },
+        ...prev.slice(0, 19)
+      ]);
+    } catch (err) {
+      console.error('Detection failed:', err);
+    }
+  }
+  
+  useEffect(() => {
+    return () => stopCamera(); // Cleanup on unmount
+  }, []);
+  
+  return (
+    <div className={styles.container}>
+      <div className={styles.videoArea}>
+        <video ref={videoRef} className={styles.video} playsInline />
+        <canvas ref={canvasRef} style={{ display: 'none' }} />
+        
+        {isStreaming && (
+          <div className={styles.statsOverlay}>
+            <span className={styles.liveIndicator}>🔴 LIVE</span>
+            <span>FPS: {fps}</span>
+          </div>
+        )}
+        
+        {!isStreaming && (
+          <div className={styles.startOverlay}>
+            <button onClick={startCamera} className={styles.startBtn}>
+              📹 Start Live Detection
+            </button>
+          </div>
+        )}
+        
+        {isStreaming && (
+          <button onClick={stopCamera} className={styles.stopBtn}>
+            ⏹ Stop Camera
+          </button>
+        )}
+      </div>
+      
+      <div className={styles.detectionFeed}>
+        <h3>Detection Feed</h3>
+        {detections.map((det, i) => (
+          <div key={i} className={styles.feedItem}>
+            <span className={styles.feedTime}>
+              {new Date(det.timestamp).toLocaleTimeString()}
+            </span>
+            <span className={styles.feedCount}>
+              {det.total_objects} object{det.total_objects !== 1 ? 's' : ''}
+            </span>
+            <div className={styles.feedClasses}>
+              {det.detections.map((d, j) => (
+                <span key={j} className={styles.feedClass}>
+                  {d.class} {Math.round(d.confidence * 100)}%
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+**📦 Files to Create:**
+- `frontend/src/components/LiveCamera.tsx` — Camera component
+- `frontend/src/components/LiveCamera.module.css` — Styling
+- `frontend/src/app/live/page.tsx` — New live detection page
+- Add navigation link in `Navbar.tsx`
+
+**🎯 Success Metrics:**
+- Camera initializes in <2s
+- Stable 0.5 FPS detection rate (every 2 seconds)
+- Detection feed updates in real-time
+- No memory leaks after 10+ minutes running
+
+---
+
+#### 2.4 Interactive Confidence Threshold Slider 🎚️
+
+**🎯 Goal:** Let users adjust confidence threshold in real-time to filter low-confidence detections.
+
+**📊 Value Proposition:**
+- Users can tune precision vs. recall trade-off
+- Reduces false positives for critical applications
+- Educational: shows how confidence affects results
+
+**Implementation:**
+```typescript
+// frontend/src/app/page.tsx - Add slider
+const [minConfidence, setMinConfidence] = useState(0.25);
+
+// Filter detections based on threshold
+const filteredDetections = result?.detections.filter(
+  d => d.confidence >= minConfidence
+) || [];
+
+// UI Component
+<div className={styles.confidenceControl}>
+  <label>Min Confidence: {(minConfidence * 100).toFixed(0)}%</label>
+  <input 
+    type="range" 
+    min="0" 
+    max="1" 
+    step="0.05"
+    value={minConfidence}
+    onChange={(e) => setMinConfidence(parseFloat(e.target.value))}
+  />
+  <span className={styles.filtered}>
+    Showing {filteredDetections.length} of {result?.detections.length}
+  </span>
+</div>
+```
+
+**Backend Enhancement (Optional):**
+```python
+# Allow threshold as query param
+@app.post("/detect")
+async def detect_image(file: UploadFile = File(...), 
+                       min_conf: float = 0.25):
+    results = model(file_path, conf=min_conf)  # YOLOv8 built-in filtering
+    # ...
+```
+
+---
+
+### 🟡 Phase 3 — Advanced Features & Analytics (Priority: Medium)
+
+---
+
+### 🟡 Phase 3 — Advanced Features & Analytics (Priority: Medium)
+
+---
+
+#### 3.1 Analytics Dashboard 📊
+
+**🎯 Goal:** Visualize detection trends, waste composition, and usage statistics.
+
+**📊 Value Proposition:**
+- Identify waste accumulation patterns
+- Track cleanup effectiveness over time
+- Data-driven decision making for waste management
+- Export reports for stakeholders
+
+**🏗️ Dashboard Architecture:**
+
+```mermaid
+graph TD
+    subgraph Data["Data Sources"]
+        SUPABASE["Supabase<br/>detection_analytics view"]
+        REALTIME["Real-time aggregations<br/>Last 24h cache"]
+    end
+    
+    subgraph Backend["Backend API"]
+        STATS["/api/analytics/stats<br/>Overall metrics"]
+        TRENDS["/api/analytics/trends<br/>Time-series data"]
+        COMPOSITION["/api/analytics/composition<br/>Class breakdown"]
+    end
+    
+    subgraph Frontend["Dashboard UI"]
+        CARDS["Stat Cards<br/>Total scans, objects, avg"]
+        PIE["Pie Chart<br/>Waste composition"]
+        LINE["Line Chart<br/>Detection volume over time"]
+        BAR["Bar Chart<br/>Detections by class"]
+        HEATMAP["Calendar Heatmap<br/>Daily activity"]
+    end
+    
+    SUPABASE --> STATS
+    SUPABASE --> TRENDS
+    SUPABASE --> COMPOSITION
+    REALTIME --> STATS
+    
+    STATS --> CARDS
+    COMPOSITION --> PIE
+    TRENDS --> LINE
+    COMPOSITION --> BAR
+    TRENDS --> HEATMAP
+    
+    style Data fill:#1a1a2e,stroke:#667eea,color:#e0e0ff
+    style Backend fill:#16213e,stroke:#764ba2,color:#e0e0ff
+    style Frontend fill:#0f3460,stroke:#06d6a0,color:#e0e0ff
+```
+
+**📝 Backend Analytics API:**
+
+```python
+# backend/app/analytics.py
+from datetime import datetime, timedelta
+from typing import Optional
+
+async def get_overall_stats(days: int = 30):
+    """Get overall statistics for the last N days"""
+    cutoff = datetime.now() - timedelta(days=days)
+    
+    query = supabase.table("detections") \
+        .select("*, detection_items(*)") \
+        .gte("created_at", cutoff.isoformat())
+    
+    data = query.execute().data
+    
+    total_scans = len(data)
+    total_objects = sum(d["total_objects"] for d in data)
+    avg_objects = total_objects / total_scans if total_scans > 0 else 0
+    
+    # Class breakdown
+    all_items = [item for d in data for item in d["detection_items"]]
+    class_counts = {}
+    for item in all_items:
+        cls = item["class_name"]
+        class_counts[cls] = class_counts.get(cls, 0) + 1
+    
+    return {
+        "period_days": days,
+        "total_scans": total_scans,
+        "total_objects": total_objects,
+        "avg_objects_per_scan": round(avg_objects, 2),
+        "class_breakdown": class_counts,
+        "most_common_class": max(class_counts, key=class_counts.get) if class_counts else None
+    }
+
+async def get_time_series(days: int = 30, granularity: str = "day"):
+    """Get detection trends over time"""
+    cutoff = datetime.now() - timedelta(days=days)
+    
+    # Use the analytics view for pre-aggregated data
+    query = supabase.table("detection_analytics") \
+        .select("*") \
+        .gte("date", cutoff.date().isoformat()) \
+        .order("date", desc=False)
+    
+    data = query.execute().data
+    
+    return {
+        "granularity": granularity,
+        "data_points": [
+            {
+                "date": row["date"],
+                "scans": row["total_scans"],
+                "objects": row["total_objects"],
+                "avg_objects": row["avg_objects_per_scan"],
+                "general_waste": row["general_waste_count"],
+                "plastic_bag": row["plastic_bag_count"],
+                "plastic_bottle": row["plastic_bottle_count"]
+            }
+            for row in data
+        ]
+    }
+
+# backend/main.py - Add analytics endpoints
+@app.get("/api/analytics/stats")
+async def analytics_stats(days: int = 30):
+    return await get_overall_stats(days)
+
+@app.get("/api/analytics/trends")
+async def analytics_trends(days: int = 30):
+    return await get_time_series(days)
+
+@app.get("/api/analytics/export")
+async def export_analytics(days: int = 30, format: str = "csv"):
+    """Export analytics data as CSV or JSON"""
+    data = await get_time_series(days)
+    
+    if format == "csv":
+        # Convert to CSV format
+        import csv
+        from io import StringIO
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=data["data_points"][0].keys())
+        writer.writeheader()
+        writer.writerows(data["data_points"])
+        return Response(content=output.getvalue(), media_type="text/csv")
+    
+    return data
+```
+
+**Dashboard UI Components:**
+
+```typescript
+// frontend/src/app/analytics/page.tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { LineChart, Line, PieChart, Pie, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
+import styles from './page.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+export default function AnalyticsPage() {
+  const [stats, setStats] = useState(null);
+  const [trends, setTrends] = useState(null);
+  const [period, setPeriod] = useState(30);
+  const [loading, setLoading] = useState(true);
+  
+  useEffect(() => {
+    fetchAnalytics();
+  }, [period]);
+  
+  async function fetchAnalytics() {
+    setLoading(true);
+    try {
+      const [statsRes, trendsRes] = await Promise.all([
+        fetch(`${API_URL}/api/analytics/stats?days=${period}`),
+        fetch(`${API_URL}/api/analytics/trends?days=${period}`)
+      ]);
+      
+      setStats(await statsRes.json());
+      setTrends(await trendsRes.json());
+    } catch (err) {
+      console.error('Failed to fetch analytics:', err);
+    } finally {
+      setLoading(false);
+    }
+  }
+  
+  if (loading) return <div className={styles.loading}>Loading analytics...</div>;
+  
+  // Prepare pie chart data
+  const pieData = stats?.class_breakdown ? 
+    Object.entries(stats.class_breakdown).map(([name, value]) => ({
+      name: name.replace('_', ' ').toUpperCase(),
+      value
+    })) : [];
+  
+  return (
+    <div className={styles.page}>
+      <section className={styles.header}>
+        <h1>Analytics <span className={styles.accent}>Dashboard</span></h1>
+        <div className={styles.periodSelector}>
+          {[7, 30, 90, 365].map(days => (
+            <button 
+              key={days}
+              className={period === days ? styles.active : ''}
+              onClick={() => setPeriod(days)}
+            >
+              {days}d
+            </button>
+          ))}
+        </div>
+      </section>
+      
+      {/* Summary Cards */}
+      <div className={styles.statsGrid}>
+        <div className={styles.statCard}>
+          <div className={styles.statIcon}>📊</div>
+          <div className={styles.statValue}>{stats?.total_scans || 0}</div>
+          <div className={styles.statLabel}>Total Scans</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statIcon}>🎯</div>
+          <div className={styles.statValue}>{stats?.total_objects || 0}</div>
+          <div className={styles.statLabel}>Objects Detected</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statIcon}>📈</div>
+          <div className={styles.statValue}>{stats?.avg_objects_per_scan || 0}</div>
+          <div className={styles.statLabel}>Avg per Scan</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statIcon}>🏆</div>
+          <div className={styles.statValue}>{stats?.most_common_class || 'N/A'}</div>
+          <div className={styles.statLabel}>Most Common</div>
+        </div>
+      </div>
+      
+      {/* Waste Composition Pie Chart */}
+      <div className={styles.chartCard}>
+        <h2>Waste Composition</h2>
+        <PieChart width={500} height={300}>
+          <Pie
+            data={pieData}
+            dataKey="value"
+            nameKey="name"
+            cx="50%"
+            cy="50%"
+            outerRadius={100}
+            fill="#667eea"
+            label
+          />
+          <Tooltip />
+          <Legend />
+        </PieChart>
+      </div>
+      
+      {/* Detection Trends Line Chart */}
+      <div className={styles.chartCard}>
+        <h2>Detection Trends</h2>
+        <LineChart width={800} height={300} data={trends?.data_points || []}>
+          <XAxis dataKey="date" />
+          <YAxis />
+          <Tooltip />
+          <Legend />
+          <Line type="monotone" dataKey="scans" stroke="#667eea" name="Scans" />
+          <Line type="monotone" dataKey="objects" stroke="#e94560" name="Objects" />
+        </LineChart>
+      </div>
+      
+      {/* Class Distribution Bar Chart */}
+      <div className={styles.chartCard}>
+        <h2>Detections by Class</h2>
+        <BarChart width={600} height={300} data={trends?.data_points || []}>
+          <XAxis dataKey="date" />
+          <YAxis />
+          <Tooltip />
+          <Legend />
+          <Bar dataKey="general_waste" fill="#f59e0b" name="General Waste" />
+          <Bar dataKey="plastic_bag" fill="#ef4444" name="Plastic Bag" />
+          <Bar dataKey="plastic_bottle" fill="#3b82f6" name="Plastic Bottle" />
+        </BarChart>
+      </div>
+      
+      {/* Export Button */}
+      <div className={styles.exportSection}>
+        <button 
+          onClick={() => window.open(`${API_URL}/api/analytics/export?days=${period}&format=csv`)}
+          className={styles.exportBtn}
+        >
+          📥 Export as CSV
+        </button>
+      </div>
+    </div>
+  );
+}
+```
+
+**📦 Dependencies to Add:**
+```bash
+cd frontend
+npm install recharts  # Charting library
+```
+
+**📦 Files to Create/Modify:**
+- `backend/app/analytics.py` — Analytics functions
+- `backend/main.py` — Add analytics endpoints
+- `frontend/src/app/analytics/page.tsx` — Dashboard page
+- `frontend/src/app/analytics/page.module.css` — Dashboard styling
+- `frontend/package.json` — Add recharts dependency
+
+**🎯 Success Metrics:**
+- Dashboard loads in <3s
+- Charts render smoothly
+- CSV export downloads correct data
+- Real-time stats update on new detections
+
+---
+
+#### 3.2 Batch Image Processing 📦
+
+**🎯 Goal:** Upload multiple images at once for bulk waste detection.
+
+**📊 Value Proposition:**
+- Process entire folders of images
+- Efficient for large-scale audits
+- Time-saving for batch analysis
+
+**🏗️ Architecture:**
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant FastAPI
+    participant YOLO
+    participant Supabase
+    
+    User->>Frontend: Select 10 images
+    Frontend->>Frontend: Create FormData with all files
+    Frontend->>FastAPI: POST /detect/batch
+    
+    loop For each image
+        FastAPI->>FastAPI: Save image
+        FastAPI->>YOLO: Run inference
+        YOLO-->>FastAPI: Detection results
+        FastAPI->>Supabase: Save detection
+    end
+    
+    FastAPI-->>Frontend: Array of detection results
+    Frontend->>Frontend: Display batch results
+```
+
+**📝 Implementation:**
+
+```python
+# backend/main.py
+@app.post("/detect/batch")
+async def detect_batch(files: List[UploadFile] = File(...)):
+    """Process multiple images in a batch"""
+    
+    if len(files) > 20:
+        raise HTTPException(400, "Maximum 20 images per batch")
+    
+    results = []
+    
+    for file in files:
+        # Process each image (reuse existing detection logic)
+        file_id = str(uuid.uuid4())
+        file_path = f"{UPLOAD_FOLDER}/{file_id}.jpg"
+        
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # Run detection
+        detection_results = model(file_path)
+        image_height, image_width = detection_results[0].orig_shape
+        
+        detections = []
+        for box in detection_results[0].boxes:
+            detections.append({
+                "class": model.names[int(box.cls)],
+                "confidence": float(box.conf)
+            })
+        
+        # Save to Supabase
+        detection_id = await save_detection(
+            image_url=f"/uploads/{file_id}.jpg",
+            image_path=file_path,
+            total_objects=len(detections),
+            detections=detections,
+            image_width=image_width,
+            image_height=image_height
+        )
+        
+        results.append({
+            "file_name": file.filename,
+            "detection_id": detection_id,
+            "total_objects": len(detections),
+            "detections": detections,
+            "image_url": f"/uploads/{file_id}.jpg"
+        })
+    
+    return {
+        "batch_size": len(files),
+        "results": results,
+        "summary": {
+            "total_images": len(files),
+            "total_objects": sum(r["total_objects"] for r in results),
+            "avg_objects_per_image": sum(r["total_objects"] for r in results) / len(files)
+        }
+    }
+```
+
+```typescript
+// frontend/src/app/batch/page.tsx
+'use client';
+
+import { useState, useRef } from 'react';
+import styles from './page.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+export default function BatchPage() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [results, setResults] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
+  
+  function handleFiles(selectedFiles: FileList) {
+    const fileArray = Array.from(selectedFiles).slice(0, 20);
+    setFiles(fileArray);
+  }
+  
+  async function processBatch() {
+    if (files.length === 0) return;
+    
+    setLoading(true);
+    setProgress(0);
+    
+    const formData = new FormData();
+    files.forEach(file => formData.append('files', file));
+    
+    try {
+      const res = await fetch(`${API_URL}/detect/batch`, {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!res.ok) throw new Error('Batch processing failed');
+      
+      const data = await res.json();
+      setResults(data);
+    } catch (err) {
+      alert('Batch processing failed: ' + err.message);
+    } finally {
+      setLoading(false);
+      setProgress(100);
+    }
+  }
+  
+  return (
+    <div className={styles.page}>
+      <h1>Batch <span className={styles.accent}>Processing</span></h1>
+      <p className={styles.subtitle}>Upload up to 20 images for bulk waste detection</p>
+      
+      {/* File Upload */}
+      <div className={styles.uploadSection}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+          style={{ display: 'none' }}
+        />
+        <button onClick={() => fileRef.current?.click()} className={styles.selectBtn}>
+          📁 Select Images ({files.length}/20)
+        </button>
+        {files.length > 0 && (
+          <button onClick={processBatch} className={styles.processBtn} disabled={loading}>
+            {loading ? '⏳ Processing...' : '🚀 Process Batch'}
+          </button>
+        )}
+      </div>
+      
+      {/* File List */}
+      {files.length > 0 && (
+        <div className={styles.fileList}>
+          {files.map((file, i) => (
+            <div key={i} className={styles.fileItem}>
+              <span>{file.name}</span>
+              <span className={styles.fileSize}>
+                {(file.size / 1024).toFixed(1)} KB
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      
+      {/* Progress Bar */}
+      {loading && (
+        <div className={styles.progressBar}>
+          <div className={styles.progressFill} style={{ width: `${progress}%` }} />
+        </div>
+      )}
+      
+      {/* Results */}
+      {results && (
+        <div className={styles.results}>
+          <div className={styles.summary}>
+            <div className={styles.summaryCard}>
+              <div className={styles.summaryValue}>{results.summary.total_images}</div>
+              <div className={styles.summaryLabel}>Images Processed</div>
+            </div>
+            <div className={styles.summaryCard}>
+              <div className={styles.summaryValue}>{results.summary.total_objects}</div>
+              <div className={styles.summaryLabel}>Total Objects</div>
+            </div>
+            <div className={styles.summaryCard}>
+              <div className={styles.summaryValue}>{results.summary.avg_objects_per_image.toFixed(1)}</div>
+              <div className={styles.summaryLabel}>Avg per Image</div>
+            </div>
+          </div>
+          
+          <div className={styles.detailList}>
+            {results.results.map((result, i) => (
+              <div key={i} className={styles.resultCard}>
+                <img src={`${API_URL}${result.image_url}`} alt={result.file_name} />
+                <div className={styles.resultInfo}>
+                  <div className={styles.resultFile}>{result.file_name}</div>
+                  <div className={styles.resultCount}>
+                    {result.total_objects} object{result.total_objects !== 1 ? 's' : ''}
+                  </div>
+                  <div className={styles.resultClasses}>
+                    {result.detections.map((d, j) => (
+                      <span key={j} className={styles.resultClass}>
+                        {d.class} {Math.round(d.confidence * 100)}%
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+**📦 Files to Create:**
+- `backend/main.py` — Add `/detect/batch` endpoint
+- `frontend/src/app/batch/page.tsx` — Batch processing page
+- `frontend/src/app/batch/page.module.css` — Styling
+
+**🎯 Success Metrics:**
+- Process 10 images in <30s
+- UI shows progress accurately
+- All detections saved to Supabase
+
+---
+
+#### 3.3 User Authentication & Profiles 🔐
+
+**🎯 Goal:** Add user accounts with Supabase Auth for multi-user support.
+
+**📊 Value Proposition:**
+- Personal detection history per user
+- Secure API access
+- User preferences and settings
+- Role-based permissions (admin, user, viewer)
+
+**🏗️ Auth Flow:**
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant Supabase Auth
+    participant FastAPI
+    participant Database
+    
+    User->>Frontend: Sign up / Log in
+    Frontend->>Supabase Auth: Create session
+    Supabase Auth-->>Frontend: JWT token
+    Frontend->>Frontend: Store token in localStorage
+    
+    Note over User,Frontend: Making API requests
+    Frontend->>FastAPI: POST /detect (+ JWT in header)
+    FastAPI->>Supabase Auth: Verify JWT
+    Supabase Auth-->>FastAPI: User ID
+    FastAPI->>Database: Save detection with user_id
+    Database-->>FastAPI: Success
+    FastAPI-->>Frontend: Detection result
+```
+
+**Implementation:** (See Phase 4.5 for detailed auth implementation)
+
+---
+
+#### 3.4 Advanced Search & Filters 🔍
+
+**🎯 Goal:** Search detection history by date, class, confidence, location (future).
+
+**Features:**
+- Full-text search on image filenames
+- Date range picker (from/to)
+- Multi-class filter (e.g., show only plastic_bottle + plastic_bag)
+- Confidence range slider (e.g., 70-100%)
+- Sort by: date, confidence, object count
+
+**Implementation:**
+```typescript
+// frontend/src/app/history/page.tsx - Enhanced filters
+const [search, setSearch] = useState('');
+const [dateRange, setDateRange] = useState({ from: null, to: null });
+const [classFilters, setClassFilters] = useState<Set<string>>(new Set());
+const [confRange, setConfRange] = useState([0, 1]);
+
+// Build query params
+const queryParams = new URLSearchParams({
+  search,
+  date_from: dateRange.from?.toISOString() || '',
+  date_to: dateRange.to?.toISOString() || '',
+  classes: Array.from(classFilters).join(','),
+  conf_min: confRange[0].toString(),
+  conf_max: confRange[1].toString()
+});
+
+// Fetch with filters
+fetch(`${API_URL}/api/detections?${queryParams}`);
+```
 
 ---
 
@@ -1311,4 +2610,145 @@ curl -X POST http://localhost:8000/detect -F "file=@image.jpg"
 > **Generated:** March 20, 2026  
 > **Author:** AI-Assisted Documentation Engine  
 > **Repository:** `adithyasn11/waste-detection`
-]]>
+
+---
+
+## 📝 Implementation Strategy & Prioritization
+
+### Recommended Implementation Order
+
+Based on value delivery, technical dependencies, and complexity, here's the suggested order:
+
+**🚀 Quick Wins (Week 1-2):**
+1. ✅ **Bounding Box Visualization** — High value, moderate effort
+   - Start with bbox-api → bbox-canvas
+   - Immediate visual improvement to user experience
+   - No external dependencies
+
+2. ✅ **Confidence Threshold Slider** — High value, low effort
+   - Single component change
+   - Enhances user control
+   - Can be done in parallel with bbox work
+
+**🏗️ Foundation (Week 3-4):**
+3. ✅ **Supabase Integration** — Critical for all future features
+   - supabase-schema → supabase-client → history-api → history-integration
+   - Unlocks persistent storage
+   - Required for analytics and auth
+
+**📊 Value Additions (Week 5-6):**
+4. ✅ **Analytics Dashboard** — High value, builds on Supabase
+   - analytics-backend → analytics-dashboard
+   - Provides business insights
+   - Depends on having real detection data
+
+5. ✅ **Batch Processing** — Medium-high value, standalone feature
+   - batch-api → batch-ui
+   - Useful for power users
+   - Can be done in parallel with analytics
+
+**🎥 Interactive Features (Week 7-8):**
+6. ✅ **Live Camera Detection** — High value, complex feature
+   - live-camera-ui → live-camera-page
+   - Requires testing across devices
+   - Best done after core features are stable
+
+**🔐 Production Readiness (Week 9-10+):**
+7. ✅ **User Authentication** — Essential for production
+   - user-auth-setup → auth-ui
+   - Enables multi-user support
+   - Should be added before public launch
+
+---
+
+### Feature Comparison Matrix
+
+| Feature | Value | Effort | Dependencies | Priority | Est. Time |
+|:---|:---:|:---:|:---|:---:|:---:|
+| **Bounding Box Viz** | 🟢🟢🟢🟢 | 🟡🟡 | None | P0 | 8-12h |
+| **Confidence Slider** | 🟢🟢🟢 | 🟢 | None | P0 | 2-4h |
+| **Supabase History** | 🟢🟢🟢🟢🟢 | 🟡🟡🟡 | Supabase account | P0 | 16-20h |
+| **Analytics Dashboard** | 🟢🟢🟢🟢 | 🟡🟡🟡 | Supabase data | P1 | 12-16h |
+| **Batch Processing** | 🟢🟢🟢 | 🟡🟡 | None | P1 | 8-10h |
+| **Live Camera** | 🟢🟢🟢🟢 | 🔴🔴🔴 | Camera permissions | P1 | 16-24h |
+| **User Auth** | 🟢🟢🟢 | 🟡🟡🟡 | Supabase Auth | P2 | 12-16h |
+| **Advanced Search** | 🟢🟢 | 🟡🟡 | Supabase data | P2 | 6-8h |
+
+**Legend:**
+- 🟢 Low | 🟡 Medium | 🔴 High
+- P0 = Critical | P1 = High | P2 = Medium
+
+---
+
+### Development Guidelines & Best Practices
+
+#### Backend Standards
+```python
+# Use async/await consistently
+@app.post("/detect")
+async def detect_image(file: UploadFile = File(...)):
+    result = await run_detection(file)  # Don't block event loop
+    return result
+
+# Add proper error handling
+try:
+    detection_id = await save_detection(...)
+except Exception as e:
+    logger.error(f"Supabase save failed: {e}")
+    # Fallback to local storage or retry
+    
+# Use Pydantic models for validation
+from pydantic import BaseModel, validator
+
+class DetectionResponse(BaseModel):
+    detection_id: str
+    total_objects: int
+    detections: List[DetectionItem]
+```
+
+#### Frontend Standards
+```typescript
+// Use TypeScript strictly
+interface DetectionResult {
+  detection_id: string;
+  total_objects: number;
+  detections: Detection[];
+}
+
+// Extract reusable logic to hooks
+function useDetection() {
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<DetectionResult | null>(null);
+  
+  async function detect(file: File) {
+    setLoading(true);
+    try {
+      const res = await fetch('/detect', { ... });
+      setResult(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }
+  
+  return { detect, loading, result };
+}
+```
+
+---
+
+### ✅ Definition of Done Checklist
+
+Before marking any feature as "done," ensure:
+
+- [ ] Code passes linting (ruff for Python, ESLint for TypeScript)
+- [ ] No console errors in browser
+- [ ] Works on Chrome, Firefox, Safari
+- [ ] Responsive on mobile (375px+) and desktop (1920px)
+- [ ] Loading states implemented
+- [ ] Error handling with user-friendly messages
+- [ ] Accessibility: keyboard navigation works, ARIA labels present
+- [ ] Documentation updated (README, API docs)
+- [ ] Committed to git with descriptive message
+- [ ] Tested with real user flow (not just unit tests)
+
+---
