@@ -1,6 +1,12 @@
 import psycopg2
+import os
+from dotenv import load_dotenv
 
-db_url = "postgresql://postgres.htudsmumyizykvauhoxx:Adithya452005%40@aws-1-ap-south-1.pooler.supabase.com:5432/postgres"
+load_dotenv()
+db_url = os.getenv("DATABASE_URL")
+
+if not db_url:
+    raise ValueError("DATABASE_URL is not set in .env")
 
 def run_seed():
     try:

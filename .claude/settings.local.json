@@ -7,7 +7,8 @@
       "Bash(./venv/Scripts/python.exe -c \":*)",
       "Bash(npx tsc:*)",
       "Bash(npm run:*)",
-      "Bash(npx eslint:*)"
+      "Bash(npx eslint:*)",
+      "Bash(./venv/Scripts/python.exe -c \"import psycopg2; print\\(''psycopg2 OK:'', psycopg2.__version__\\)\")"
     ]
   }
 }

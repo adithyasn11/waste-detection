@@ -1,7 +1,12 @@
 import psycopg2
 import os
+from dotenv import load_dotenv
 
-db_url = "postgresql://postgres.htudsmumyizykvauhoxx:Adithya452005%40@aws-1-ap-south-1.pooler.supabase.com:5432/postgres"
+load_dotenv()
+db_url = os.getenv("DATABASE_URL")
+
+if not db_url:
+    raise ValueError("DATABASE_URL is not set in .env")
 sql_file = r"d:\waste management\supabase\migrations\20260331000000_phase1_core_tables.sql"
 
 print(f"Applying migration: {sql_file}")
