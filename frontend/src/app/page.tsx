@@ -69,8 +69,8 @@ export default function HomePage() {
       if (!res.ok) throw new Error(`Server error ${res.status}: ${res.statusText}`);
       const data: DetectionResult = await res.json();
       setResult(data);
-    } catch (err: any) {
-      setError(err.message || 'Detection failed. Is the backend running?');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Detection failed. Is the backend running?');
     } finally {
       setLoading(false);
     }

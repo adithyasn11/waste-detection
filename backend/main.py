@@ -1,68 +1,81 @@
-from fastapi import FastAPI, UploadFile, File
+from dotenv import load_dotenv
+load_dotenv()  # MUST load env vars before imports that depend on them
+
+import os
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from ultralytics import YOLO
-from dotenv import load_dotenv
-import shutil
-import os
-import uuid
 
-load_dotenv()
+# ── Core routers (implemented) ──────────────────────────────────────────────
+from app.routers import detect, reports, map
 
-app = FastAPI()
+# ── Stub routers (Phase 2+) ──────────────────────────────────────────────────
+from app.routers import auth
+from app.routers import admin
+from app.routers import hotspots
+from app.routers import cleanup
+from app.routers import notifications
+from app.routers import feedback
+from app.routers import model_versions
+from app.routers import comments
+from app.routers import watch_zones
+from app.routers import campaigns
+from app.routers import impact
+from app.routers import trust
+from app.routers import duplicates
 
-# Enable CORS for frontend
+app = FastAPI(
+    title="WasteVision AI API",
+    description="AI-powered waste detection and environmental reporting platform.",
+    version="0.1.0",
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"],   # Locked to production domain in Phase 11
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-model = YOLO("model/best.pt")
-
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-# Serve uploaded images
 app.mount("/uploads", StaticFiles(directory=UPLOAD_FOLDER), name="uploads")
 
+# ── Register routers ──────────────────────────────────────────────────────────
+app.include_router(detect.router)
+app.include_router(reports.router)
+app.include_router(map.router)
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(hotspots.router)
+app.include_router(cleanup.router)
+app.include_router(notifications.router)
+app.include_router(feedback.router)
+app.include_router(model_versions.router)
+app.include_router(comments.router)
+app.include_router(watch_zones.router)
+app.include_router(campaigns.router)
+app.include_router(impact.router)
+app.include_router(trust.router)
+app.include_router(duplicates.router)
 
-@app.get("/")
+
+@app.get("/", tags=["Health"])
 def root():
-    return FileResponse("../frontend/index.html")
-
-
-@app.post("/detect")
-async def detect_image(file: UploadFile = File(...)):
-
-    file_id = str(uuid.uuid4())
-    file_path = f"{UPLOAD_FOLDER}/{file_id}.jpg"
-
-    # Save uploaded image
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    # Run detection
-    results = model(file_path)
-
-    detections = []
-
-    for box in results[0].boxes:
-        detections.append({
-            "class": model.names[int(box.cls)],
-            "confidence": float(box.conf)
-        })
-
     return {
-        "total_objects": len(detections),
-        "detections": detections,
-        "image_url": f"/uploads/{file_id}.jpg"
+        "status": "online",
+        "app": "WasteVision AI API",
+        "version": "0.1.0",
+        "phase": "Phase 0 — Foundation",
     }
+
+
+@app.get("/health", tags=["Health"])
+def health_check():
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

@@ -3506,3 +3506,1785 @@ Here is the recommended phase-by-phase execution flow for the development team:
 * **Step 2:** System security hardening: Rate Limiting (`slowapi`), proper CORS rules on the backend, ensuring JSON Web Tokens are HTTP-only.
 * **Step 3:** Build pipelines to deploy FastAPI to a compute platform (Render/AWS/Railway) and the Next.js frontend to Vercel/Netlify.
 * *Goal:* Code freeze, field testing, and scaling to production traffic.
+
+---
+
+## 23. Complete Page-by-Page Specifications
+
+This section defines every frontend page in detail — its purpose, layout, UI components, user-facing functions, API calls, and navigation. Pages are listed in user-journey order starting from the landing page.
+
+---
+
+### 23.1 Landing Page — `/`
+
+**Access:** Public (no auth required)
+**Role:** First impression + quick AI detection tool for visitors
+
+#### Layout
+
+```
+┌─────────────────────────────────────────────────┐
+│  NAVBAR  (Logo | Nav Links | Login / Sign Up)   │
+├─────────────────────────────────────────────────┤
+│  HERO SECTION                                   │
+│    Headline: "AI-Powered Waste Detection"       │
+│    Subline: mission statement (1–2 sentences)   │
+│    CTA Buttons: [Explore Map]  [Report Waste]   │
+│    Background: animated gradient / earth visual │
+├─────────────────────────────────────────────────┤
+│  LIVE STATS BAR  (auto-refreshed every 60s)     │
+│    Total Reports | Active Hotspots |            │
+│    Cleanups Completed | Objects Detected        │
+├─────────────────────────────────────────────────┤
+│  QUICK DETECT WIDGET                            │
+│    Drag-and-drop / click-to-upload image area   │
+│    "Try the AI" label — no login required       │
+│    Upload → POST /detect → show results inline  │
+│    Detection result: class chips + confidence   │
+│    Bounding box overlay on the uploaded image   │
+│    CTA: "Submit a full report" → /submit        │
+├─────────────────────────────────────────────────┤
+│  HOW IT WORKS  (3-step icon strip)              │
+│    1. Upload Photo  2. AI Detects  3. Map Pin   │
+├─────────────────────────────────────────────────┤
+│  RECENT ACTIVITY FEED  (last 5 approved reports)│
+│    Thumbnail | Location | Class | Time ago      │
+│    "View all on map →"                          │
+├─────────────────────────────────────────────────┤
+│  FOOTER  (links, GitHub, version, legal)        │
+└─────────────────────────────────────────────────┘
+```
+
+#### Components
+
+| Component | Purpose |
+|---|---|
+| `HeroSection` | Headline, subline, two CTA buttons |
+| `LiveStatsBar` | Four auto-refreshing platform counters |
+| `QuickDetectWidget` | Drag-drop upload + inline AI result display |
+| `DetectionResultCard` | Shows detected class chips + confidence + bounding box overlay |
+| `HowItWorksStrip` | 3-step explainer icons |
+| `RecentActivityFeed` | Last 5 approved report cards |
+
+#### Functions / User Actions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Upload image | Drag-drop or click on widget | Sends `POST /detect`, shows spinner, then renders result inline |
+| Click "Explore Map" | CTA button | Navigate to `/map` |
+| Click "Report Waste" | CTA button | Navigate to `/submit` (redirect to login if not authenticated) |
+| Click recent activity card | Click | Navigate to `/reports/[id]` |
+| Click "View all on map" | Link | Navigate to `/map` |
+
+#### API Calls
+
+```
+GET  /stats/public         → populate LiveStatsBar on mount + every 60 s
+POST /detect               → triggered by file upload in QuickDetectWidget
+GET  /reports?limit=5      → populate RecentActivityFeed
+```
+
+#### State
+
+```typescript
+imageFile: File | null
+isDetecting: boolean
+detectionResult: DetectionResult | null
+recentReports: Report[]
+platformStats: PublicStats
+```
+
+---
+
+### 23.2 Login Page — `/auth/login`
+
+**Access:** Public (redirect to `/` if already authenticated)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR (minimal — logo only)            │
+├──────────────────────────────────────────┤
+│  CENTERED CARD                           │
+│    Logo / App name                       │
+│    Heading: "Welcome back"               │
+│    Email input                           │
+│    Password input + show/hide toggle     │
+│    "Forgot password?" link               │
+│    [Log In] button (primary, full-width) │
+│    Divider: "or"                         │
+│    Google OAuth button (optional future) │
+│    "Don't have an account? Sign up →"   │
+│    Error banner (wrong credentials, etc) │
+└──────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Submit login form | Click [Log In] or Enter | `POST /auth/login` → store JWT in httpOnly cookie → redirect based on role |
+| Forgot password | Link click | Navigate to `/auth/forgot-password` (Supabase email reset) |
+| Sign up link | Link click | Navigate to `/auth/signup` |
+| Role-based redirect after login | After successful login | `admin` → `/admin`, `reporter` → `/submit`, `user` → `/map` |
+
+#### API Calls
+
+```
+POST /auth/login   { email, password }
+  → Returns: { access_token, refresh_token, user: { id, role } }
+  → On 401: show "Invalid email or password"
+  → On 403 (suspended): show "Account suspended. Contact support."
+```
+
+#### Validation
+
+- Email: valid format, non-empty
+- Password: non-empty, min 8 chars
+- Form is disabled while request in flight
+- "Log In" button shows spinner while loading
+
+---
+
+### 23.3 Signup Page — `/auth/signup`
+
+**Access:** Public (redirect to `/` if already authenticated)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR (minimal — logo only)            │
+├──────────────────────────────────────────┤
+│  CENTERED CARD                           │
+│    Heading: "Create your account"        │
+│    Full name input                       │
+│    Email input                           │
+│    Password input + confirm password     │
+│    Role selector:                        │
+│      ○ Public User  (default)            │
+│      ○ Field Reporter                    │
+│        └─ Info tooltip: explains role    │
+│    Terms & Privacy checkbox              │
+│    [Create Account] button               │
+│    "Already have an account? Log in →"  │
+│    Error banner                          │
+└──────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Submit signup | Click [Create Account] | `POST /auth/signup` → auto-login → redirect based on chosen role |
+| Role info tooltip | Hover/click info icon | Inline popover explaining Reporter vs User capabilities |
+| Login link | Link click | Navigate to `/auth/login` |
+
+#### API Calls
+
+```
+POST /auth/signup   { email, password, full_name, role: 'user' | 'reporter' }
+  → Creates Supabase Auth user
+  → Inserts row in users table (trigger)
+  → Inserts row in analytics table (trigger)
+  → Returns: { access_token, user }
+  → On 409 (email taken): show "An account with this email already exists"
+```
+
+#### Validation
+
+- Full name: non-empty
+- Email: valid format, unique (checked server-side)
+- Password: min 8 chars, at least 1 number
+- Confirm password: must match
+- Terms checkbox: must be checked
+
+---
+
+### 23.4 Forgot Password — `/auth/forgot-password`
+
+**Access:** Public
+
+#### Layout
+
+```
+Centered card:
+  Heading: "Reset your password"
+  Email input
+  [Send Reset Link] button
+  Success state: "Check your inbox — a reset link has been sent."
+  Back to login link
+```
+
+#### API Calls
+
+```
+POST /auth/forgot-password   { email }
+  → Supabase sends password reset email
+  → Always show success message (do not reveal if email exists)
+```
+
+---
+
+### 23.5 About Page — `/about`
+
+**Access:** Public
+**Current Status:** Implemented (but to be enhanced)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR                                  │
+├──────────────────────────────────────────┤
+│  MISSION STATEMENT section               │
+├──────────────────────────────────────────┤
+│  THE AI MODEL section                    │
+│    Model name, architecture, mAP stats   │
+│    Class descriptions with color chips   │
+│    Training history table                │
+│    Model version history (all versions)  │
+├──────────────────────────────────────────┤
+│  TECHNOLOGY STACK section                │
+│    Backend / Frontend / Infra cards      │
+├──────────────────────────────────────────┤
+│  DATASET section                         │
+│    Source, annotation tool, class counts │
+├──────────────────────────────────────────┤
+│  TEAM / CONTRIBUTORS section             │
+├──────────────────────────────────────────┤
+│  FOOTER                                  │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /models/public     → Display model version history table
+GET /stats/public      → Show current platform stats in context
+```
+
+---
+
+### 23.6 Interactive Map — `/map`
+
+**Access:** Public (viewing only); login required to submit feedback or create watch zones
+
+#### Layout
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  NAVBAR                                                  │
+├──────────────────────────────────────────────────────────┤
+│  FILTER BAR (sticky top)                                 │
+│    Class filter: All | Plastic Bottle | Plastic Bag |    │
+│                  General Waste                           │
+│    Severity: All | Low | Medium | High | Critical        │
+│    Date: Last 24h | 7d | 30d | All time                 │
+│    Toggles: [Heatmap] [Hotspot Zones] [Cleanup Status]  │
+├─────────────────┬────────────────────────────────────────┤
+│  SIDE PANEL     │  MAP CANVAS (Leaflet, full height)     │
+│  (collapsible)  │                                        │
+│                 │  Report pins (color = class)           │
+│  Appears when   │  Hotspot circles (color = severity)    │
+│  user clicks a  │  Cleanup checkmark icons               │
+│  pin or hotspot │  Heatmap layer (toggleable)            │
+│                 │                                        │
+│  Report detail: │  [+] zoom  [-] zoom                   │
+│    Thumbnail    │  [⌖] locate me button                 │
+│    Class chips  │                                        │
+│    Severity     │                                        │
+│    Description  │                                        │
+│    Date         │                                        │
+│    Feedback btn │                                        │
+│                 │                                        │
+│  Hotspot detail:│                                        │
+│    Severity score│                                       │
+│    Report count │                                        │
+│    Waste count  │                                        │
+│    Cleanup badge│                                        │
+│    [View Reports]│                                       │
+└─────────────────┴────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Click report pin | Map click | Opens side panel with report detail |
+| Click hotspot circle | Map click | Opens side panel with hotspot detail |
+| Toggle heatmap | Toggle switch | Shows/hides density heatmap layer |
+| Toggle hotspot zones | Toggle | Shows/hides hotspot circle overlays |
+| Filter by class | Filter bar | Re-fetches pins with `?class=` param |
+| Filter by severity | Filter bar | Re-fetches with `?severity=` param |
+| Filter by date | Filter bar | Re-fetches with `?from=` param |
+| Click "Locate me" | Button | Browser geolocation → pan map to user |
+| Click "View Reports" in hotspot panel | Button | Navigate to `/hotspots/[id]` |
+| Click "Feedback" in report panel | Button (auth required) | Opens `FeedbackForm` inline or redirects to `/reports/[id]` |
+| Create watch zone | Draw tool (auth required) | Draws polygon → save as new watch zone |
+
+#### API Calls
+
+```
+GET /map/pins?class=&severity=&from=     → Report pin coordinates + metadata
+GET /map/hotspots                        → Hotspot zone circles
+GET /map/heatmap                         → Heatmap density grid
+```
+
+---
+
+### 23.7 Report Submission — `/submit`
+
+**Access:** Reporter, Admin (redirect to login if unauthenticated; redirect to `/` with error if User role)
+
+#### Multi-Step Layout
+
+```
+STEP INDICATOR:  [1. Upload] → [2. Location] → [3. Details] → [4. Preview]
+
+Step 1 — Upload & AI Analysis
+  ┌─────────────────────────────────────────┐
+  │  Upload zone (image or video)           │
+  │  Drag-drop or click to browse           │
+  │  Accepted: JPG, PNG, WEBP, MP4, MOV    │
+  │  Max size shown (15 MB image / 100 MB  │
+  │  video)                                │
+  │                                        │
+  │  After upload:                         │
+  │    Thumbnail preview                   │
+  │    Spinner: "Analyzing with AI..."     │
+  │    Result: Detection chips             │
+  │      [plastic_bottle ×2  87%]          │
+  │      [general_waste ×1   63%]          │
+  │    Bounding box overlay on image       │
+  │    "No waste detected" state if 0 objs │
+  │                                        │
+  │  [Next →] button (enabled after upload)│
+  └─────────────────────────────────────────┘
+
+Step 2 — Location
+  ┌─────────────────────────────────────────┐
+  │  Mini embedded Leaflet map              │
+  │  [Use my GPS location] button           │
+  │    → Browser geolocation → drop pin     │
+  │  Draggable pin on map                  │
+  │  Coordinates display (lat, lng)         │
+  │  Reverse-geocoded address display       │
+  │  "Location not set" validation error   │
+  │  [← Back] [Next →]                    │
+  └─────────────────────────────────────────┘
+
+Step 3 — Report Details
+  ┌─────────────────────────────────────────┐
+  │  Description textarea                  │
+  │  Severity selector: Low/Med/High/Crit  │
+  │  Tags input (comma-separated or chips) │
+  │    Suggestions: #plastic #river #road  │
+  │  [← Back] [Next →]                    │
+  └─────────────────────────────────────────┘
+
+Step 4 — Preview & Submit
+  ┌─────────────────────────────────────────┐
+  │  Thumbnail + detection summary         │
+  │  Map inset with pin                    │
+  │  Description preview                   │
+  │  Severity badge                        │
+  │  Tags list                             │
+  │  [← Back] [Submit Report ✓]           │
+  │  Success state:                        │
+  │    "Report submitted! Under review."   │
+  │    [View my reports →]                 │
+  └─────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Upload file | Drop or browse | Uploads to temporary storage, calls `POST /detect` |
+| Use GPS | Button | `navigator.geolocation.getCurrentPosition()` |
+| Drag map pin | Map | Updates lat/lng + reverse-geocodes address |
+| Add tags | Input | Chips added on comma/Enter |
+| Submit | Step 4 button | `POST /report/submit` → success → navigate to `/my-reports` |
+| Step navigation | Back/Next | Validate current step before advancing |
+
+#### API Calls
+
+```
+POST /detect                            → Step 1: run AI inference on file
+POST /report/submit  {                  → Step 4: submit full report
+  media_file, latitude, longitude,
+  description, severity, tags
+}
+```
+
+#### Validation per step
+
+- Step 1: file must be uploaded; file size/type must pass
+- Step 2: pin must be dropped (lat/lng not null)
+- Step 3: description min 10 chars; severity must be selected
+- Step 4: display only — submit button shows spinner while in flight
+
+---
+
+### 23.8 My Reports — `/my-reports`
+
+**Access:** Reporter, Admin
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR                                  │
+├──────────────────────────────────────────┤
+│  Heading: "My Reports"                   │
+│  Stats row: Total | Approved | Rejected  │
+│             | Pending                   │
+├──────────────────────────────────────────┤
+│  Filter: All | Pending | Approved |      │
+│          Rejected | Flagged              │
+│  Sort: Newest | Oldest | Severity        │
+├──────────────────────────────────────────┤
+│  REPORT CARD LIST                        │
+│  Each card:                              │
+│    Thumbnail   Status badge              │
+│    Primary class  Severity chip          │
+│    Location    Date                      │
+│    "X objects detected"                 │
+│    [View Details] [Edit] [Delete]        │
+│    (Edit/Delete only if status=pending)  │
+├──────────────────────────────────────────┤
+│  Pagination                              │
+└──────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| View report detail | Click card or [View Details] | Navigate to `/my-reports/[id]` |
+| Edit report | [Edit] button (pending only) | Navigate to `/my-reports/[id]/edit` or inline edit modal |
+| Delete report | [Delete] button (pending only) | Confirm dialog → `DELETE /report/my/{id}` → remove from list |
+| Filter | Filter tabs | Re-fetch with status filter |
+| Pagination | Page buttons | Re-fetch with page offset |
+
+#### API Calls
+
+```
+GET /report/my?status=&page=&limit=    → Paginated own reports
+DELETE /report/my/{id}                 → Delete pending report
+```
+
+---
+
+### 23.9 Report Detail (Own) — `/my-reports/[id]`
+
+**Access:** Reporter (own reports), Admin
+
+#### Layout
+
+```
+Full report view:
+  Media viewer (image with bounding box overlay / video player)
+  Status banner: "Pending Review" / "Approved ✓" / "Rejected ✗"
+  Rejection reason (if rejected)
+  AI Detections section:
+    Each detection: class chip + confidence bar + bounding box highlight
+  Description
+  Location: map inset + address
+  Severity badge, Tags list
+  Submitted at date
+  If approved: "View on public map →" link
+  Comment thread (if approved)
+  If pending: [Edit Report] [Delete Report] buttons
+```
+
+#### API Calls
+
+```
+GET /report/my/{id}                    → Full report + detections
+GET /reports/{id}/comments             → Comment thread (if approved)
+POST /reports/{id}/comments            → Post a comment
+```
+
+---
+
+### 23.10 Public Report Detail — `/reports/[id]`
+
+**Access:** Public
+
+#### Layout
+
+Same as 23.9 but:
+- No Edit/Delete buttons
+- No status banner (only approved reports are public)
+- Feedback form visible: per-detection thumbs-up / thumbs-down
+- Hotspot zone info: "Part of [Hotspot Name] — severity: High"
+
+#### API Calls
+
+```
+GET /reports/{id}                      → Full approved report + detections
+GET /reports/{id}/comments             → Comment thread
+POST /feedback                         → Submit detection feedback
+POST /reports/{id}/comments            → Post comment (auth required)
+DELETE /comments/{id}                  → Delete own comment (auth required)
+```
+
+---
+
+### 23.11 Reports List — `/reports`
+
+**Access:** Public
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR                                  │
+├──────────────────────────────────────────┤
+│  Heading: "Waste Reports"                │
+│  Search bar (location / description)     │
+│  Filter: Class | Severity | Date range  │
+│  Sort: Newest | Most severe | Most waste │
+├──────────────────────────────────────────┤
+│  REPORT CARD GRID                        │
+│  Each card:                              │
+│    Thumbnail                             │
+│    Class chip | Severity chip            │
+│    Location address                      │
+│    Objects count | Date                  │
+├──────────────────────────────────────────┤
+│  Pagination                              │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /reports?class=&severity=&from=&search=&page=
+```
+
+---
+
+### 23.12 My Cleanup Jobs — `/cleanup/my`
+
+**Access:** Reporter
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR                                  │
+├──────────────────────────────────────────┤
+│  Heading: "My Cleanup Assignments"       │
+│  Stats: Pending | In Progress | Completed│
+├──────────────────────────────────────────┤
+│  Tab: Active | Completed                 │
+├──────────────────────────────────────────┤
+│  CLEANUP JOB CARDS                       │
+│  Each card:                              │
+│    Hotspot location + address            │
+│    Priority chip (Low/Med/High/Critical) │
+│    Status badge                          │
+│    Admin notes                           │
+│    Estimated waste (kg)                  │
+│    Due date (if set)                     │
+│    [Accept Job] button (if pending)      │
+│    [Mark Complete] button (if accepted)  │
+│      → opens: photo upload + actual      │
+│               waste kg input             │
+└──────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Accept job | [Accept Job] | `PUT /cleanup/{id}/accept` → status → in_progress |
+| Mark complete | [Mark Complete] | Opens modal: optional photo upload + actual_waste input → `PUT /cleanup/{id}/complete` |
+
+#### API Calls
+
+```
+GET /cleanup/my                        → Own assigned cleanup jobs
+PUT /cleanup/{id}/accept               → Accept assignment
+PUT /cleanup/{id}/complete  {          → Mark complete
+  actual_waste, completion_photo
+}
+```
+
+---
+
+### 23.13 Hotspot List — `/hotspots`
+
+**Access:** Public
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  NAVBAR                                  │
+├──────────────────────────────────────────┤
+│  Heading: "Pollution Hotspots"           │
+│  Sort: Severity | Report Count | Newest  │
+│  Filter: Active | All (admin only)       │
+├──────────────────────────────────────────┤
+│  HOTSPOT LIST                            │
+│  Each row:                               │
+│    Color-coded severity dot              │
+│    Location address                      │
+│    Severity score badge                  │
+│    Report count | Waste count            │
+│    Dominant class chip                   │
+│    Cleanup status badge                  │
+│    [View Details →]                      │
+├──────────────────────────────────────────┤
+│  Pagination                              │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /hotspots?sort=&page=
+```
+
+---
+
+### 23.14 Hotspot Detail — `/hotspots/[id]`
+
+**Access:** Public
+
+#### Layout
+
+```
+Hotspot detail card:
+  Severity score (large) + color badge
+  Location address
+  Map showing hotspot circle + all contributing pins
+  Stats: total reports, total waste objects, date range
+  Dominant class, radius
+  Linked cleanup request status (if any)
+  Contributing Reports table:
+    Reporter name (anonymous if desired) | Date | Severity | Objects
+    Click row → /reports/[id]
+  [View on main map →] link
+```
+
+#### API Calls
+
+```
+GET /hotspots/{id}                     → Hotspot detail + linked reports
+```
+
+---
+
+### 23.15 Public Cleanup Tracker — `/cleanup`
+
+**Access:** Public
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "Cleanup Operations"           │
+│  Stats: Pending | In Progress | Completed│
+│  Filter: Status | Priority               │
+├──────────────────────────────────────────┤
+│  CLEANUP CARDS                           │
+│  Each card:                              │
+│    Hotspot location                      │
+│    Priority chip                         │
+│    Status badge                          │
+│    Estimated waste                       │
+│    Linked hotspot severity               │
+│    Assigned (shows "Field team" not name)│
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /cleanup?status=&priority=
+```
+
+---
+
+### 23.16 Statistics Page — `/stats`
+
+**Access:** Public
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "Platform Statistics"          │
+├──────────────────────────────────────────┤
+│  KPI Cards row:                          │
+│    Total Scans | Total Objects Detected  │
+│    Approval Rate | Active Hotspots       │
+│    Cleanups Done | Active Reporters      │
+├──────────────────────────────────────────┤
+│  Charts:                                 │
+│    Reports over time (line chart)        │
+│    Class distribution (pie / bar chart)  │
+│    Severity distribution (bar chart)     │
+│    Hotspot trend (area chart)            │
+│    Cleanup completion funnel             │
+│    Top 5 regions by report count         │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /stats/public                      → All chart data in one response
+```
+
+---
+
+### 23.17 Environmental Impact — `/impact`
+
+**Access:** Public
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "Environmental Impact"         │
+├──────────────────────────────────────────┤
+│  LARGE COUNTER CARDS (animated count-up) │
+│    Total Waste Removed: X,XXX kg         │
+│    Equivalent Plastic Bottles: X,XXX     │
+│    CO₂ Equivalent Saved: X.X tonnes      │
+│    Cleanup Campaigns Completed: XX       │
+│    Volunteers Participated: XXX          │
+├──────────────────────────────────────────┤
+│  CAMPAIGN IMPACT LIST                    │
+│    Each completed campaign:              │
+│      Name | Date | Location | kg removed │
+│      Participants count                  │
+├──────────────────────────────────────────┤
+│  HOW WE CALCULATE section (methodology) │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /impact                            → Cumulative stats + per-campaign list
+```
+
+---
+
+### 23.18 Cleanup Campaigns — `/campaigns`
+
+**Access:** Public (join requires login)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "Community Cleanup Campaigns"  │
+│  Tab: Upcoming | Active | Past           │
+├──────────────────────────────────────────┤
+│  CAMPAIGN CARDS                          │
+│  Each card:                              │
+│    Campaign banner image (if set)        │
+│    Name | Date | Location                │
+│    Target hotspot severity               │
+│    Participants count | Target waste     │
+│    Status badge                          │
+│    [Join Campaign] / [Leave] / [Joined ✓]│
+│    [View Details →]                      │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /campaigns?status=upcoming|active|past
+POST /campaigns/{id}/join
+DELETE /campaigns/{id}/leave
+```
+
+---
+
+### 23.19 Campaign Detail — `/campaigns/[id]`
+
+**Access:** Public
+
+#### Layout
+
+```
+Campaign header: name, date, location map, description
+Target hotspot zone highlighted on map
+Stats: participants, reports submitted, waste detected so far
+Progress bar: current waste vs target
+Participants list (avatars or anonymous count)
+If active + participant: [Submit Campaign Report →] (→ /submit with campaign context)
+Past campaign: Final impact stats display
+```
+
+#### API Calls
+
+```
+GET /campaigns/{id}                    → Campaign detail
+GET /admin/campaigns/{id}/participants → Participants (public count only)
+```
+
+---
+
+### 23.20 Watch Zones — `/watch-zones`
+
+**Access:** User, Reporter, Admin (auth required)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "My Watch Zones"               │
+│  [+ Create New Watch Zone] button        │
+├──────────────────────────────────────────┤
+│  ZONE LIST                               │
+│  Each row:                               │
+│    Zone name | Area size                 │
+│    Notification preference toggle        │
+│    Reports inside (count)                │
+│    [Edit Polygon] [Rename] [Delete]      │
+├──────────────────────────────────────────┤
+│  MAP CANVAS with polygon draw tool       │
+│    Existing zones rendered as overlays   │
+│    Draw mode: click to place vertices,   │
+│    close polygon to save                 │
+└──────────────────────────────────────────┘
+```
+
+#### Functions
+
+| Action | Trigger | Behaviour |
+|---|---|---|
+| Create zone | Draw polygon on map | `POST /watch-zones` with GeoJSON |
+| Edit zone | [Edit Polygon] | Re-enters draw mode with existing polygon loaded |
+| Rename zone | [Rename] | Inline edit → `PUT /watch-zones/{id}` |
+| Delete zone | [Delete] | Confirm dialog → `DELETE /watch-zones/{id}` |
+| Toggle notifications | Toggle | `PUT /watch-zones/{id}` update `notify` flag |
+
+#### API Calls
+
+```
+GET /watch-zones
+POST /watch-zones    { name, polygon: GeoJSON, notify: boolean }
+PUT /watch-zones/{id}
+DELETE /watch-zones/{id}
+```
+
+---
+
+### 23.21 Notifications Inbox — `/notifications`
+
+**Access:** User, Reporter, Admin (auth required)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  Heading: "Notifications"                │
+│  [Mark all as read] button               │
+├──────────────────────────────────────────┤
+│  NOTIFICATION LIST                       │
+│  Each row:                               │
+│    Type icon (color-coded)               │
+│    Title (bold if unread)                │
+│    Message excerpt                       │
+│    Time ago                              │
+│    Unread dot (blue)                     │
+│    Click → mark as read + navigate to    │
+│    related entity                        │
+├──────────────────────────────────────────┤
+│  Empty state: "You're all caught up!"   │
+│  Pagination / infinite scroll            │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /notifications?page=
+PUT /notifications/{id}/read
+PUT /notifications/read-all
+```
+
+---
+
+### 23.22 Profile — `/profile`
+
+**Access:** User, Reporter, Admin (auth required)
+
+#### Layout
+
+```
+┌──────────────────────────────────────────┐
+│  AVATAR upload + display name            │
+│  Email (read-only)                       │
+│  Role badge                              │
+├──────────────────────────────────────────┤
+│  STATS (Reporter only):                  │
+│    Total Reports | Approved | Trust Tier │
+│    Badges earned row                     │
+│    Cleanups completed                    │
+├──────────────────────────────────────────┤
+│  SETTINGS FORM:                          │
+│    Display name input                    │
+│    Default map location (lat/lng picker) │
+│    Notification preferences:             │
+│      ☑ Hotspot alerts                   │
+│      ☑ Watch zone alerts                │
+│      ☑ Report status updates            │
+│    [Save Changes] button                 │
+├──────────────────────────────────────────┤
+│  PASSWORD CHANGE SECTION:               │
+│    Current password                      │
+│    New password + confirm               │
+│    [Update Password] button              │
+├──────────────────────────────────────────┤
+│  DANGER ZONE:                            │
+│    [Delete Account] (confirm dialog)    │
+└──────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /auth/me                           → Load current user profile
+PUT /profile  { display_name, default_lat, default_lng, notify_hotspots }
+PUT /auth/password  { current, new }
+DELETE /auth/account                   → Delete own account
+GET /reporter/me/trust                 → Trust tier (Reporter only)
+GET /reporter/me/badges                → Earned badges (Reporter only)
+```
+
+---
+
+### 23.23 Model Version History — `/models`
+
+**Access:** Public
+
+#### Layout
+
+```
+Heading: "AI Model Versions"
+Active model highlighted card (mAP50, mAP50-95, classes, date, architecture)
+Version history table:
+  Version name | Architecture | mAP50 | mAP50-95 | Training epochs | Date | Status
+  Active row highlighted in green
+```
+
+#### API Calls
+
+```
+GET /models/public                     → All registered model versions
+```
+
+---
+
+### 23.24 Admin Dashboard — `/admin`
+
+**Access:** Admin only
+
+#### Layout
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  NAVBAR (admin theme — dark sidebar option)              │
+├──────────────────────────────────────────────────────────┤
+│  KPI CARDS ROW                                           │
+│    Pending Reports | Active Hotspots                     │
+│    Open Cleanups | Registered Users                      │
+│    Unreviewed Feedback | Active Model Version            │
+├──────────────────────────────────────────────────────────┤
+│  ALERTS PANEL (auto-surfaced)                            │
+│    • 5 reports pending review for > 24 h                │
+│    • Hotspot "River Road" severity > 60 — no cleanup    │
+│    • 3 duplicate reports flagged                        │
+├──────────────────────────────────────────────────────────┤
+│  RECENT ACTIVITY FEED                                    │
+│    Last 10 events (report submitted, user joined, etc.) │
+├──────────────────────────────────────────────────────────┤
+│  QUICK ACTIONS                                           │
+│    [Review Pending Reports] [Create Cleanup Request]    │
+│    [Activate Model Version] [Broadcast Notification]    │
+├──────────────────────────────────────────────────────────┤
+│  MINI CHARTS (preview — full charts at /admin/analytics) │
+│    Reports this week | Hotspot severity trend           │
+└──────────────────────────────────────────────────────────┘
+```
+
+#### API Calls
+
+```
+GET /admin/stats                       → All KPI counts
+GET /admin/reports?status=pending&limit=5
+GET /admin/hotspots?limit=5
+GET /admin/logs?limit=10
+```
+
+---
+
+### 23.25 Admin Report Review Queue — `/admin/reports`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Report Review Queue"
+Filter tabs: All | Pending | Approved | Rejected | Flagged
+Sort: Newest | Oldest | Severity
+Search: by reporter name or location
+
+REPORT TABLE:
+  Thumbnail | Reporter | Location | Class | Severity | Status | Date | Actions
+
+Actions per row:
+  [Approve] [Reject] [Flag] [View Full] [Delete]
+
+Reject flow:
+  Modal: "Rejection reason" textarea → [Confirm Reject]
+
+Bulk actions (checkbox select):
+  [Approve Selected] [Reject Selected]
+```
+
+#### API Calls
+
+```
+GET /admin/reports?status=&page=
+PUT /admin/reports/{id}/approve
+PUT /admin/reports/{id}/reject    { reason }
+PUT /admin/reports/{id}/flag
+DELETE /admin/reports/{id}
+```
+
+---
+
+### 23.26 Admin User Management — `/admin/users`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "User Management"
+Search: by name or email
+Filter: Role | Suspended | Join date range
+
+USER TABLE:
+  Avatar | Name | Email | Role | Join date | Reports | Status | Actions
+
+Actions per row:
+  [Change Role ▾] [Suspend / Unsuspend] [View Reports] [Delete]
+
+Change role modal:
+  Select: user | reporter | admin → [Save]
+
+Delete modal:
+  "This will permanently delete the account and all their data."
+  [Cancel] [Delete Permanently]
+```
+
+#### API Calls
+
+```
+GET /admin/users?role=&suspended=&page=
+PUT /admin/users/{id}/role      { role }
+PUT /admin/users/{id}/suspend   { suspended: bool }
+DELETE /admin/users/{id}
+GET /admin/users/{id}           → Single user detail view
+```
+
+---
+
+### 23.27 Admin Hotspot Management — `/admin/hotspots`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Pollution Hotspots"
+Filter: Active | Dismissed | All
+Sort: Severity | Report Count | Date
+
+HOTSPOT TABLE:
+  Location | Severity Score | Reports | Waste Count | Dominant Class | Cleanup Status | Actions
+
+Actions:
+  [View Reports] [Create Cleanup Request] [Recalculate] [Dismiss]
+
+Map view toggle: show all hotspot zones on map
+```
+
+#### API Calls
+
+```
+GET /admin/hotspots?active=&page=
+POST /admin/hotspots/{id}/recalculate
+DELETE /admin/hotspots/{id}           → Dismiss
+POST /admin/cleanup                   → Create cleanup from this hotspot
+```
+
+---
+
+### 23.28 Admin Cleanup Assignment Board — `/admin/cleanup`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Cleanup Operations"
+View toggle: [Kanban] [Table]
+
+KANBAN VIEW:
+  Columns: Pending | In Progress | Completed | Cancelled
+  Each card: Location | Priority | Assignee | Estimated waste | Due date
+  [Assign] [Set Priority] [Cancel]
+
+TABLE VIEW:
+  All columns sortable + filter by status/priority
+
+Assign modal:
+  Dropdown: select Reporter → [Assign]
+
+Create Cleanup modal:
+  Hotspot selector | Priority | Estimated waste | Due date | Notes
+  Reporter assignment (optional at creation)
+  [Create]
+```
+
+#### API Calls
+
+```
+GET /admin/cleanup?status=&priority=
+POST /admin/cleanup               { hotspot_id, priority, estimated_waste, due_at, notes }
+PUT /admin/cleanup/{id}/assign    { user_id }
+PUT /admin/cleanup/{id}/status    { status }
+DELETE /admin/cleanup/{id}
+```
+
+---
+
+### 23.29 Admin Feedback Review — `/admin/feedback`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Detection Feedback"
+Filter: Unreviewed | Flagged for Retraining | All
+Stats: Total feedback | Accuracy rate | Flagged for retraining
+
+FEEDBACK TABLE:
+  Report thumbnail | Original class | User said | Suggested class | Date | Actions
+
+Actions:
+  [Flag for Retraining] [Mark Reviewed] [View Report]
+
+Bulk action: [Export CSV]
+```
+
+#### API Calls
+
+```
+GET /admin/feedback?status=&page=
+PUT /admin/feedback/{id}/retrain
+GET /admin/feedback/export
+```
+
+---
+
+### 23.30 Admin Model Version Control — `/admin/models`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "ML Model Versions"
+[+ Register New Version] button
+
+Active model card (highlighted):
+  Version name | Architecture | mAP50 | mAP50-95 | Activated date
+
+VERSION TABLE:
+  Version name | Architecture | mAP50 | mAP50-95 | Classes | Date | Status | Actions
+
+Actions per row:
+  [Activate] (if not active) [Delete]
+
+Register New Version modal:
+  Version name input
+  Architecture input (YOLOv8m, etc.)
+  Upload .pt file (Supabase Storage)
+  mAP50 input | mAP50-95 input
+  Training epochs | Notes
+  [Register Version]
+
+[Reload Active Model] button (hot-reload without restart)
+```
+
+#### API Calls
+
+```
+GET /admin/models
+POST /admin/models          { version_name, architecture, model_url, map50, map50_95 }
+PUT /admin/models/{id}/activate
+DELETE /admin/models/{id}
+POST /admin/model/reload
+```
+
+---
+
+### 23.31 Admin Analytics — `/admin/analytics`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Platform Analytics"
+Date range picker (last 7d / 30d / 90d / custom)
+
+CHART SECTIONS:
+  1. Detections Over Time (line chart — by day)
+  2. Class Distribution (pie chart)
+  3. Severity Distribution (stacked bar)
+  4. Hotspot Severity Trend (area chart)
+  5. Cleanup Completion Rate (funnel)
+  6. User Growth (cumulative line)
+  7. Reporter Approval Rate (bar — top reporters)
+  8. Model Confidence Distribution (histogram)
+  9. Top Regions by Waste Density (geographic heatmap)
+ 10. Feedback Accuracy Rate Over Time (line)
+```
+
+#### API Calls
+
+```
+GET /admin/stats?from=&to=             → Full analytics payload
+```
+
+---
+
+### 23.32 Admin Campaign Management — `/admin/campaigns`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Cleanup Campaigns"
+[+ Create Campaign] button
+Tab: Active | Upcoming | Completed | All
+
+CAMPAIGN TABLE:
+  Name | Target Hotspot | Date | Participants | Status | Actions
+
+Actions: [Edit] [Close & Publish Stats] [View Participants] [Delete]
+
+Create/Edit Campaign modal:
+  Campaign name
+  Description
+  Target hotspot selector (dropdown from active hotspots)
+  Date picker
+  Area polygon draw (optional — defaults to hotspot radius)
+  Target waste goal (kg)
+  [Save]
+```
+
+#### API Calls
+
+```
+GET /admin/campaigns
+POST /admin/campaigns
+PUT /admin/campaigns/{id}
+PUT /admin/campaigns/{id}/close
+GET /admin/campaigns/{id}/participants
+```
+
+---
+
+### 23.33 Admin Duplicate Review — `/admin/duplicates`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "Duplicate Reports"
+Stats: Total flagged | Confirmed duplicates | Merged
+
+DUPLICATE PAIRS TABLE:
+  Original report (thumbnail, location, date)
+  Suspected duplicate (thumbnail, location, date)
+  Distance apart | Similarity reason
+  Actions: [Confirm Merge] [Dismiss — Not Duplicate]
+
+Merge confirmation:
+  "The duplicate report will be hidden from the map. The original remains."
+  [Confirm Merge]
+```
+
+#### API Calls
+
+```
+GET /admin/duplicates
+PUT /admin/duplicates/{id}/merge
+PUT /admin/duplicates/{id}/dismiss
+```
+
+---
+
+### 23.34 Admin Impact Dashboard — `/admin/impact`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Full environmental impact breakdown:
+  Same as public /impact page PLUS:
+  Per-reporter contribution table
+  Per-region waste removal stats
+  Impact log table (raw cleanup entries with kg, date, reporter)
+  [Export CSV] button
+```
+
+#### API Calls
+
+```
+GET /admin/impact                      → Full detailed impact breakdown
+```
+
+---
+
+### 23.35 Admin API Log Viewer — `/admin/logs`
+
+**Access:** Admin
+
+#### Layout
+
+```
+Heading: "API Request Logs"
+Filter: Route | Status code | Date range | User
+Search: by route path
+
+LOG TABLE:
+  Timestamp | Method | Route | Status | Latency (ms) | User ID | IP
+
+Click row → expanded detail panel:
+  Request headers, query params, response size, error trace (if 500)
+```
+
+#### API Calls
+
+```
+GET /admin/logs?route=&status=&from=&to=&page=
+```
+
+---
+
+## 24. Revised & Expanded Development Phases
+
+The original Phase 1–7 plan covered broad strokes but left out critical implementation steps — particularly authentication, public community pages, the feedback/ML loop, and testing. This section replaces and expands the original plan into **10 phases** with explicit steps, responsible roles, and success criteria.
+
+---
+
+### Phase 0: Project Setup & Tooling
+*Who is working:* All Engineers (setup sprint, 1–2 days)
+
+**Step 1:** Create the Supabase project; save `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env`.
+
+**Step 2:** Initialize the Next.js 16 frontend (`npx create-next-app@latest`) with TypeScript, Tailwind CSS, App Router, and ESLint.
+
+**Step 3:** Initialize the FastAPI backend with the folder structure matching Section 2 (`routers/`, `services/`, `models/`, `middleware/`).
+
+**Step 4:** Set up `run-dev.js` (or `concurrently`) to launch both servers with a single command.
+
+**Step 5:** Configure `.gitignore` — exclude `.env`, `venv/`, `uploads/`, `*.pt` model files, `node_modules/`.
+
+**Step 6:** Create the base `Navbar.tsx`, `layout.tsx`, and global CSS variables (color palette, fonts).
+
+**Step 7:** Enable CORS on FastAPI (`*` in dev, locked domain in prod).
+
+*Goal:* Both servers start. Frontend renders a blank layout. Backend returns `{"status": "ok"}` on `GET /health`. Git history is clean.
+
+---
+
+### Phase 1: Database & Foundation
+*Who is working:* Backend Engineers, Database Admins
+
+**Step 1:** Execute SQL for all **Core Tables**: `users`, `reports`, `detections`, `map_pins`, `analytics` (Section 5.2).
+
+**Step 2:** Enable the **PostGIS** extension in Supabase and add `GEOGRAPHY(POINT, 4326)` columns + GIST indexes.
+
+**Step 3:** Configure Supabase Storage buckets: `waste-media` (private) and `model-weights` (admin-only).
+
+**Step 4:** Write and execute **Row Level Security policies** for all core tables (Section 5.6) — especially ensuring the `users` table is not publicly readable.
+
+**Step 5:** Write DB triggers: `create_analytics_on_signup`, `create_map_pin_on_approval`.
+
+**Step 6:** Seed one admin user directly into the `users` table (`role = 'admin'`).
+
+*Goal:* Schema is locked. Storage buckets exist. RLS prevents unauthorized reads. Triggers fire correctly when tested in the Supabase SQL editor.
+
+---
+
+### Phase 2: Authentication Implementation
+*Who is working:* Backend + Frontend Engineers
+
+This phase is extracted from the original Phase 3 because auth is foundational — no other protected page can be built without it.
+
+#### 2A — Backend Auth
+
+**Step 1:** Build `POST /auth/signup` in `routers/auth.py`:
+  - Create user in Supabase Auth
+  - Insert row in `users` table with chosen role
+  - Return `{ access_token, refresh_token, user }`
+
+**Step 2:** Build `POST /auth/login`:
+  - Validate email + password via Supabase Auth
+  - Fetch role and suspension status from `users`
+  - Return tokens; raise 403 if suspended
+
+**Step 3:** Build `POST /auth/logout` (invalidate session via Supabase).
+
+**Step 4:** Build `POST /auth/forgot-password` (trigger Supabase email reset).
+
+**Step 5:** Implement `verify_jwt_token()` middleware and `require_role()` dependency (Section 11).
+
+**Step 6:** Protect all non-public routes with `require_role()` at the router level.
+
+**Step 7:** Apply rate limits: `5/min` on signup, `10/min` on login (`slowapi`).
+
+#### 2B — Frontend Auth
+
+**Step 1:** Build `/auth/login` page (Section 23.2) — form, validation, error states.
+
+**Step 2:** Build `/auth/signup` page (Section 23.3) — form, role selector, validation.
+
+**Step 3:** Build `/auth/forgot-password` page (Section 23.4).
+
+**Step 4:** Create `AuthContext` (React context) that:
+  - Stores `{ user, role, isLoading }` globally
+  - Reads JWT from httpOnly cookie on mount
+  - Provides `login()`, `logout()`, `signup()` helpers
+
+**Step 5:** Update `Navbar.tsx`:
+  - Show "Log In / Sign Up" when unauthenticated
+  - Show user avatar dropdown (Profile, Logout) when authenticated
+  - Show role-conditional nav links (Reporter gets Submit/My Reports; Admin gets /admin)
+
+**Step 6:** Build `ProtectedRoute` wrapper that redirects unauthenticated users to `/auth/login` and unauthorised roles to an appropriate error page.
+
+**Step 7:** Role-based redirect after login:
+  - `admin` → `/admin`
+  - `reporter` → `/submit`
+  - `user` → `/map`
+
+*Goal:* A new user can register, choose a role, log in, see role-appropriate navigation, and be blocked from routes outside their permission level. Token is stored in httpOnly cookie.
+
+---
+
+### Phase 3: ML Engine & FastAPI Core
+*Who is working:* ML Engineers, Backend Engineers
+
+**Step 1:** Integrate `YOLOv8m` (`best.pt`) into `services/yolo_service.py` — load on startup, expose `detect(file_path)` function.
+
+**Step 2:** Build `POST /detect` (image upload, inference, return JSON detections with bounding boxes + confidence).
+
+**Step 3:** Build `services/storage_service.py` — upload files to Supabase Storage `waste-media` bucket, return public URL.
+
+**Step 4:** Build `services/geocode_service.py` — reverse-geocode lat/lng to human-readable address.
+
+**Step 5:** Build `POST /report/submit` — save report row, detection rows, call storage service, call geocode service.
+
+**Step 6:** Build `GET /report/my`, `GET /report/my/{id}`, `PUT /report/my/{id}`, `DELETE /report/my/{id}`.
+
+**Step 7:** Build `GET /reports` (public approved list) and `GET /reports/{id}`.
+
+**Step 8:** Write Pydantic schemas for all models in `models/` directory (Section 2 module map).
+
+**Step 9:** Build `POST /detect` video support — OpenCV frame extraction pipeline.
+
+*Goal:* Full report lifecycle works end-to-end in Postman. Upload image → detect → submit report → report saved to DB with media in Supabase Storage.
+
+---
+
+### Phase 4: Minimum Viable Frontend
+*Who is working:* Frontend Engineers
+
+**Step 1:** Build the **Landing Page** (`/`) fully per Section 23.1 — hero, live stats bar, quick detect widget, how-it-works strip, recent activity feed.
+
+**Step 2:** Build the **Report Submission flow** (`/submit`) — all 4 steps per Section 23.7. Wire to `POST /detect` (Step 1 AI preview) and `POST /report/submit` (Step 4 final submit).
+
+**Step 3:** Build **My Reports** (`/my-reports`) per Section 23.8 — list with status badges, filter, pagination.
+
+**Step 4:** Build **Report Detail** (own) (`/my-reports/[id]`) per Section 23.9.
+
+**Step 5:** Build the **interactive map** (`/map`) using Leaflet per Section 23.6 — pins, hotspot circles, filter bar, click-to-open side panel.
+
+**Step 6:** Wire `GET /map/pins` and `GET /map/hotspots` to the map page.
+
+**Step 7:** Build `MapView.tsx`, `HotspotMarker.tsx`, `ReportCard.tsx`, `DetectionBadge.tsx` components.
+
+*Goal:* MVP loop complete — log in as Reporter, upload photo, AI detects, submit report, Admin approves, pin appears on public map.
+
+---
+
+### Phase 5: Automated Workflows
+*Who is working:* Backend Engineers
+
+**Step 1:** Execute SQL for **Production Tables**: `pollution_hotspots`, `cleanup_requests`, `notifications`, `model_versions`, `feedback` (Section 5.3).
+
+**Step 2:** Implement `services/hotspot_service.py` — PostGIS 200 m radius clustering, severity score formula, `UPSERT pollution_hotspots`.
+
+**Step 3:** Write DB trigger `recalculate_hotspot_on_report_approval` — fires after `UPDATE reports SET status='approved'`, calls hotspot service.
+
+**Step 4:** Implement `services/notification_service.py` — `send_notification(user_id, type, title, message, entity_id)`.
+
+**Step 5:** Wire notification events: report_approved, report_rejected, cleanup_assigned, cleanup_completed, hotspot_alert, model_updated.
+
+**Step 6:** Build notification API endpoints: `GET /notifications`, `PUT /notifications/{id}/read`, `PUT /notifications/read-all`.
+
+**Step 7:** Build `NotificationBell.tsx` — Supabase Realtime subscription, unread count badge, dropdown.
+
+**Step 8:** Build cleanup request endpoints: `POST /admin/cleanup`, `PUT /admin/cleanup/{id}/assign`, `PUT /cleanup/{id}/accept`, `PUT /cleanup/{id}/complete`.
+
+**Step 9:** Build model version endpoints: `POST /admin/models`, `PUT /admin/models/{id}/activate`, `POST /admin/model/reload`.
+
+*Goal:* Approving a report automatically clusters it into a hotspot. Notifications arrive in real time. Cleanup jobs flow from creation → acceptance → completion.
+
+---
+
+### Phase 6: Admin & Operator Dashboards
+*Who is working:* Full-Stack Engineers
+
+**Step 1:** Build Admin layout — sidebar navigation, admin-only route guard.
+
+**Step 2:** Build `/admin` Dashboard page (Section 23.24) — KPI cards, alerts panel, recent activity, quick action buttons.
+
+**Step 3:** Build `/admin/reports` Report Review Queue (Section 23.25) — approve, reject, flag with reason modal.
+
+**Step 4:** Build `/admin/users` User Management (Section 23.26) — role change, suspend, delete.
+
+**Step 5:** Build `/admin/hotspots` (Section 23.27) — severity table, create cleanup, dismiss.
+
+**Step 6:** Build `/admin/cleanup` Kanban board (Section 23.28) — assign, set priority, status columns.
+
+**Step 7:** Build `/admin/models` Model Version Control (Section 23.30) — upload `.pt`, register, activate, hot-reload.
+
+**Step 8:** Build `/admin/analytics` charts page (Section 23.31) using a chart library (Recharts or Chart.js).
+
+**Step 9:** Build `/admin/logs` API log viewer (Section 23.35).
+
+*Goal:* Admins can perform all governance tasks from the UI — no direct database access required during normal operations.
+
+---
+
+### Phase 7: Community & Public Information Pages
+*Who is working:* Frontend Engineers
+
+**Step 1:** Build `/reports` public report list (Section 23.11) — filter, search, pagination.
+
+**Step 2:** Build `/reports/[id]` public report detail (Section 23.10) — media viewer, detection breakdown, feedback form, comments.
+
+**Step 3:** Build `/hotspots` list (Section 23.13) and `/hotspots/[id]` detail (Section 23.14).
+
+**Step 4:** Build `/cleanup` public tracker (Section 23.15).
+
+**Step 5:** Build `/stats` statistics page (Section 23.16) with charts.
+
+**Step 6:** Build `/impact` environmental counter page (Section 23.17) with animated count-up numbers.
+
+**Step 7:** Build `/campaigns` browser (Section 23.18) and `/campaigns/[id]` detail (Section 23.19).
+
+**Step 8:** Build `/models` public model version history (Section 23.23).
+
+**Step 9:** Wire `FeedbackForm.tsx` — correct/incorrect radio, suggested class dropdown, `POST /feedback`.
+
+**Step 10:** Build comment thread UI — `POST /reports/{id}/comments`, delete own comment.
+
+*Goal:* The entire public-facing information surface is complete. Any visitor can explore reports, hotspots, cleanup status, campaigns, and impact without logging in.
+
+---
+
+### Phase 8: Advanced Capabilities
+*Who is working:* Full-Stack Engineers
+
+**Step 1:** Implement **Reporter Trust Tier System** (`services/trust_service.py`) — point awards on approval/cleanup/feedback. Tier thresholds: Bronze (0–9), Silver (10–29), Gold (30–99), Verified (100+).
+
+**Step 2:** Implement auto-approval logic — Gold/Verified reporters bypass the pending queue.
+
+**Step 3:** Build `/admin/trust` reporter trust overview.
+
+**Step 4:** Implement **Duplicate Report Detection** (`services/duplicate_service.py`) — PostGIS 50 m proximity check + media hash comparison on submit.
+
+**Step 5:** Build `/admin/duplicates` review queue (Section 23.33) and merge workflow.
+
+**Step 6:** Implement **Watch Zones** (`services/watch_zone_service.py`) — PostGIS polygon containment, trigger notifications on new reports/hotspots inside zone.
+
+**Step 7:** Build `/watch-zones` page (Section 23.20) with Leaflet polygon draw tool.
+
+**Step 8:** Implement **Cleanup Campaign** lifecycle (`services/campaign_service.py`) — area check, report linking, impact aggregation on close.
+
+**Step 9:** Build `/admin/campaigns` management (Section 23.32).
+
+**Step 10:** Implement **Environmental Impact Log** (`services/impact_service.py`) — write to `impact_log` on cleanup completion, maintain materialized view for `/impact` page.
+
+**Step 11:** Build `/profile` page (Section 23.22) — trust tier badge, earned badges, notification preferences, password change, account deletion.
+
+*Goal:* Trusted reporters reduce Admin moderation load. Watch zones provide personalized environmental monitoring. Campaigns enable community coordination. Impact data proves real-world results.
+
+---
+
+### Phase 9: Testing & QA
+*Who is working:* All Engineers
+
+**Step 1 — Backend unit tests:**
+  - `test_yolo_service.py`: detection returns correct schema on known test image
+  - `test_hotspot_service.py`: clustering correctly aggregates nearby reports
+  - `test_trust_service.py`: point awards, tier thresholds fire at correct values
+  - `test_duplicate_service.py`: proximity flag triggers within 50 m, not at 200 m
+  - `test_auth.py`: JWT middleware rejects expired/invalid tokens; suspended accounts get 403
+
+**Step 2 — Backend integration tests:**
+  - Full report submission flow (upload → detect → submit → DB row exists)
+  - Admin approval → map pin created, hotspot recalculated, notification sent
+  - Cleanup acceptance and completion flow — status transitions, analytics incremented
+
+**Step 3 — API contract tests:**
+  - All endpoints return correct HTTP status codes for auth failures (401/403)
+  - All endpoints return correct validation errors (422) for bad inputs
+  - Rate limiting returns 429 after threshold
+
+**Step 4 — Frontend component tests (Jest + React Testing Library):**
+  - `QuickDetectWidget`: shows detection result after mock `POST /detect`
+  - `MapView`: renders pins and hotspot circles from mock API data
+  - `FeedbackForm`: submits correct/incorrect correctly
+  - `NotificationBell`: shows unread count badge, mark-all-read clears it
+
+**Step 5 — End-to-end tests (Playwright):**
+  - Reporter signup → submit report → admin approves → pin appears on map
+  - User browses map → clicks pin → submits feedback
+  - Admin creates cleanup → Reporter accepts → marks complete
+
+**Step 6 — Security testing:**
+  - Verify User-role accounts cannot hit Reporter/Admin endpoints
+  - Verify JWT from one user cannot access another user's private data (RLS check)
+  - Test file upload with non-image MIME types — verify rejection
+  - Test oversized file upload — verify rejection
+
+**Step 7 — Performance testing:**
+  - `/map/pins` endpoint must respond in < 300 ms with 10,000 pins
+  - `/detect` inference must complete in < 5 s on CPU
+  - Hotspot recalculation must complete in < 2 s
+
+*Goal:* All critical paths have test coverage. Security vulnerabilities are ruled out. Performance benchmarks pass.
+
+---
+
+### Phase 10: Feedback Loop & ML Improvement
+*Who is working:* ML Engineers, Backend Engineers
+
+**Step 1:** Build `/admin/feedback` panel fully (Section 23.29) — filter by unreviewed, flag for retraining, bulk export CSV.
+
+**Step 2:** Implement feedback analytics — track "AI accuracy rate" (correct feedback / total feedback) over time, broken down by class.
+
+**Step 3:** Build feedback export pipeline — `GET /admin/feedback/export` returns a CSV with: image URL, original class, user-suggested class, confidence at time of detection.
+
+**Step 4:** Curate exported feedback into a new labelled dataset (Roboflow or manual). Retrain YOLOv8m with augmented dataset.
+
+**Step 5:** Upload new `best.pt` to Supabase Storage `model-weights/` bucket.
+
+**Step 6:** Register new model version via `/admin/models` — enter mAP metrics.
+
+**Step 7:** A/B test new version by running inference on a held-out test set; compare mAP50 to previous version.
+
+**Step 8:** Activate new version via `/admin/models/{id}/activate` → `POST /admin/model/reload`.
+
+**Step 9:** Monitor community feedback accuracy rate on the new model over the following 2 weeks in `/admin/analytics`.
+
+*Goal:* The AI model improves continuously based on real-world community corrections. Each new model version is tracked, compared, and deployed without downtime.
+
+---
+
+### Phase 11: Polish & Deployment
+*Who is working:* DevOps, UX Engineers
+
+**Step 1 — UX polish:**
+  - Full responsive design audit across mobile (375 px), tablet (768 px), desktop (1440 px)
+  - Loading skeletons on all data-fetching pages (no raw spinners)
+  - Empty states on all list pages ("No reports yet — be the first to submit one")
+  - Error boundary components with friendly error messages
+  - Page transition animations
+  - Map interaction animations (pin drop, hotspot pulse)
+  - Dark mode support (optional)
+
+**Step 2 — Accessibility:**
+  - All interactive elements keyboard-navigable
+  - ARIA labels on icon-only buttons
+  - Sufficient color contrast (WCAG AA)
+  - Screen reader tested on notification bell and map side panel
+
+**Step 3 — Security hardening:**
+  - Lock CORS to production domain
+  - Enforce `SameSite=Strict; Secure` on JWT cookie
+  - Enable `slowapi` rate limiting on all production endpoints
+  - Rotate Supabase service role key
+  - Enable Supabase Auth email verification
+
+**Step 4 — Performance:**
+  - `next/image` for all thumbnails (automatic WebP + lazy load)
+  - Leaflet map lazy-loaded (dynamic import, no SSR)
+  - Paginate all list endpoints (no unbounded queries)
+  - Enable Supabase connection pooling (PgBouncer)
+
+**Step 5 — Deployment:**
+  - Deploy Next.js to **Vercel** (`vercel --prod`)
+  - Deploy FastAPI to **Render** (Docker container, auto-deploy from `main`)
+  - Set all environment variables in deployment dashboards
+  - Configure custom domain and HTTPS certificates
+  - Set up uptime monitoring (BetterUptime or similar)
+
+**Step 6 — Post-launch monitoring:**
+  - Sentry for frontend error tracking
+  - FastAPI logs shipped to Supabase or a logging service
+  - Weekly review of `/admin/analytics` for anomalies
+  - Monthly model feedback review cycle (feed into Phase 10 loop)
+
+*Goal:* Production system is live, monitored, secure, and ready for real field reporters.
+
+---
+
+### Phase Summary Table
+
+| Phase | Name | Primary Team | Deliverable |
+|---|---|---|---|
+| 0 | Project Setup & Tooling | All | Both servers running; clean git |
+| 1 | Database & Foundation | Backend / DB | Schema locked; RLS active; storage ready |
+| 2 | Authentication | Backend + Frontend | Signup, login, role guard, auth context |
+| 3 | ML Engine & FastAPI Core | ML + Backend | Detect API, report CRUD, storage upload |
+| 4 | Minimum Viable Frontend | Frontend | Landing, submit flow, my-reports, map |
+| 5 | Automated Workflows | Backend | Hotspots, cleanup, notifications, model versioning |
+| 6 | Admin Dashboards | Full-Stack | All `/admin/*` pages |
+| 7 | Community & Public Pages | Frontend | Reports, hotspots, stats, impact, campaigns |
+| 8 | Advanced Capabilities | Full-Stack | Trust tiers, duplicates, watch zones, campaigns, impact log |
+| 9 | Testing & QA | All | Unit, integration, E2E, security, performance |
+| 10 | Feedback Loop & ML | ML + Backend | Feedback export, retrain, new model deploy cycle |
+| 11 | Polish & Deployment | DevOps + UX | Production live, monitored, secure |
+

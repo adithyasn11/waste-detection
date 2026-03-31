@@ -68,6 +68,30 @@
   margin-left: auto;
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  flex-shrink: 0;
+}
+
+.ctaBtn {
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: var(--r-full);
+  background: var(--grad-primary);
+  color: white;
+  transition: opacity var(--t-base), transform var(--t-fast);
+}
+
+.ctaBtn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
 .link {
   text-decoration: none;
   color: var(--col-text-muted);
