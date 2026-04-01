@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import Navbar from '@/components/Navbar';
+import Footer from '@/components/Footer';
+import { AuthProvider } from '@/context/AuthContext';
 
 export const metadata: Metadata = {
   title: 'WasteVision AI — Intelligent Waste Detection',
@@ -22,23 +24,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <Navbar />
-        <main style={{ position: 'relative', zIndex: 1 }}>{children}</main>
-        <footer style={{
-          position: 'relative', zIndex: 1, textAlign: 'center', padding: '24px',
-          color: 'var(--col-text-muted)', fontSize: '0.85rem',
-          borderTop: '1px solid var(--col-border)', marginTop: '60px',
-        }}>
-          <span>Built with ❤️ using </span>
-          <strong style={{ color: 'var(--col-primary)' }}>YOLOv8m</strong>
-          <span> + </span>
-          <strong style={{ color: 'var(--col-accent)' }}>FastAPI</strong>
-          <span> + </span>
-          <strong style={{ color: '#e879f9' }}>Next.js</strong>
-          <span style={{ display: 'block', marginTop: '6px', fontSize: '0.8rem' }}>
-            © {new Date().getFullYear()} WasteVision AI — For educational & environmental research
-          </span>
-        </footer>
+        <AuthProvider>
+          <Navbar />
+          <main style={{ position: 'relative', zIndex: 1 }}>{children}</main>
+          <Footer />
+        </AuthProvider>
       </body>
     </html>
   );

@@ -1,112 +1,269 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
 
-// Using dummy UUID provided by seed_script to bypass Supabase FK constraints for MVP
-const DUMMY_REPORTER_ID = "00000000-0000-0000-0000-000000000000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
-export default function SubmitPage() {
+interface Detection {
+  class_name: string;
+  confidence: number;
+  bbox_x?: number;
+  bbox_y?: number;
+  bbox_w?: number;
+  bbox_h?: number;
+}
+
+function SubmitForm() {
+  const { token } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string>('');
+  const [success, setSuccess] = useState<string>('');
+  const [detections, setDetections] = useState<Detection[]>([]);
+  const [severity, setSeverity] = useState<string>('medium');
+  const [description, setDescription] = useState<string>('');
+  const [step, setStep] = useState<'upload' | 'review' | 'done'>('upload');
+  const [detectResult, setDetectResult] = useState<{ image_url: string; summary: { total_objects: number; primary_class: string | null; avg_confidence: number } } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
-      setPreview(URL.createObjectURL(e.target.files[0]));
-      setStatus(''); // Clear previous status
+      const selected = e.target.files[0];
+      setFile(selected);
+      setPreview(URL.createObjectURL(selected));
+      setStatus('');
+      setDetections([]);
+      setDetectResult(null);
+      setStep('upload');
+    }
+  };
+
+  const handleDetect = async () => {
+    if (!file) return;
+    setLoading(true);
+    setStatus('Running AI detection...');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch(`${API_URL}/detect/`, { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Detection failed');
+
+      setDetectResult(data);
+      setDetections(data.detections || []);
+      setStatus('');
+      setStep('review');
+    } catch (err: unknown) {
+      setStatus(`Detection failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleSubmit = async () => {
-    if (!file) return;
+    if (!detectResult || !file) return;
     setLoading(true);
-    setStatus('Detecting objects via AI...');
-    
+    setStatus('Saving report to database...');
+
+    // Try to get GPS coordinates from browser
+    let latitude = 12.9716;
+    let longitude = 77.5946;
     try {
-      // Step 1: Hit YOLOv8 /detect via FastAPI API
-      const formData = new FormData();
-      formData.append('file', file);
-      
-      const detectRes = await fetch('http://localhost:8000/detect', {
-        method: 'POST',
-        body: formData,
-      });
-      const detectData = await detectRes.json();
-      
-      if (!detectRes.ok) throw new Error(detectData.detail || "Detection failed");
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 })
+      );
+      latitude = pos.coords.latitude;
+      longitude = pos.coords.longitude;
+    } catch {
+      // GPS not available — use default coordinates
+    }
 
-      setStatus('AI detection complete! Saving report...');
+    const reportPayload = {
+      reporter_id: '00000000-0000-0000-0000-000000000000', // overridden by JWT on backend
+      media_url: detectResult.image_url,
+      media_type: 'image',
+      original_filename: file.name,
+      file_size_bytes: file.size,
+      latitude,
+      longitude,
+      description: description || 'Waste spotted by WasteVision reporter',
+      severity,
+      total_objects: detectResult.summary.total_objects,
+      primary_class: detectResult.summary.primary_class,
+      avg_confidence: detectResult.summary.avg_confidence,
+      detections,
+    };
 
-      // Step 2: Push to database via CRUD route
-      const reportPayload = {
-        reporter_id: DUMMY_REPORTER_ID, // Represents currently logged-in user
-        media_url: detectData.image_url,
-        media_type: 'image',
-        latitude: 12.9716,   // Mock GPS (Bangalore)
-        longitude: 77.5946,
-        description: "New Waste Spot detected by app",
-        severity: "medium",
-        total_objects: detectData.summary.total_objects,
-        primary_class: detectData.summary.primary_class,
-        avg_confidence: detectData.summary.avg_confidence,
-        detections: detectData.detections
-      };
-
-      const reportRes = await fetch('http://localhost:8000/reports/submit', {
+    try {
+      const res = await fetch(`${API_URL}/reports/submit`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(reportPayload)
+        body: JSON.stringify(reportPayload),
       });
-      const reportData = await reportRes.json();
-      
-      if (!reportRes.ok) throw new Error(reportData.detail || "Report formulation failed");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Submit failed');
 
-      setStatus(`✅ Success! Report ID: ${reportData.report_id}`);
-    } catch (error: unknown) {
-      console.error(error);
-      setStatus(`❌ Error: ${error instanceof Error ? error.message : String(error)}`);
+      setSuccess(`Report submitted! ID: ${data.report_id}`);
+      setStatus('');
+      setStep('done');
+    } catch (err: unknown) {
+      setStatus(`Submit failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setLoading(false);
     }
+  };
+
+  const reset = () => {
+    setFile(null);
+    setPreview(null);
+    setDetections([]);
+    setDetectResult(null);
+    setStatus('');
+    setSuccess('');
+    setDescription('');
+    setSeverity('medium');
+    setStep('upload');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const CLASS_ICON: Record<string, string> = {
+    general_waste: '🗑️',
+    plastic_bag: '🛍️',
+    plastic_bottle: '🍶',
   };
 
   return (
     <div className={styles.main}>
       <div className={styles.heroContainer}>
         <div className={styles.heroContent}>
-          <div className={styles.uploadCard}>
+          <div className={styles.uploadCard} style={{ maxWidth: '620px' }}>
             <div className={styles.cardHeader}>
               <h2 className={styles.cardTitle}>Submit Field Report</h2>
+              <p style={{ color: 'var(--col-text-muted)', fontSize: '0.85rem', marginTop: '4px' }}>
+                {step === 'upload' && 'Step 1 of 3 — Upload image'}
+                {step === 'review' && 'Step 2 of 3 — Review AI detections'}
+                {step === 'done' && 'Step 3 of 3 — Done'}
+              </p>
             </div>
-            <div className={styles.dropZone} style={{ flexDirection: 'column' }}>
-              {!preview ? (
-                <>
-                  <input type="file" onChange={handleFileChange} accept="image/*" style={{marginBottom: '1rem', width: '100%'}} />
-                  <p>Upload a trash image for AI analysis</p>
-                </>
-              ) : (
-                <img src={preview} alt="Upload preview" style={{maxWidth: '100%', borderRadius: '8px'}} />
-              )}
-            </div>
-            
-            {preview && (
-              <div style={{display: 'flex', gap: '1rem', marginTop: '1rem'}}>
-                <button onClick={() => { setFile(null); setPreview(null); }} className={styles.secondaryBtn} style={{flex: 1}}>
-                  Clear
-                </button>
-                <button onClick={handleSubmit} disabled={loading} className={styles.primaryBtn} style={{flex: 1}}>
-                  {loading ? 'Processing...' : 'Submit to AI & DB'}
+
+            {/* Step 1: Upload */}
+            {step === 'upload' && (
+              <div className={styles.dropZone} style={{ flexDirection: 'column', gap: '1rem' }}>
+                {!preview ? (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      onChange={handleFileChange}
+                      accept="image/*"
+                      style={{ width: '100%' }}
+                    />
+                    <p style={{ color: 'var(--col-text-muted)' }}>Upload a photo of the waste area</p>
+                  </>
+                ) : (
+                  <>
+                    <img src={preview} alt="Preview" style={{ maxWidth: '100%', borderRadius: '8px' }} />
+                    <div style={{ display: 'flex', gap: '1rem', width: '100%' }}>
+                      <button onClick={reset} className={styles.secondaryBtn} style={{ flex: 1 }}>
+                        Clear
+                      </button>
+                      <button onClick={handleDetect} disabled={loading} className={styles.primaryBtn} style={{ flex: 1 }}>
+                        {loading ? 'Detecting...' : 'Run AI Detection'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Step 2: Review detections */}
+            {step === 'review' && detectResult && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <img src={preview!} alt="Upload" style={{ maxWidth: '100%', borderRadius: '8px' }} />
+
+                {/* Detection results */}
+                <div style={{ padding: '12px', background: 'var(--col-surface)', borderRadius: '8px', border: '1px solid var(--col-border)' }}>
+                  <p style={{ color: 'var(--col-text-muted)', fontSize: '0.8rem', marginBottom: '8px' }}>AI Detection Results</p>
+                  <p style={{ marginBottom: '8px' }}>
+                    <strong>{detectResult.summary.total_objects}</strong> object{detectResult.summary.total_objects !== 1 ? 's' : ''} detected
+                    {detectResult.summary.primary_class && (
+                      <> — primary: {CLASS_ICON[detectResult.summary.primary_class] || ''} {detectResult.summary.primary_class.replace(/_/g, ' ')}</>
+                    )}
+                  </p>
+                  {detections.slice(0, 5).map((d, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--col-text-muted)', padding: '4px 0' }}>
+                      <span>{CLASS_ICON[d.class_name] || '❓'} {d.class_name.replace(/_/g, ' ')}</span>
+                      <span>{Math.round(d.confidence * 100)}%</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Description */}
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Optional: describe the waste area..."
+                  rows={3}
+                  style={{ padding: '12px', borderRadius: '8px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', color: '#fff', resize: 'vertical', fontFamily: 'inherit' }}
+                />
+
+                {/* Severity */}
+                <div>
+                  <p style={{ color: 'var(--col-text-muted)', fontSize: '0.85rem', marginBottom: '8px' }}>Severity level:</p>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {['low', 'medium', 'high', 'critical'].map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setSeverity(s)}
+                        style={{
+                          flex: 1, padding: '8px', borderRadius: '6px', border: 'none', cursor: 'pointer',
+                          background: severity === s ? 'var(--col-accent)' : 'var(--col-surface)',
+                          color: severity === s ? '#fff' : 'var(--col-text-muted)',
+                          fontSize: '0.8rem', textTransform: 'capitalize',
+                        }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem' }}>
+                  <button onClick={reset} className={styles.secondaryBtn} style={{ flex: 1 }}>
+                    Start Over
+                  </button>
+                  <button onClick={handleSubmit} disabled={loading} className={styles.primaryBtn} style={{ flex: 1 }}>
+                    {loading ? 'Submitting...' : 'Submit Report'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Done */}
+            {step === 'done' && (
+              <div style={{ textAlign: 'center', padding: '2rem 0' }}>
+                <p style={{ fontSize: '2.5rem', marginBottom: '12px' }}>✅</p>
+                <p style={{ color: '#4ade80', fontSize: '1.1rem', marginBottom: '8px' }}>{success}</p>
+                <p style={{ color: 'var(--col-text-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
+                  Your report is pending admin review. Thank you for helping keep the environment clean!
+                </p>
+                <button onClick={reset} className={styles.primaryBtn}>
+                  Submit Another Report
                 </button>
               </div>
             )}
-            
+
             {status && (
-              <div style={{marginTop: '1rem', padding: '10px', background: 'var(--col-surface)', borderRadius: '8px', border: '1px solid var(--col-border)'}}>
+              <div style={{ marginTop: '1rem', padding: '10px', background: 'var(--col-surface)', borderRadius: '8px', border: '1px solid var(--col-border)', color: status.includes('failed') || status.includes('Error') ? '#f87171' : 'var(--col-text-muted)' }}>
                 {status}
               </div>
             )}
@@ -114,5 +271,13 @@ export default function SubmitPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SubmitPage() {
+  return (
+    <ProtectedRoute roles={['reporter', 'admin']}>
+      <SubmitForm />
+    </ProtectedRoute>
   );
 }

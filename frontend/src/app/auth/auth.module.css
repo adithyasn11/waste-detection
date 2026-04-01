@@ -1,0 +1,411 @@
+/* ── Auth page wrapper ──────────────────────────────────────────────────────── */
+
+.authPage {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+  position: relative;
+}
+
+.authGlow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 640px;
+  height: 420px;
+  background: radial-gradient(ellipse, rgba(102, 126, 234, 0.13) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Card ───────────────────────────────────────────────────────────────────── */
+
+.authCard {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  background: var(--col-card);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-xl);
+  padding: 40px 36px;
+  box-shadow: var(--shadow-lg);
+  animation: authFadeUp 0.35s ease both;
+}
+
+@keyframes authFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Card header ────────────────────────────────────────────────────────────── */
+
+.cardLogo {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.cardLogoMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--col-text);
+}
+
+.cardLogoIcon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.cardLogoAccent {
+  color: var(--col-accent);
+}
+
+.cardLogoBadge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--r-full);
+  background: var(--grad-primary);
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+
+.cardTitle {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--col-text);
+  text-align: center;
+  margin-bottom: 6px;
+  line-height: 1.25;
+}
+
+.cardSubtitle {
+  font-size: 0.875rem;
+  color: var(--col-text-muted);
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.cardSubtitle a {
+  color: var(--col-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── Google button ──────────────────────────────────────────────────────────── */
+
+.googleBtn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: var(--r-md);
+  background: var(--col-surface);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--col-text);
+  font-weight: 600;
+  font-size: 0.9rem;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: background var(--t-base), border-color var(--t-base), transform var(--t-fast);
+}
+
+.googleBtn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+
+.googleBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Divider ────────────────────────────────────────────────────────────────── */
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--col-text-dim);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--col-border);
+}
+
+/* ── Form fields ────────────────────────────────────────────────────────────── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.fieldLabel {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--col-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.fieldInput {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--col-surface);
+  border: 1px solid var(--col-border);
+  color: var(--col-text);
+  font-size: 0.925rem;
+  font-family: inherit;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+  outline: none;
+}
+
+.fieldInput:focus {
+  border-color: var(--col-primary);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+.fieldInput::placeholder {
+  color: var(--col-text-dim);
+}
+
+/* ── Submit button ──────────────────────────────────────────────────────────── */
+
+.submitBtn {
+  width: 100%;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--grad-primary);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-family: inherit;
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--t-base), transform var(--t-fast), box-shadow var(--t-base);
+  margin-top: 6px;
+  letter-spacing: 0.01em;
+}
+
+.submitBtn:hover:not(:disabled) {
+  opacity: 0.88;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
+}
+
+.submitBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Ghost button (e.g. "Back to login") ─────────────────────────────────────── */
+
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--col-border);
+  background: transparent;
+  color: var(--col-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color var(--t-base), color var(--t-base), transform var(--t-fast);
+}
+
+.ghostBtn:hover {
+  border-color: var(--col-border-hover);
+  color: var(--col-text);
+  transform: translateY(-1px);
+}
+
+/* ── Banners ────────────────────────────────────────────────────────────────── */
+
+.errorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: var(--r-sm);
+  color: #fca5a5;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+  animation: authFadeUp 0.2s ease both;
+  line-height: 1.5;
+}
+
+.successBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(6, 214, 160, 0.08);
+  border: 1px solid rgba(6, 214, 160, 0.25);
+  border-radius: var(--r-sm);
+  color: var(--col-accent);
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+/* ── Role selector ──────────────────────────────────────────────────────────── */
+
+.roleLabel {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--col-text-muted);
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+}
+
+.roleGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.roleCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--col-border);
+  background: var(--col-surface);
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast);
+  user-select: none;
+}
+
+.roleCard.selected {
+  border-color: var(--col-primary);
+  background: rgba(102, 126, 234, 0.08);
+}
+
+.roleCardIcon {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.roleCardText {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--col-text);
+  line-height: 1.3;
+}
+
+.roleCardDesc {
+  font-size: 0.775rem;
+  color: var(--col-text-muted);
+  margin-top: 2px;
+}
+
+/* ── Misc helpers ───────────────────────────────────────────────────────────── */
+
+.footerLink {
+  display: block;
+  text-align: center;
+  margin-top: 18px;
+  font-size: 0.85rem;
+  color: var(--col-text-muted);
+}
+
+.footerLink a {
+  color: var(--col-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footerLink a:hover {
+  color: var(--col-text);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.83rem;
+  color: var(--col-text-muted);
+  text-decoration: none;
+  margin-bottom: 20px;
+  transition: color var(--t-fast);
+}
+
+.backLink:hover {
+  color: var(--col-text);
+}
+
+.sentState {
+  text-align: center;
+  padding: 8px 0;
+}
+
+.sentIcon {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: 14px;
+}
+
+.sentTitle {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--col-text);
+  margin-bottom: 8px;
+}
+
+.sentBody {
+  font-size: 0.875rem;
+  color: var(--col-text-muted);
+  line-height: 1.65;
+  margin-bottom: 24px;
+}
+
+/* ── Loading spinner (used in callback page) ────────────────────────────────── */
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(102, 126, 234, 0.2);
+  border-top-color: var(--col-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 16px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

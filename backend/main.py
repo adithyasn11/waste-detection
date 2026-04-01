@@ -67,7 +67,7 @@ def root():
         "status": "online",
         "app": "WasteVision AI API",
         "version": "0.1.0",
-        "phase": "Phase 0 — Foundation",
+        "phase": "Phase 2 — ML Engine & Authentication",
     }
 
 

@@ -1,20 +1,28 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import styles from './Navbar.module.css';
 
 // Public links — visible to all visitors
 const publicLinks = [
-  { href: '/map',       label: 'Map' },
-  { href: '/hotspots',  label: 'Hotspots' },
-  { href: '/reports',   label: 'Reports' },
-  { href: '/stats',     label: 'Stats' },
-  { href: '/about',     label: 'About' },
+  { href: '/map',      label: 'Map' },
+  { href: '/hotspots', label: 'Hotspots' },
+  { href: '/reports',  label: 'Reports' },
+  { href: '/stats',    label: 'Stats' },
+  { href: '/about',    label: 'About' },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isLoading, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/auth/login');
+  };
 
   return (
     <nav className={styles.nav}>
@@ -40,26 +48,72 @@ export default function Navbar() {
               </Link>
             </li>
           ))}
+
+          {/* Reporter / Admin conditional links */}
+          {user && (user.role === 'reporter' || user.role === 'admin') && (
+            <>
+              <li>
+                <Link
+                  href="/submit"
+                  className={`${styles.link} ${pathname === '/submit' ? styles.active : ''}`}
+                >
+                  + Report
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/my-reports"
+                  className={`${styles.link} ${pathname.startsWith('/my-reports') ? styles.active : ''}`}
+                >
+                  My Reports
+                </Link>
+              </li>
+            </>
+          )}
+          {user && user.role === 'admin' && (
+            <li>
+              <Link
+                href="/admin"
+                className={`${styles.link} ${pathname.startsWith('/admin') ? styles.active : ''}`}
+                style={{ color: 'var(--col-primary)' }}
+              >
+                Admin
+              </Link>
+            </li>
+          )}
         </ul>
 
-        {/* Right-side actions */}
+        {/* Right-side auth actions */}
         <div className={styles.actions}>
-          {/* TODO Phase 5: Replace with <NotificationBell /> when auth is implemented */}
-
-          {/* TODO Phase 2: Replace with auth-conditional avatar/logout when AuthContext exists */}
-          <Link
-            href="/submit"
-            className={`${styles.link} ${pathname === '/submit' ? styles.active : ''}`}
-            style={{ color: 'var(--col-accent)', fontWeight: 600 }}
-          >
-            + Report
-          </Link>
-          <Link
-            href="/auth/login"
-            className={`${styles.ctaBtn} ${pathname.startsWith('/auth') ? styles.active : ''}`}
-          >
-            Log In
-          </Link>
+          {isLoading ? null : user ? (
+            <>
+              <span style={{ color: 'var(--col-text-muted)', fontSize: '0.8rem' }}>
+                {user.role.toUpperCase()} · {user.full_name || user.email.split('@')[0]}
+              </span>
+              <button
+                onClick={handleLogout}
+                className={styles.ctaBtn}
+                style={{ background: 'transparent', border: '1px solid var(--col-border)', cursor: 'pointer', color: 'var(--col-text-muted)' }}
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/auth/signup"
+                className={`${styles.link} ${pathname === '/auth/signup' ? styles.active : ''}`}
+              >
+                Sign Up
+              </Link>
+              <Link
+                href="/auth/login"
+                className={`${styles.ctaBtn} ${pathname.startsWith('/auth') ? styles.active : ''}`}
+              >
+                Log In
+              </Link>
+            </>
+          )}
         </div>
 
         {/* API status indicator */}

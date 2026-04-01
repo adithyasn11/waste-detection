@@ -1,58 +1,126 @@
 'use client';
 
 import { useState } from 'react';
-import styles from '@/app/page.module.css';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
+import { GoogleIcon } from '@/components/GoogleIcon';
+import styles from '../auth.module.css';
 
 export default function LoginPage() {
+  const { login, loginWithGoogle } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    
-    // Simulate auth logic (Supabase integration happens here)
-    setTimeout(() => {
+    setError('');
+    try {
+      const user = await login(email, password);
+      if (user.role === 'admin') router.replace('/admin');
+      else if (user.role === 'reporter') router.replace('/submit');
+      else router.replace('/map');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
       setLoading(false);
-      window.location.href = '/submit';
-    }, 1000);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    setError('');
+    try {
+      await loginWithGoogle();
+      // Browser navigates away — no cleanup needed on success
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed');
+      setGoogleLoading(false);
+    }
   };
 
   return (
-    <div className={styles.main}>
-      <div className={styles.heroContainer}>
-        <div className={styles.heroBlur} />
-        <div className={styles.heroContent}>
-          <div className={styles.uploadCard}>
-            <div className={styles.cardHeader}>
-              <h2 className={styles.cardTitle}>Login to WasteVision</h2>
-            </div>
-            <div className={styles.dropZone}>
-              <form onSubmit={handleLogin} style={{display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%'}}>
-                <input 
-                  type="email" 
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@wastevision.ai" 
-                  style={{padding: '12px', borderRadius: '8px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', color: '#fff'}}
-                  required 
-                />
-                <input 
-                  type="password" 
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password" 
-                  style={{padding: '12px', borderRadius: '8px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', color: '#fff'}}
-                  required 
-                />
-                <button type="submit" disabled={loading} className={styles.primaryBtn} style={{width: '100%'}}>
-                  {loading ? 'Authenticating...' : 'Sign In'}
-                </button>
-              </form>
-            </div>
-          </div>
+    <div className={styles.authPage}>
+      <div className={styles.authGlow} />
+      <div className={styles.authCard}>
+        {/* Logo */}
+        <div className={styles.cardLogo}>
+          <span className={styles.cardLogoMark}>
+            <span className={styles.cardLogoIcon}>⬡</span>
+            Waste<span className={styles.cardLogoAccent}>Vision</span>
+            <span className={styles.cardLogoBadge}>AI</span>
+          </span>
         </div>
+
+        <h1 className={styles.cardTitle}>Welcome back</h1>
+        <p className={styles.cardSubtitle}>
+          No account?{' '}
+          <Link href="/auth/signup">Sign up for free</Link>
+        </p>
+
+        {/* Google OAuth */}
+        <button
+          type="button"
+          className={styles.googleBtn}
+          onClick={handleGoogleLogin}
+          disabled={googleLoading || loading}
+        >
+          <GoogleIcon size={18} />
+          {googleLoading ? 'Redirecting…' : 'Continue with Google'}
+        </button>
+
+        <div className={styles.divider}>or continue with email</div>
+
+        {/* Email/password form */}
+        <form onSubmit={handleLogin}>
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              className={styles.fieldInput}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              className={styles.fieldInput}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              autoComplete="current-password"
+              required
+            />
+          </div>
+
+          {error && (
+            <div className={styles.errorBanner} role="alert">
+              <span>⚠</span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button type="submit" className={styles.submitBtn} disabled={loading || googleLoading}>
+            {loading ? 'Signing in…' : 'Sign In'}
+          </button>
+        </form>
+
+        <p className={styles.footerLink}>
+          <Link href="/auth/forgot-password">Forgot your password?</Link>
+        </p>
       </div>
     </div>
   );

@@ -13,12 +13,14 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png'
 });
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
 export default function MapViewer() {
   const [pins, setPins] = useState<{ id: string; latitude: number; longitude: number; primary_class?: string; severity: string; total_objects: number }[]>([]);
 
   useEffect(() => {
     // Fetch pins from FastAPI backend map endpoint deployed in phase 2/3
-    fetch('http://localhost:8000/map/pins')
+    fetch(`${API_URL}/map/pins`)
       .then(res => res.json())
       .then(data => {
         if (data.status === 'success') {

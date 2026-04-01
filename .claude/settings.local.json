@@ -8,7 +8,14 @@
       "Bash(npx tsc:*)",
       "Bash(npm run:*)",
       "Bash(npx eslint:*)",
-      "Bash(./venv/Scripts/python.exe -c \"import psycopg2; print\\(''psycopg2 OK:'', psycopg2.__version__\\)\")"
+      "Bash(./venv/Scripts/python.exe -c \"import psycopg2; print\\(''psycopg2 OK:'', psycopg2.__version__\\)\")",
+      "Bash(wc -l \"d:/waste management/backend/app/routers\"/*.py)",
+      "Bash(npm install:*)",
+      "Bash(venv/Scripts/python -c \"from app.routers import auth, reports, detect; from app.middleware.auth import get_current_user, verify_jwt_token, require_role; from app.services import storage_service, geocode_service; print\\(''All imports OK''\\)\")",
+      "Bash(venv/Scripts/pip install:*)",
+      "Read(//d//**)",
+      "Bash(python3 -c \"import sys; sys.path.insert\\(0, ''/d/waste management/backend''\\); from app.supabase_client import supabase; print\\(f''Supabase client imports OK: {supabase is not None}''\\)\")",
+      "Bash(grep -E \"^d|\\\\.py$\")"
     ]
   }
 }
