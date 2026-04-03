@@ -10,18 +10,16 @@
 }
 
 .title {
+  font-family: 'Playfair Display', serif;
   font-size: clamp(1.8rem, 4vw, 2.6rem);
-  font-weight: 800;
+  font-weight: 700;
   color: var(--col-text);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   margin-bottom: 12px;
 }
 
 .titleAccent {
-  background: var(--grad-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--col-primary);
 }
 
 .subtitle {
@@ -31,20 +29,23 @@
 
 .comingSoon {
   display: inline-block;
-  font-size: 0.78rem;
-  background: rgba(6, 214, 160, 0.1);
-  border: 1px solid rgba(6, 214, 160, 0.25);
-  color: var(--col-accent);
+  font-size: 0.72rem;
+  background: var(--col-primary-dim);
+  border: 1px solid rgba(26, 86, 219, 0.25);
+  color: var(--col-primary);
   padding: 3px 10px;
   border-radius: var(--r-full);
   margin-left: 8px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Stats row */
 .statsRow {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  gap: 14px;
   margin-bottom: 28px;
 }
 
@@ -55,7 +56,7 @@
 .statCard {
   background: var(--col-card);
   border: 1px solid var(--col-border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-sm);
   padding: 20px;
   text-align: center;
   display: flex;
@@ -66,9 +67,9 @@
 }
 .statCard:hover { border-color: var(--col-border-hover); }
 
-.statIcon { font-size: 1.5rem; }
+.statIcon { font-size: 1.4rem; }
 .statValue { font-size: 1.5rem; font-weight: 800; color: var(--col-text); line-height: 1; }
-.statLabel { font-size: 0.78rem; color: var(--col-text-muted); font-weight: 500; }
+.statLabel { font-size: 0.76rem; color: var(--col-text-muted); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 
 /* Filter row */
 .filterRow {
@@ -84,17 +85,17 @@
   border: 1px solid var(--col-border);
   background: var(--col-card);
   color: var(--col-text-muted);
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--t-base);
 }
 .filterChip:hover {
-  border-color: rgba(102, 126, 234, 0.4);
+  border-color: var(--col-border-mid);
   color: var(--col-text);
 }
 .filterChipActive {
-  background: rgba(102, 126, 234, 0.15) !important;
+  background: var(--col-primary-dim) !important;
   border-color: var(--col-primary) !important;
   color: var(--col-primary) !important;
 }
@@ -103,7 +104,7 @@
 .historyList {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .emptyFilter {
@@ -111,19 +112,19 @@
   color: var(--col-text-muted);
   padding: 48px;
   background: var(--col-card);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-sm);
   border: 1px solid var(--col-border);
 }
 
 .historyCard {
   background: var(--col-card);
   border: 1px solid var(--col-border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-sm);
   padding: 16px 20px;
   animation: fadeInUp 0.35s ease both;
   transition: border-color var(--t-base);
 }
-.historyCard:hover { border-color: var(--col-border-hover); }
+.historyCard:hover { border-color: var(--col-border-mid); }
 
 .historyMeta {
   display: flex;
@@ -135,7 +136,7 @@
 .historyThumb {
   width: 44px;
   height: 44px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--col-surface);
   display: flex;
   align-items: center;
@@ -156,7 +157,7 @@
 }
 
 .historyClass {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: var(--r-full);
@@ -171,11 +172,11 @@
   gap: 10px;
   margin-top: 32px;
   padding: 16px 20px;
-  background: rgba(102, 126, 234, 0.06);
-  border: 1px solid rgba(102, 126, 234, 0.2);
-  border-radius: var(--r-lg);
+  background: var(--col-primary-dim);
+  border: 1px solid rgba(26, 86, 219, 0.2);
+  border-radius: var(--r-sm);
   font-size: 0.85rem;
   color: var(--col-text-muted);
   line-height: 1.6;
 }
-.supabaseNote strong { color: var(--col-accent); }
+.supabaseNote strong { color: var(--col-primary); }

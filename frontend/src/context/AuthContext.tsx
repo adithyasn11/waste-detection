@@ -14,6 +14,22 @@ export interface AuthUser {
   full_name: string;
   trust_tier: string;
   trust_points: number;
+  profile_complete: boolean;
+  avatar_url?: string;
+  bio?: string;
+  location?: string;
+  organisation?: string;
+  phone?: string;
+}
+
+export interface CompleteProfilePayload {
+  role: 'user' | 'reporter';
+  full_name?: string;
+  bio?: string;
+  location?: string;
+  avatar_url?: string;
+  organisation?: string;
+  phone?: string;
 }
 
 interface AuthState {
@@ -24,11 +40,12 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<AuthUser>;
-  signup: (email: string, password: string, role: string, fullName?: string) => Promise<void>;
+  signup: (email: string, password: string, role: string) => Promise<void>;
   logout: () => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
+  completeProfile: (payload: CompleteProfilePayload) => Promise<void>;
 }
 
 // ── Context ───────────────────────────────────────────────────────────────────
@@ -37,6 +54,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const TOKEN_KEY = 'wv_access_token';
 const REFRESH_KEY = 'wv_refresh_token';
+const SESSION_COOKIE = 'wv_session';
+
+// Cookie helpers — readable by the proxy for optimistic auth checks.
+// Not HttpOnly (must be written from JS) so the proxy uses it as a
+// presence-only signal; real JWT validation happens in FastAPI.
+function setSessionCookie() {
+  const maxAge = 60 * 60 * 24 * 7; // 7 days
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${SESSION_COOKIE}=1; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+}
+
+function clearSessionCookie() {
+  document.cookie = `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
@@ -77,10 +108,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     if (!res.ok) {
       localStorage.removeItem(TOKEN_KEY);
+      clearSessionCookie();
       setState({ user: null, token: null, isLoading: false });
       throw new Error('Session invalid');
     }
     const user: AuthUser = await res.json();
+    setSessionCookie();
     setState({ user, token, isLoading: false });
   }
 
@@ -94,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(REFRESH_KEY);
+        clearSessionCookie();
         return false;
       }
       const data = await res.json();
@@ -104,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(REFRESH_KEY);
+      clearSessionCookie();
       return false;
     }
   }
@@ -123,15 +158,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const user: AuthUser = data.user;
     localStorage.setItem(TOKEN_KEY, token);
     if (data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
+    setSessionCookie();
     setState({ user, token, isLoading: false });
     return user;
   }
 
-  async function signup(email: string, password: string, role: string, fullName?: string) {
+  async function signup(email: string, password: string, role: string) {
     const res = await fetch(`${API_URL}/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, role, full_name: fullName || '' }),
+      body: JSON.stringify({ email, password, role }),
     });
     if (!res.ok) {
       const err = await res.json();
@@ -144,6 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const user: AuthUser = data.user;
       localStorage.setItem(TOKEN_KEY, token);
       if (data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
+      setSessionCookie();
       setState({ user, token, isLoading: false });
     }
     // If email confirmation is ON, session will be null — user needs to confirm email
@@ -153,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = state.token;
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
+    clearSessionCookie();
     setState({ user: null, token: null, isLoading: false });
     if (token) {
       await fetch(`${API_URL}/auth/logout`, {
@@ -195,8 +233,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return attemptRefresh(refreshToken);
   }
 
+  async function completeProfile(payload: CompleteProfilePayload): Promise<void> {
+    const token = state.token;
+    if (!token) throw new Error('Not authenticated');
+    const res = await fetch(`${API_URL}/auth/complete-profile`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || 'Profile completion failed');
+    }
+    // Re-fetch the user so state has the updated role + profile_complete=true
+    await fetchMe(token);
+  }
+
   return (
-    <AuthContext.Provider value={{ ...state, login, signup, logout, forgotPassword, loginWithGoogle, refreshSession }}>
+    <AuthContext.Provider value={{ ...state, login, signup, logout, forgotPassword, loginWithGoogle, refreshSession, completeProfile }}>
       {children}
     </AuthContext.Provider>
   );

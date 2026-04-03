@@ -22,8 +22,25 @@ async def _get_verified_user(credentials: HTTPAuthorizationCredentials = Securit
             raise HTTPException(status_code=401, detail="Invalid auth token")
         auth_user = user_resp.user
 
-        row_resp = supabase_admin.table("users").select("role, is_suspended").eq("id", auth_user.id).single().execute()
-        row = row_resp.data or {}
+        # Try to fetch user row, but handle case where it doesn't exist yet
+        try:
+            row_resp = supabase_admin.table("users").select("role, is_suspended").eq("id", auth_user.id).execute()
+            row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
+        except Exception:
+            # If user row doesn't exist, create it with defaults
+            try:
+                supabase_admin.table("users").insert({
+                    "id": auth_user.id,
+                    "email": auth_user.email,
+                    "role": "user",
+                    "is_suspended": False,
+                    "trust_tier": "bronze",
+                    "trust_points": 0,
+                    "profile_complete": False,
+                }).execute()
+                row = {"role": "user", "is_suspended": False}
+            except Exception:
+                row = {"role": "user", "is_suspended": False}
 
         if row.get("is_suspended"):
             raise HTTPException(status_code=403, detail="Account suspended")
@@ -41,7 +58,7 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str
     role: str = "user"
-    full_name: Optional[str] = None
+    full_name: Optional[str] = ""  # Optional, will be set in complete-profile
 
 
 class LoginRequest(BaseModel):
@@ -59,6 +76,17 @@ class RefreshRequest(BaseModel):
 
 class LogoutRequest(BaseModel):
     access_token: Optional[str] = None
+
+
+class CompleteProfileRequest(BaseModel):
+    role: str                             # "user" | "reporter"
+    full_name: Optional[str] = None
+    bio: Optional[str] = None
+    location: Optional[str] = None
+    avatar_url: Optional[str] = None
+    # Reporter-specific
+    organisation: Optional[str] = None
+    phone: Optional[str] = None
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -99,6 +127,7 @@ async def signup(body: SignupRequest):
             "is_suspended": False,
             "trust_tier": "bronze",
             "trust_points": 0,
+            "profile_complete": False,  # New users must complete profile
         }).execute()
     except Exception:
         pass  # Row may already exist via DB trigger
@@ -112,6 +141,7 @@ async def signup(body: SignupRequest):
             "email": auth_user.email,
             "role": body.role,
             "full_name": body.full_name or "",
+            "profile_complete": False,  # Frontend uses this to redirect to /complete-profile
         },
     }
 
@@ -141,8 +171,8 @@ async def login(body: LoginRequest):
 
     # Fetch role and profile from users table
     try:
-        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points").eq("id", auth_user.id).single().execute()
-        row = row_resp.data or {}
+        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete").eq("id", auth_user.id).execute()
+        row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
     except Exception:
         row = {}
 
@@ -159,6 +189,7 @@ async def login(body: LoginRequest):
             "full_name": row.get("full_name", ""),
             "trust_tier": row.get("trust_tier", "bronze"),
             "trust_points": row.get("trust_points", 0),
+            "profile_complete": row.get("profile_complete", False),
         },
     }
 
@@ -282,7 +313,46 @@ async def google_provision(body: GoogleProvisionRequest):
         "full_name": row.get("full_name", body.full_name or ""),
         "trust_tier": row.get("trust_tier", "bronze"),
         "trust_points": row.get("trust_points", 0),
+        "profile_complete": row.get("profile_complete", False),
     }
+
+
+@router.post("/complete-profile")
+async def complete_profile(body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
+    """
+    Called once after first login (email/password or Google) to set role,
+    display name, and other profile fields.
+    Sets profile_complete = True so this page is never shown again.
+    """
+    if not supabase_admin:
+        raise HTTPException(status_code=500, detail="Database not configured")
+
+    allowed_roles = {"user", "reporter"}
+    if body.role not in allowed_roles:
+        raise HTTPException(status_code=400, detail="Role must be 'user' or 'reporter'")
+
+    update_data: dict = {
+        "role": body.role,
+        "profile_complete": True,
+    }
+    if body.full_name is not None:
+        update_data["full_name"] = body.full_name
+    if body.bio is not None:
+        update_data["bio"] = body.bio
+    if body.location is not None:
+        update_data["location"] = body.location
+    # avatar_url removed - not in database schema
+    if body.organisation is not None:
+        update_data["organisation"] = body.organisation
+    if body.phone is not None:
+        update_data["phone"] = body.phone
+
+    try:
+        supabase_admin.table("users").update(update_data).eq("id", user["id"]).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
+
+    return {"status": "ok", "role": body.role, "profile_complete": True}
 
 
 @router.get("/me")
@@ -300,13 +370,23 @@ async def get_me(user: dict = Depends(_get_verified_user)):
     except Exception:
         row = {}
 
+    role = user.get("role", row.get("role", "user"))
+    # profile_complete: True once the user has visited /complete-profile and set their role
+    profile_complete = row.get("profile_complete", False)
+
     return {
         "id": user["id"],
         "email": user["email"],
-        "role": user.get("role", row.get("role", "user")),
+        "role": role,
         "full_name": row.get("full_name", ""),
         "trust_tier": row.get("trust_tier", "bronze"),
         "trust_points": row.get("trust_points", 0),
         "is_suspended": row.get("is_suspended", False),
+        "profile_complete": profile_complete,
+        "avatar_url": row.get("avatar_url", ""),
+        "bio": row.get("bio", ""),
+        "location": row.get("location", ""),
+        "organisation": row.get("organisation", ""),
+        "phone": row.get("phone", ""),
         "created_at": row.get("created_at"),
     }

@@ -1,0 +1,255 @@
+================================================================================
+WASTEVISION DATABASE SCHEMA
+================================================================================
+
+Found 9 tables in public schema
+
+
+================================================================================
+TABLE: alembic_version
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  version_num                    character varying(32)                 NOT NULL  
+
+INDEXES:
+--------------------------------------------------------------------------------
+  alembic_version_pkc
+    CREATE UNIQUE INDEX alembic_version_pkc ON public.alembic_version USING btree (version_num)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_52100_1_not_null
+
+================================================================================
+TABLE: analytics
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  id                             uuid                     NOT NULL   DEFAULT gen_random_uuid()
+  user_id                        uuid                     NULL      
+  total_reports                  integer                     NOT NULL   DEFAULT 0
+  approved_reports               integer                     NOT NULL   DEFAULT 0
+  rejected_reports               integer                     NOT NULL   DEFAULT 0
+  total_objects_found            integer                     NOT NULL   DEFAULT 0
+  cleanups_completed             integer                     NOT NULL   DEFAULT 0
+  avg_confidence                 double precision                     NULL      
+  most_common_class              character varying(100)                NULL      
+  updated_at                     timestamp with time zone                     NOT NULL   DEFAULT now()
+
+INDEXES:
+--------------------------------------------------------------------------------
+  analytics_pkey
+    CREATE UNIQUE INDEX analytics_pkey ON public.analytics USING btree (id)
+  analytics_user_id_key
+    CREATE UNIQUE INDEX analytics_user_id_key ON public.analytics USING btree (user_id)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_64420_10_not_null
+  CHECK: 2200_64420_1_not_null
+  CHECK: 2200_64420_3_not_null
+  CHECK: 2200_64420_4_not_null
+  CHECK: 2200_64420_5_not_null
+  CHECK: 2200_64420_6_not_null
+  CHECK: 2200_64420_7_not_null
+  UNIQUE: analytics_user_id_key
+
+================================================================================
+TABLE: detections
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  id                             uuid                     NOT NULL   DEFAULT gen_random_uuid()
+  report_id                      uuid                     NULL      
+  class_name                     text                     NOT NULL  
+  confidence                     double precision                     NOT NULL  
+  bbox_x1                        double precision                     NULL      
+  bbox_y1                        double precision                     NULL      
+  bbox_x2                        double precision                     NULL      
+  bbox_y2                        double precision                     NULL      
+  created_at                     timestamp with time zone                     NULL       DEFAULT now()
+
+INDEXES:
+--------------------------------------------------------------------------------
+  detections_pkey
+    CREATE UNIQUE INDEX detections_pkey ON public.detections USING btree (id)
+
+FOREIGN KEYS:
+--------------------------------------------------------------------------------
+  report_id -> reports.id (ON DELETE CASCADE)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_64532_1_not_null
+  CHECK: 2200_64532_3_not_null
+  CHECK: 2200_64532_4_not_null
+
+================================================================================
+TABLE: geography_columns
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  f_table_catalog                name                     NULL      
+  f_table_schema                 name                     NULL      
+  f_table_name                   name                     NULL      
+  f_geography_column             name                     NULL      
+  coord_dimension                integer                     NULL      
+  srid                           integer                     NULL      
+  type                           text                     NULL      
+
+================================================================================
+TABLE: geometry_columns
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  f_table_catalog                character varying(256)                NULL      
+  f_table_schema                 name                     NULL      
+  f_table_name                   name                     NULL      
+  f_geometry_column              name                     NULL      
+  coord_dimension                integer                     NULL      
+  srid                           integer                     NULL      
+  type                           character varying(30)                 NULL      
+
+================================================================================
+TABLE: map_pins
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  id                             uuid                     NOT NULL   DEFAULT gen_random_uuid()
+  report_id                      uuid                     NULL      
+  latitude                       double precision                     NOT NULL  
+  longitude                      double precision                     NOT NULL  
+  severity                       text                     NULL      
+  primary_class                  text                     NULL      
+  thumbnail_url                  text                     NULL      
+  total_objects                  integer                     NULL       DEFAULT 0
+  created_at                     timestamp with time zone                     NULL       DEFAULT now()
+
+INDEXES:
+--------------------------------------------------------------------------------
+  map_pins_pkey
+    CREATE UNIQUE INDEX map_pins_pkey ON public.map_pins USING btree (id)
+
+FOREIGN KEYS:
+--------------------------------------------------------------------------------
+  report_id -> reports.id (ON DELETE CASCADE)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_64517_1_not_null
+  CHECK: 2200_64517_3_not_null
+  CHECK: 2200_64517_4_not_null
+
+================================================================================
+TABLE: reports
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  id                             uuid                     NOT NULL   DEFAULT gen_random_uuid()
+  user_id                        uuid                     NULL      
+  latitude                       double precision                     NOT NULL  
+  longitude                      double precision                     NOT NULL  
+  status                         text                     NULL       DEFAULT 'pending'::text
+  severity                       text                     NULL      
+  description                    text                     NULL      
+  image_url                      text                     NULL      
+  created_at                     timestamp with time zone                     NULL       DEFAULT now()
+  updated_at                     timestamp with time zone                     NULL       DEFAULT now()
+
+INDEXES:
+--------------------------------------------------------------------------------
+  reports_pkey
+    CREATE UNIQUE INDEX reports_pkey ON public.reports USING btree (id)
+
+FOREIGN KEYS:
+--------------------------------------------------------------------------------
+  user_id -> users.id (ON DELETE CASCADE)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_64499_1_not_null
+  CHECK: 2200_64499_3_not_null
+  CHECK: 2200_64499_4_not_null
+  CHECK: reports_severity_check
+  CHECK: reports_status_check
+
+================================================================================
+TABLE: spatial_ref_sys
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  srid                           integer                     NOT NULL  
+  auth_name                      character varying(256)                NULL      
+  auth_srid                      integer                     NULL      
+  srtext                         character varying(2048)               NULL      
+  proj4text                      character varying(2048)               NULL      
+
+INDEXES:
+--------------------------------------------------------------------------------
+  spatial_ref_sys_pkey
+    CREATE UNIQUE INDEX spatial_ref_sys_pkey ON public.spatial_ref_sys USING btree (srid)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_63485_1_not_null
+  CHECK: spatial_ref_sys_srid_check
+
+================================================================================
+TABLE: users
+================================================================================
+
+COLUMNS:
+--------------------------------------------------------------------------------
+  id                             uuid                     NOT NULL  
+  email                          text                     NOT NULL  
+  role                           text                     NOT NULL   DEFAULT 'user'::text
+  full_name                      text                     NULL       DEFAULT ''::text
+  is_suspended                   boolean                     NULL       DEFAULT false
+  trust_tier                     text                     NULL       DEFAULT 'bronze'::text
+  trust_points                   integer                     NULL       DEFAULT 0
+  created_at                     timestamp with time zone                     NULL       DEFAULT now()
+  profile_complete               boolean                     NOT NULL   DEFAULT false
+  bio                            text                     NULL      
+  location                       character varying(255)                NULL      
+  organisation                   character varying(255)                NULL      
+  phone                          character varying(50)                 NULL      
+
+INDEXES:
+--------------------------------------------------------------------------------
+  idx_users_profile_complete
+    CREATE INDEX idx_users_profile_complete ON public.users USING btree (profile_complete)
+  users_email_key
+    CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)
+  users_pkey
+    CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
+
+CONSTRAINTS:
+--------------------------------------------------------------------------------
+  CHECK: 2200_64478_1_not_null
+  CHECK: 2200_64478_2_not_null
+  CHECK: 2200_64478_3_not_null
+  CHECK: 2200_64478_9_not_null
+  CHECK: users_role_check
+  UNIQUE: users_email_key
+
+
+================================================================================
+STORAGE BUCKETS
+================================================================================
+
+Bucket: waste images
+  ID: waste images
+  Public: True
+Traceback (most recent call last):
+  File "D:\waste management\backend\get_schema.py", line 139, in <module>
+    print(f"  Size Limit: {bucket[3]} bytes ({bucket[3] / 1024 / 1024:.0f} MB)")
+TypeError: unsupported operand type(s) for /: 'NoneType' and 'int'

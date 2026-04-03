@@ -5,14 +5,14 @@ from uuid import UUID
 
 
 class UserBase(BaseModel):
-    email: str  # EmailStr requires pydantic[email] — install when needed
+    email: str
     full_name: Optional[str] = None
     display_name: Optional[str] = None
     role: str = "user"
 
 
 class UserCreate(UserBase):
-    password: str  # Hashed by Supabase Auth — never stored plaintext in our DB
+    password: str
 
 
 class UserUpdate(BaseModel):
@@ -21,15 +21,21 @@ class UserUpdate(BaseModel):
     default_lat: Optional[float] = None
     default_lng: Optional[float] = None
     notify_hotspots: Optional[bool] = None
+    reporter_verified: Optional[bool] = None
+    verification_requested: Optional[bool] = None
 
 
 class UserResponse(UserBase):
     id: UUID
     avatar_url: Optional[str] = None
     is_suspended: bool = False
+    reporter_verified: bool = False
+    verification_requested: bool = False
+    is_deleted: bool = False
     default_lat: Optional[float] = None
     default_lng: Optional[float] = None
     notify_hotspots: bool = True
+    last_login_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     last_seen_at: Optional[datetime] = None
@@ -44,3 +50,13 @@ class UserPublic(BaseModel):
     display_name: Optional[str] = None
     role: str
     created_at: datetime
+
+
+class AdminUserUpdate(BaseModel):
+    """Fields an admin can update on any user."""
+    role: Optional[str] = None
+    is_suspended: Optional[bool] = None
+    is_deleted: Optional[bool] = None
+    reporter_verified: Optional[bool] = None
+    trust_tier: Optional[str] = None
+    trust_points: Optional[int] = None

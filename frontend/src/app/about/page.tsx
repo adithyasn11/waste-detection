@@ -2,20 +2,20 @@ import styles from './page.module.css';
 import Link from 'next/link';
 
 const STACK = [
-  { icon: '⚡', name: 'FastAPI', desc: 'High-performance Python ASGI backend serving the detection API' },
-  { icon: '🧠', name: 'YOLOv8m', desc: 'Custom-trained YOLOv8 Medium model — 25.9M params, 155 MB weights' },
-  { icon: '🔥', name: 'PyTorch', desc: 'Deep learning engine powering GPU-accelerated inference' },
-  { icon: '🗄️', name: 'Supabase', desc: 'PostgreSQL + Auth + Storage — cloud database backend (in progress)' },
-  { icon: '⬡', name: 'Next.js 15', desc: 'React framework for the web frontend with App Router' },
-  { icon: '📊', name: 'Roboflow', desc: 'Dataset platform — 2,521 annotated images for model training' },
+  { icon: 'API', name: 'FastAPI', desc: 'High-performance Python ASGI backend serving the detection API' },
+  { icon: 'AI', name: 'YOLOv8m', desc: 'Custom-trained YOLOv8 Medium model — 25.9M params, 155 MB weights' },
+  { icon: 'ML', name: 'PyTorch', desc: 'Deep learning engine powering GPU-accelerated inference' },
+  { icon: 'DB', name: 'Supabase', desc: 'PostgreSQL + Auth + Storage — cloud database backend (in progress)' },
+  { icon: 'WEB', name: 'Next.js 15', desc: 'React framework for the web frontend with App Router' },
+  { icon: 'DATA', name: 'Roboflow', desc: 'Dataset platform — 2,521 annotated images for model training' },
 ];
 
 const CLASSES = [
-  { id: 0, name: 'general_waste', label: 'General Waste', emoji: '🗑️', color: '#f59e0b',
+  { id: 0, name: 'general_waste', label: 'General Waste', color: '#f59e0b',
     desc: 'Non-specific waste items, mixed refuse, and debris' },
-  { id: 1, name: 'plastic_bag', label: 'Plastic Bag', emoji: '🛍️', color: '#ef4444',
+  { id: 1, name: 'plastic_bag', label: 'Plastic Bag', color: '#ef4444',
     desc: 'Shopping bags, carrier bags, packaging bags' },
-  { id: 2, name: 'plastic_bottle', label: 'Plastic Bottle', emoji: '🍼', color: '#3b82f6',
+  { id: 2, name: 'plastic_bottle', label: 'Plastic Bottle', color: '#3b82f6',
     desc: 'PET/HDPE bottles, water bottles, containers' },
 ];
 
@@ -47,7 +47,6 @@ export default function AboutPage() {
 
       {/* Mission */}
       <div className={styles.missionCard}>
-        <span className={styles.missionIcon}>🌍</span>
         <div>
           <h2 className={styles.missionTitle}>Our Mission</h2>
           <p className={styles.missionText}>
@@ -62,7 +61,7 @@ export default function AboutPage() {
       {/* Model info */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>🧠</span> The Model
+          The Model
         </h2>
         <div className={styles.modelGrid}>
           {MODEL_STATS.map(({ label, value }) => (
@@ -84,12 +83,11 @@ export default function AboutPage() {
       {/* Classes */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>🎯</span> Detectable Classes
+          Detectable Classes
         </h2>
         <div className={styles.classesGrid}>
           {CLASSES.map((cls) => (
             <div key={cls.id} className={styles.classCard} style={{ borderColor: cls.color + '30' }}>
-              <div className={styles.classEmoji}>{cls.emoji}</div>
               <div className={styles.classId} style={{ background: cls.color + '20', color: cls.color }}>
                 Class {cls.id}
               </div>
@@ -104,7 +102,7 @@ export default function AboutPage() {
       {/* Tech stack */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>⚙️</span> Technology Stack
+          Technology Stack
         </h2>
         <div className={styles.stackGrid}>
           {STACK.map((s) => (
@@ -122,7 +120,7 @@ export default function AboutPage() {
       {/* Dataset */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>📊</span> Dataset
+          Dataset
         </h2>
         <div className={styles.datasetCard}>
           <div className={styles.datasetRow}>

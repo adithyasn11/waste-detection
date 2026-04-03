@@ -51,6 +51,10 @@ async def submit_report(report: ReportCreateSchema, user=Depends(get_current_use
         "primary_class": report.primary_class,
         "avg_confidence": report.avg_confidence,
         "status": "pending",
+        "source_type": report.source_type,
+        "city": report.city,
+        "state": report.state,
+        "country": report.country,
     }
 
     try:
@@ -103,7 +107,7 @@ async def list_reports(limit: int = 20, offset: int = 0):
     try:
         res = (
             supabase.table("reports")
-            .select("id, media_url, thumbnail_url, latitude, longitude, address, severity, primary_class, avg_confidence, total_objects, status, created_at")
+            .select("id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, source_type, is_flagged, estimated_waste_kg, area_covered, created_at")
             .eq("status", "approved")
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
@@ -149,7 +153,7 @@ async def my_reports(user=Depends(get_current_user), limit: int = 20, offset: in
     try:
         res = (
             supabase.table("reports")
-            .select("id, media_url, thumbnail_url, latitude, longitude, address, severity, primary_class, avg_confidence, total_objects, status, created_at, description")
+            .select("id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, source_type, is_flagged, estimated_waste_kg, area_covered, created_at, description")
             .eq("reporter_id", user.id)
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
@@ -184,6 +188,10 @@ class ReportUpdateSchema(BaseModel):
     severity: Optional[str] = None
     tags: Optional[List[str]] = None
     address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    source_type: Optional[str] = None
 
 
 @router.put("/my/{report_id}")

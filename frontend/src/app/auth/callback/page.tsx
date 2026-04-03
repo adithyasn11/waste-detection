@@ -79,6 +79,8 @@ function CallbackContent() {
       if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken);
 
       let role = 'user';
+      let profileComplete = false;
+
       if (user) {
         try {
           const res = await fetch(`${API_URL}/auth/google/provision`, {
@@ -94,10 +96,23 @@ function CallbackContent() {
           if (res.ok) {
             const d = await res.json();
             role = d.role || 'user';
+            profileComplete = d.profile_complete || false;
           }
         } catch { /* provision failed — use default role */ }
       }
 
+      // Set the session cookie so the proxy knows the user is logged in
+      const maxAge = 60 * 60 * 24 * 7;
+      const secure = location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `wv_session=1; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+
+      // New user (profile_complete=false) → go set up profile
+      if (!profileComplete) {
+        router.replace('/complete-profile');
+        return;
+      }
+
+      // Existing user → redirect to appropriate dashboard
       if (role === 'admin') router.replace('/admin');
       else if (role === 'reporter') router.replace('/submit');
       else router.replace('/map');
@@ -113,7 +128,7 @@ function CallbackContent() {
         <div className={styles.authGlow} />
         <div className={styles.authCard}>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '2.5rem', marginBottom: '16px' }}>⚠️</div>
+            <div style={{ fontSize: '2.5rem', marginBottom: '16px', fontWeight: 700, color: 'var(--col-danger)' }}>!</div>
             <h2 className={styles.cardTitle} style={{ marginBottom: '10px' }}>Sign-in failed</h2>
             <p style={{ color: 'var(--col-text-muted)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.6 }}>
               {error}

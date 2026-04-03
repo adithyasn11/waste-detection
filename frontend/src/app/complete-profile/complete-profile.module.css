@@ -1,0 +1,547 @@
+/* ── Page wrapper ────────────────────────────────────────────────────────────── */
+
+.page {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 16px 80px;
+  position: relative;
+  background: var(--col-bg);
+}
+
+.glow {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 800px;
+  height: 500px;
+  display: none;
+}
+
+/* ── Card ────────────────────────────────────────────────────────────────────── */
+
+.card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 680px;
+  animation: fadeUp 0.35s ease both;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────────── */
+
+.header {
+  padding: 0 0 32px;
+  text-align: center;
+}
+
+.logoMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--col-text);
+  margin-bottom: 16px;
+}
+
+.logoIcon {
+  font-size: 1.4rem;
+  color: var(--col-primary);
+}
+
+.logoAccent {
+  color: var(--col-accent);
+}
+
+.logoBadge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--r-full);
+  background: var(--col-primary);
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--col-text);
+  margin-bottom: 8px;
+  line-height: 1.2;
+}
+
+.subtitle {
+  font-size: 0.875rem;
+  color: var(--col-text-muted);
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.emailPill {
+  display: inline-block;
+  background: rgba(102, 126, 234, 0.1);
+  border: 1px solid rgba(102, 126, 234, 0.2);
+  color: var(--col-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 12px;
+  border-radius: var(--r-full);
+  letter-spacing: 0.01em;
+}
+
+/* Step indicator */
+.steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin-top: 22px;
+}
+
+.stepDot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--col-border);
+  background: var(--col-surface);
+  color: var(--col-text-dim);
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.25s;
+  flex-shrink: 0;
+}
+
+.stepActive {
+  border-color: var(--col-primary);
+  background: var(--col-primary);
+  color: #fff;
+}
+
+.stepLine {
+  width: 48px;
+  height: 2px;
+  background: var(--col-border);
+}
+
+/* ── Body ────────────────────────────────────────────────────────────────────── */
+
+.body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.stepLabel {
+  font-size: 0.88rem;
+  color: var(--col-text-muted);
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+/* ── Role buttons (side by side) ─────────────────────────────────────────────── */
+
+.roleRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.roleBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border-radius: var(--r-lg);
+  border: 2px solid var(--col-border);
+  background: var(--col-surface);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+  position: relative;
+  min-height: 140px;
+}
+
+.roleBtn:hover {
+  border-color: rgba(102, 126, 234, 0.4);
+  background: rgba(102, 126, 234, 0.04);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.08);
+}
+
+.roleBtnActive {
+  border-color: var(--col-primary) !important;
+  background: rgba(102, 126, 234, 0.1) !important;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12) !important;
+}
+
+.roleBtn .roleIcon {
+  font-size: 2.5rem;
+  line-height: 1;
+}
+
+.roleBtn .roleTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--col-text);
+  text-align: center;
+}
+
+.roleBtn .roleCheck {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--col-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* ── Role cards (OLD - keeping for reference, can be deleted) ────────────────── */
+
+.roleGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.roleCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--col-border);
+  background: var(--col-surface);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+  position: relative;
+}
+
+.roleCard:hover {
+  border-color: rgba(102, 126, 234, 0.3);
+  background: rgba(102, 126, 234, 0.04);
+  transform: translateY(-1px);
+}
+
+.roleSelected {
+  border-color: var(--col-primary) !important;
+  background: rgba(102, 126, 234, 0.07) !important;
+}
+
+.roleIcon {
+  font-size: 2rem;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.roleContent {
+  flex: 1;
+  min-width: 0;
+}
+
+.roleTitle {
+  font-size: 0.975rem;
+  font-weight: 700;
+  color: var(--col-text);
+  margin-bottom: 5px;
+}
+
+.roleDesc {
+  font-size: 0.82rem;
+  color: var(--col-text-muted);
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+
+.rolePerks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rolePerks li {
+  font-size: 0.78rem;
+  color: var(--col-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.perkDot {
+  color: var(--col-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.roleCheck {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--col-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: transparent;
+  flex-shrink: 0;
+  margin-top: 2px;
+  transition: all 0.2s;
+}
+
+.roleCheckActive {
+  border-color: var(--col-primary);
+  background: var(--col-primary);
+  color: #fff;
+}
+
+/* ── Back button ─────────────────────────────────────────────────────────────── */
+
+.backBtn {
+  background: none;
+  border: none;
+  color: var(--col-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 20px;
+  font-family: inherit;
+  transition: color 0.15s;
+  text-align: left;
+}
+
+.backBtn:hover { color: var(--col-text); }
+
+/* ── Avatar ──────────────────────────────────────────────────────────────────── */
+
+.avatarSection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24px;
+  gap: 8px;
+}
+
+.avatarBtn {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 2px dashed var(--col-border);
+  background: var(--col-surface);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s, transform 0.15s;
+  padding: 0;
+}
+
+.avatarBtn:hover {
+  border-color: var(--col-primary);
+  transform: scale(1.04);
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.avatarPlaceholder {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--col-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.avatarOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  opacity: 0;
+  transition: opacity 0.2s;
+  border-radius: 50%;
+}
+
+.avatarBtn:hover .avatarOverlay { opacity: 1; }
+
+.avatarHint {
+  font-size: 0.75rem;
+  color: var(--col-text-dim);
+  text-align: center;
+}
+
+/* ── Form fields ─────────────────────────────────────────────────────────────── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 14px;
+  position: relative;
+}
+
+.fieldLabel {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--col-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.required {
+  color: #f87171;
+  margin-left: 2px;
+}
+
+.fieldInput {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--col-surface);
+  border: 1px solid var(--col-border);
+  color: var(--col-text);
+  font-size: 0.925rem;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.fieldInput:focus {
+  border-color: var(--col-primary);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+.fieldInput::placeholder { color: var(--col-text-dim); }
+
+.fieldTextarea {
+  resize: vertical;
+  min-height: 80px;
+  line-height: 1.6;
+}
+
+.charCount {
+  font-size: 0.7rem;
+  color: var(--col-text-dim);
+  text-align: right;
+  margin-top: 2px;
+}
+
+/* ── Reporter section ────────────────────────────────────────────────────────── */
+
+.reporterSection {
+  border: 1px solid rgba(102, 126, 234, 0.2);
+  border-radius: var(--r-lg);
+  padding: 16px 16px 4px;
+  margin-bottom: 14px;
+  background: rgba(102, 126, 234, 0.03);
+}
+
+.reporterSectionLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--col-primary);
+  margin-bottom: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────────── */
+
+.primaryBtn {
+  width: 100%;
+  padding: 13px;
+  border-radius: var(--r-md);
+  background: var(--col-primary);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-family: inherit;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+  margin-top: 8px;
+  letter-spacing: 0.01em;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  opacity: 0.88;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Error ───────────────────────────────────────────────────────────────────── */
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: var(--r-sm);
+  color: #fca5a5;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────────────────── */
+
+.spinner {
+  width: 44px;
+  height: 44px;
+  border: 3px solid rgba(102, 126, 234, 0.2);
+  border-top-color: var(--col-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 120px auto;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }

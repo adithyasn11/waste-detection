@@ -136,9 +136,9 @@ function SubmitForm() {
   };
 
   const CLASS_ICON: Record<string, string> = {
-    general_waste: '🗑️',
-    plastic_bag: '🛍️',
-    plastic_bottle: '🍶',
+    general_waste: 'GW',
+    plastic_bag: 'PB',
+    plastic_bottle: 'PT',
   };
 
   return (
@@ -251,7 +251,9 @@ function SubmitForm() {
             {/* Step 3: Done */}
             {step === 'done' && (
               <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-                <p style={{ fontSize: '2.5rem', marginBottom: '12px' }}>✅</p>
+                <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(6,214,160,0.12)', border: '1px solid rgba(6,214,160,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--col-accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
                 <p style={{ color: '#4ade80', fontSize: '1.1rem', marginBottom: '8px' }}>{success}</p>
                 <p style={{ color: 'var(--col-text-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
                   Your report is pending admin review. Thank you for helping keep the environment clean!

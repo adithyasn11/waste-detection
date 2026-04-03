@@ -7,19 +7,12 @@
   justify-content: center;
   padding: 40px 16px;
   position: relative;
+  background: var(--col-bg);
+  background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-.authGlow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 640px;
-  height: 420px;
-  background: radial-gradient(ellipse, rgba(102, 126, 234, 0.13) 0%, transparent 70%);
-  pointer-events: none;
-  z-index: 0;
-}
+.authGlow { display: none; }
 
 /* ── Card ───────────────────────────────────────────────────────────────────── */
 
@@ -27,64 +20,62 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 420px;
-  background: var(--col-card);
-  border: 1px solid var(--col-border);
-  border-radius: var(--r-xl);
+  max-width: 500px;
+  background: var(--col-surface);
+  border: 1px solid var(--col-border-mid);
+  border-top: 2px solid var(--col-primary);
+  border-radius: var(--r-sm);
   padding: 40px 36px;
-  box-shadow: var(--shadow-lg);
   animation: authFadeUp 0.35s ease both;
 }
 
 @keyframes authFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* ── Card header ────────────────────────────────────────────────────────────── */
 
 .cardLogo {
   text-align: center;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .cardLogoMark {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: var(--col-text);
+  text-decoration: none;
 }
 
 .cardLogoIcon {
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   line-height: 1;
+  font-family: 'Playfair Display', serif;
+  font-weight: 700;
 }
 
 .cardLogoAccent {
-  color: var(--col-accent);
+  color: var(--col-primary);
 }
 
 .cardLogoBadge {
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 700;
   padding: 2px 6px;
-  border-radius: var(--r-full);
-  background: var(--grad-primary);
+  border-radius: var(--r-sm);
+  background: var(--col-primary);
   color: #fff;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
 }
 
 .cardTitle {
-  font-size: 1.45rem;
-  font-weight: 800;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.55rem;
+  font-weight: 700;
   color: var(--col-text);
   text-align: center;
   margin-bottom: 6px;
@@ -92,14 +83,14 @@
 }
 
 .cardSubtitle {
-  font-size: 0.875rem;
+  font-size: 0.87rem;
   color: var(--col-text-muted);
   text-align: center;
-  margin-bottom: 26px;
+  margin-bottom: 28px;
 }
 
 .cardSubtitle a {
-  color: var(--col-accent);
+  color: var(--col-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -109,9 +100,9 @@
 .googleBtn {
   width: 100%;
   padding: 11px 16px;
-  border-radius: var(--r-md);
-  background: var(--col-surface);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-sm);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--col-border-mid);
   color: var(--col-text);
   font-weight: 600;
   font-size: 0.9rem;
@@ -125,13 +116,13 @@
 }
 
 .googleBtn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255,255,255,0.07);
+  border-color: rgba(255,255,255,0.22);
   transform: translateY(-1px);
 }
 
 .googleBtn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
@@ -143,8 +134,8 @@
   gap: 12px;
   margin: 20px 0;
   color: var(--col-text-dim);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -166,17 +157,18 @@
 }
 
 .fieldLabel {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: var(--col-text-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .fieldInput {
   width: 100%;
   padding: 11px 14px;
-  border-radius: var(--r-md);
-  background: var(--col-surface);
+  border-radius: var(--r-sm);
+  background: var(--col-card);
   border: 1px solid var(--col-border);
   color: var(--col-text);
   font-size: 0.925rem;
@@ -187,7 +179,7 @@
 
 .fieldInput:focus {
   border-color: var(--col-primary);
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+  box-shadow: var(--shadow-glow);
 }
 
 .fieldInput::placeholder {
@@ -199,32 +191,32 @@
 .submitBtn {
   width: 100%;
   padding: 12px;
-  border-radius: var(--r-md);
-  background: var(--grad-primary);
+  border-radius: var(--r-sm);
+  background: var(--col-primary);
   color: #fff;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-family: inherit;
   border: none;
   cursor: pointer;
-  transition: opacity var(--t-base), transform var(--t-fast), box-shadow var(--t-base);
+  transition: background var(--t-base), transform var(--t-fast);
   margin-top: 6px;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .submitBtn:hover:not(:disabled) {
-  opacity: 0.88;
+  background: var(--col-primary-dark);
   transform: translateY(-1px);
-  box-shadow: var(--shadow-glow);
 }
 
 .submitBtn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
   transform: none;
 }
 
-/* ── Ghost button (e.g. "Back to login") ─────────────────────────────────────── */
+/* ── Ghost button ────────────────────────────────────────────────────────────── */
 
 .ghostBtn {
   display: inline-flex;
@@ -232,8 +224,8 @@
   justify-content: center;
   gap: 6px;
   padding: 10px 20px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--col-border);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--col-border-mid);
   background: transparent;
   color: var(--col-text-muted);
   font-size: 0.875rem;
@@ -257,8 +249,8 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 14px;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.25);
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.22);
   border-radius: var(--r-sm);
   color: #fca5a5;
   font-size: 0.85rem;
@@ -272,10 +264,10 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 14px;
-  background: rgba(6, 214, 160, 0.08);
-  border: 1px solid rgba(6, 214, 160, 0.25);
+  background: rgba(26, 86, 219, 0.08);
+  border: 1px solid rgba(26, 86, 219, 0.22);
   border-radius: var(--r-sm);
-  color: var(--col-accent);
+  color: var(--col-primary);
   font-size: 0.85rem;
   margin-bottom: 12px;
   line-height: 1.5;
@@ -284,11 +276,12 @@
 /* ── Role selector ──────────────────────────────────────────────────────────── */
 
 .roleLabel {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--col-text-muted);
   margin-bottom: 8px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .roleGrid {
@@ -303,9 +296,9 @@
   align-items: center;
   gap: 12px;
   padding: 11px 14px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   border: 1px solid var(--col-border);
-  background: var(--col-surface);
+  background: var(--col-card);
   cursor: pointer;
   transition: border-color var(--t-fast), background var(--t-fast);
   user-select: none;
@@ -313,11 +306,11 @@
 
 .roleCard.selected {
   border-color: var(--col-primary);
-  background: rgba(102, 126, 234, 0.08);
+  background: var(--col-primary-dim);
 }
 
 .roleCardIcon {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   flex-shrink: 0;
 }
 
@@ -340,7 +333,7 @@
   display: block;
   text-align: center;
   margin-top: 18px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--col-text-muted);
 }
 
@@ -351,14 +344,14 @@
 }
 
 .footerLink a:hover {
-  color: var(--col-text);
+  color: var(--col-primary);
 }
 
 .backLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   color: var(--col-text-muted);
   text-decoration: none;
   margin-bottom: 20px;
@@ -381,7 +374,8 @@
 }
 
 .sentTitle {
-  font-size: 1.15rem;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--col-text);
   margin-bottom: 8px;
@@ -390,16 +384,81 @@
 .sentBody {
   font-size: 0.875rem;
   color: var(--col-text-muted);
-  line-height: 1.65;
+  line-height: 1.7;
   margin-bottom: 24px;
 }
 
-/* ── Loading spinner (used in callback page) ────────────────────────────────── */
+/* ── Password field with show/hide toggle ───────────────────────────────────── */
+
+.passwordWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.fieldInputWithToggle {
+  padding-right: 44px !important;
+}
+
+.eyeBtn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--col-text-dim);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 2px;
+  transition: color var(--t-fast);
+}
+
+.eyeBtn:hover {
+  color: var(--col-text-muted);
+}
+
+/* ── Password match feedback ────────────────────────────────────────────────── */
+
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.matchOk {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--col-primary);
+  letter-spacing: 0.04em;
+}
+
+.matchErr {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #fca5a5;
+  letter-spacing: 0.04em;
+}
+
+.fieldInputError {
+  border-color: rgba(220, 38, 38, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1) !important;
+}
+
+.fieldInputOk {
+  border-color: rgba(26, 86, 219, 0.35) !important;
+  box-shadow: var(--shadow-glow) !important;
+}
+
+/* ── Loading spinner ────────────────────────────────────────────────────────── */
 
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(102, 126, 234, 0.2);
+  width: 38px;
+  height: 38px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
   border-top-color: var(--col-primary);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

@@ -7,33 +7,24 @@ import { useAuth } from '@/context/AuthContext';
 import { GoogleIcon } from '@/components/GoogleIcon';
 import styles from '../auth.module.css';
 
-const ROLES = [
-  {
-    value: 'user',
-    icon: '👤',
-    label: 'User',
-    desc: 'Browse the map, view reports, give feedback',
-  },
-  {
-    value: 'reporter',
-    icon: '📷',
-    label: 'Reporter',
-    desc: 'Submit waste reports from the field with GPS',
-  },
-];
-
 export default function SignupPage() {
   const { signup, loginWithGoogle } = useAuth();
   const router = useRouter();
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState('user');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // Real-time match state — only show when both fields have content
+  const confirmTouched = confirmPassword.length > 0;
+  const passwordsMatch = password === confirmPassword;
+  const showMatchError = confirmTouched && !passwordsMatch;
+  const showMatchOk    = confirmTouched && passwordsMatch && confirmPassword.length >= 6;
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,13 +42,12 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      await signup(email, password, role, fullName);
-      const stored = typeof window !== 'undefined' ? localStorage.getItem('wv_access_token') : null;
-      if (stored) {
-        if (role === 'reporter') router.replace('/submit');
-        else router.replace('/map');
+      await signup(email, password, 'user');
+      const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('wv_access_token');
+      if (hasToken) {
+        router.replace('/complete-profile');
       } else {
-        setSuccess('Account created! Please check your email to confirm before signing in.');
+        setSuccess('Account created! Check your email to confirm, then sign in to complete your profile.');
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Signup failed');
@@ -84,7 +74,7 @@ export default function SignupPage() {
         {/* Logo */}
         <div className={styles.cardLogo}>
           <span className={styles.cardLogoMark}>
-            <span className={styles.cardLogoIcon}>⬡</span>
+            <span className={styles.cardLogoIcon}>W</span>
             Waste<span className={styles.cardLogoAccent}>Vision</span>
             <span className={styles.cardLogoBadge}>AI</span>
           </span>
@@ -111,19 +101,6 @@ export default function SignupPage() {
 
         <form onSubmit={handleSignup}>
           <div className={styles.field}>
-            <label className={styles.fieldLabel} htmlFor="fullName">Full Name</label>
-            <input
-              id="fullName"
-              type="text"
-              className={styles.fieldInput}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Jane Smith"
-              autoComplete="name"
-            />
-          </div>
-
-          <div className={styles.field}>
             <label className={styles.fieldLabel} htmlFor="email">Email</label>
             <input
               id="email"
@@ -139,63 +116,89 @@ export default function SignupPage() {
 
           <div className={styles.field}>
             <label className={styles.fieldLabel} htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              className={styles.fieldInput}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min. 6 characters"
-              autoComplete="new-password"
-              required
-            />
+            <div className={styles.passwordWrap}>
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                className={`${styles.fieldInput} ${styles.fieldInputWithToggle}`}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Min. 6 characters"
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className={styles.eyeBtn}
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
+              >
+                {showPassword ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className={styles.field}>
-            <label className={styles.fieldLabel} htmlFor="confirmPassword">Confirm Password</label>
-            <input
-              id="confirmPassword"
-              type="password"
-              className={styles.fieldInput}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Repeat password"
-              autoComplete="new-password"
-              required
-            />
-          </div>
-
-          {/* Role selector */}
-          <p className={styles.roleLabel}>Choose your role</p>
-          <div className={styles.roleGrid}>
-            {ROLES.map((r) => (
-              <div
-                key={r.value}
-                className={`${styles.roleCard} ${role === r.value ? styles.selected : ''}`}
-                onClick={() => setRole(r.value)}
-                role="radio"
-                aria-checked={role === r.value}
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && setRole(r.value)}
+            <div className={styles.fieldLabelRow}>
+              <label className={styles.fieldLabel} htmlFor="confirmPassword">Confirm Password</label>
+              {showMatchOk    && <span className={styles.matchOk}>Matches</span>}
+              {showMatchError && <span className={styles.matchErr}>No match</span>}
+            </div>
+            <div className={styles.passwordWrap}>
+              <input
+                id="confirmPassword"
+                type={showConfirm ? 'text' : 'password'}
+                className={`${styles.fieldInput} ${styles.fieldInputWithToggle} ${showMatchError ? styles.fieldInputError : ''} ${showMatchOk ? styles.fieldInputOk : ''}`}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repeat password"
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className={styles.eyeBtn}
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
               >
-                <span className={styles.roleCardIcon}>{r.icon}</span>
-                <div>
-                  <div className={styles.roleCardText}>{r.label}</div>
-                  <div className={styles.roleCardDesc}>{r.desc}</div>
-                </div>
-              </div>
-            ))}
+                {showConfirm ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
 
           {error && (
             <div className={styles.errorBanner} role="alert">
-              <span>⚠</span>
+              <span>!</span>
               <span>{error}</span>
             </div>
           )}
           {success && (
             <div className={styles.successBanner}>
-              <span>✓</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><polyline points="20 6 9 17 4 12"/></svg>
               <span>{success}</span>
             </div>
           )}
@@ -204,6 +207,10 @@ export default function SignupPage() {
             {loading ? 'Creating account…' : 'Create Account'}
           </button>
         </form>
+
+        <p className={styles.footerLink} style={{ marginTop: '16px', fontSize: '0.78rem', lineHeight: 1.6 }}>
+          You&apos;ll set up your profile on the next step after creating your account.
+        </p>
       </div>
     </div>
   );

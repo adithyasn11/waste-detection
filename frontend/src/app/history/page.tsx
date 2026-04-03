@@ -16,10 +16,10 @@ interface HistoryEntry {
   timestamp: string;
 }
 
-const CLASS_META: Record<string, { emoji: string; color: string; label: string }> = {
-  general_waste:  { emoji: '🗑️', color: '#f59e0b', label: 'General Waste' },
-  plastic_bag:    { emoji: '🛍️', color: '#ef4444', label: 'Plastic Bag' },
-  plastic_bottle: { emoji: '🍼', color: '#3b82f6', label: 'Plastic Bottle' },
+const CLASS_META: Record<string, { color: string; label: string }> = {
+  general_waste:  { color: '#f59e0b', label: 'General Waste' },
+  plastic_bag:    { color: '#ef4444', label: 'Plastic Bag' },
+  plastic_bottle: { color: '#3b82f6', label: 'Plastic Bottle' },
 };
 
 // Simulated history (will be replaced with Supabase data in future)
@@ -92,13 +92,12 @@ export default function HistoryPage() {
       {/* Stats row */}
       <div className={styles.statsRow}>
         {[
-          { icon: '📊', label: 'Total Scans', value: totalScans },
-          { icon: '🎯', label: 'Objects Found', value: totalDetected },
-          { icon: '🏆', label: 'Most Common',
+          { label: 'Total Scans', value: totalScans },
+          { label: 'Objects Found', value: totalDetected },
+          { label: 'Most Common',
             value: mostCommon ? CLASS_META[mostCommon[0]]?.label || mostCommon[0] : 'N/A' },
         ].map((s) => (
           <div key={s.label} className={styles.statCard}>
-            <span className={styles.statIcon}>{s.icon}</span>
             <div className={styles.statValue}>{s.value}</div>
             <div className={styles.statLabel}>{s.label}</div>
           </div>
@@ -109,10 +108,10 @@ export default function HistoryPage() {
       <div className={styles.filterRow}>
         {[
           { key: 'all', label: 'All' },
-          { key: 'clean', label: '✓ Clean' },
-          { key: 'general_waste', label: '🗑️ General' },
-          { key: 'plastic_bag', label: '🛍️ Bag' },
-          { key: 'plastic_bottle', label: '🍼 Bottle' },
+          { key: 'clean', label: 'Clean' },
+          { key: 'general_waste', label: 'General' },
+          { key: 'plastic_bag', label: 'Bag' },
+          { key: 'plastic_bottle', label: 'Bottle' },
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -148,10 +147,10 @@ export default function HistoryPage() {
               {entry.total_objects > 0 && (
                 <div className={styles.historyClasses}>
                   {entry.detections.map((d, j) => {
-                    const m = CLASS_META[d.class] || { emoji: '📦', color: '#667eea', label: d.class };
+                    const m = CLASS_META[d.class] || { color: '#1a56db', label: d.class };
                     return (
                       <span key={j} className={styles.historyClass} style={{ borderColor: m.color + '40', color: m.color }}>
-                        {m.emoji} {Math.round(d.confidence * 100)}%
+                        {m.label} · {Math.round(d.confidence * 100)}%
                       </span>
                     );
                   })}

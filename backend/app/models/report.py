@@ -11,6 +11,10 @@ class ReportSubmit(BaseModel):
     description: Optional[str] = None
     severity: str = "medium"      # low | medium | high | critical
     tags: Optional[List[str]] = []
+    source_type: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
 
 
 class ReportResponse(BaseModel):
@@ -22,6 +26,9 @@ class ReportResponse(BaseModel):
     latitude: float
     longitude: float
     address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
     description: Optional[str] = None
     severity: str
     tags: Optional[List[str]] = []
@@ -30,6 +37,14 @@ class ReportResponse(BaseModel):
     avg_confidence: Optional[float] = None
     status: str                   # pending | approved | rejected | flagged
     review_note: Optional[str] = None
+    source_type: Optional[str] = None
+    is_flagged: bool = False
+    flag_reason: Optional[str] = None
+    verified_by: Optional[UUID] = None
+    verified_at: Optional[datetime] = None
+    estimated_waste_kg: Optional[float] = None
+    area_covered: Optional[float] = None
+    is_deleted: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -42,6 +57,10 @@ class ReportUpdate(BaseModel):
     description: Optional[str] = None
     severity: Optional[str] = None
     tags: Optional[List[str]] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    source_type: Optional[str] = None
 
 
 class AdminReportUpdate(BaseModel):
@@ -50,7 +69,20 @@ class AdminReportUpdate(BaseModel):
     severity: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    is_flagged: Optional[bool] = None
+    flag_reason: Optional[str] = None
+    estimated_waste_kg: Optional[float] = None
+    area_covered: Optional[float] = None
 
 
 class ReportReject(BaseModel):
     reason: str
+
+
+class ReportFlagSchema(BaseModel):
+    flag_reason: str
+
+
+class ReportActionCreate(BaseModel):
+    action_type: str   # approved | rejected | cleaned | flagged
+    notes: Optional[str] = None

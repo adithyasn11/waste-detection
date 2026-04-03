@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
         {/* Logo */}
         <div className={styles.cardLogo}>
           <span className={styles.cardLogoMark}>
-            <span className={styles.cardLogoIcon}>⬡</span>
+            <span className={styles.cardLogoIcon}>W</span>
             Waste<span className={styles.cardLogoAccent}>Vision</span>
             <span className={styles.cardLogoBadge}>AI</span>
           </span>
@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
 
               {error && (
                 <div className={styles.errorBanner} role="alert">
-                  <span>⚠</span>
+                  <span>!</span>
                   <span>{error}</span>
                 </div>
               )}

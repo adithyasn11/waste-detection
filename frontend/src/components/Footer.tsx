@@ -1,150 +1,83 @@
 'use client';
 
 import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
+import styles from './Footer.module.css';
 
-const footerLinks = {
-  Product: [
-    { href: '/', label: 'Home' },
-    { href: '/map', label: 'Live Map' },
-    { href: '/detect', label: 'AI Detection' },
-    { href: '/stats', label: 'Statistics' },
-    { href: '/hotspots', label: 'Hotspots' },
-  ],
-  Company: [
-    { href: '/about', label: 'About' },
-    { href: '/about#contact', label: 'Contact' },
-    { href: '/about#credits', label: 'Credits' },
-    { href: '/reports', label: 'Reports' },
-  ],
-  Account: [
-    { href: '/auth/login', label: 'Sign In' },
-    { href: '/auth/signup', label: 'Sign Up' },
-    { href: '/auth/forgot-password', label: 'Reset Password' },
-  ],
-};
+const productLinks = [
+  { href: '/',          label: 'Home' },
+  { href: '/about',     label: 'About' },
+  { href: '/#features', label: 'Features' },
+];
+
+const appLinks = [
+  { href: '/map',      label: 'Live Map' },
+  { href: '/detect',   label: 'AI Detection' },
+  { href: '/stats',    label: 'Statistics' },
+  { href: '/hotspots', label: 'Hotspots' },
+  { href: '/reports',  label: 'Reports' },
+];
+
+const accountLinks = [
+  { href: '/auth/login',           label: 'Sign In' },
+  { href: '/auth/signup',          label: 'Create Account' },
+  { href: '/auth/forgot-password', label: 'Reset Password' },
+];
 
 export default function Footer() {
+  const { user, isLoading } = useAuth();
+
   return (
-    <footer style={{
-      position: 'relative',
-      zIndex: 1,
-      borderTop: '1px solid var(--col-border)',
-      marginTop: '80px',
-    }}>
-      <div style={{
-        maxWidth: '1100px',
-        margin: '0 auto',
-        padding: '48px 24px 32px',
-      }}>
-        {/* Top row */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '32px',
-          marginBottom: '40px',
-        }}>
+    <footer className={styles.footer}>
+      <div className={styles.inner}>
+        <div className={styles.grid}>
           {/* Brand */}
-          <div style={{ maxWidth: '260px' }}>
-            <Link href="/" style={{ textDecoration: 'none' }}>
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                color: 'var(--col-text)',
-              }}>
-                <span style={{ fontSize: '1.4rem' }}>⬡</span>
-                <span>
-                  Waste<span style={{ color: 'var(--col-accent)' }}>Vision</span>
-                </span>
-                <span style={{
-                  fontSize: '0.6rem',
-                  fontWeight: 700,
-                  padding: '2px 6px',
-                  borderRadius: '9999px',
-                  background: 'var(--grad-primary)',
-                  color: '#fff',
-                  letterSpacing: '0.04em',
-                }}>AI</span>
-              </div>
+          <div className={styles.brand}>
+            <Link href="/" className={styles.brandLogo}>
+              <span className={styles.brandIcon}>W</span>
+              <span>Waste<span className={styles.brandAccent}>Vision</span></span>
+              <span className={styles.brandBadge}>AI</span>
             </Link>
-            <p style={{
-              fontSize: '0.835rem',
-              color: 'var(--col-text-muted)',
-              marginTop: '10px',
-              lineHeight: 1.65,
-            }}>
+            <p className={styles.brandDesc}>
               AI-powered waste detection and community mapping for a cleaner planet.
             </p>
           </div>
 
-          {/* Link columns */}
-          <div style={{ display: 'flex', gap: '48px', flexWrap: 'wrap' }}>
-            {Object.entries(footerLinks).map(([group, links]) => (
-              <div key={group}>
-                <p style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  color: 'var(--col-text-muted)',
-                  marginBottom: '12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.09em',
-                }}>
-                  {group}
-                </p>
-                {links.map(({ href, label }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    style={{
-                      display: 'block',
-                      fontSize: '0.875rem',
-                      color: 'var(--col-text-muted)',
-                      marginBottom: '9px',
-                      textDecoration: 'none',
-                      transition: 'color 0.2s',
-                    }}
-                    onMouseEnter={(e) => {
-                      (e.target as HTMLElement).style.color = 'var(--col-text)';
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.target as HTMLElement).style.color = 'var(--col-text-muted)';
-                    }}
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </div>
-            ))}
-          </div>
+          {/* Platform — always visible */}
+          <FooterCol title="Platform" links={productLinks} />
+
+          {/* Conditional column */}
+          {!isLoading && (
+            user
+              ? <FooterCol title="App" links={appLinks} />
+              : <FooterCol title="Account" links={accountLinks} />
+          )}
         </div>
 
-        {/* Bottom row */}
-        <div style={{
-          borderTop: '1px solid var(--col-border)',
-          paddingTop: '22px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '10px',
-        }}>
-          <span style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>
-            Built with ❤️ using{' '}
-            <strong style={{ color: 'var(--col-primary)' }}>YOLOv8m</strong>
-            {' + '}
-            <strong style={{ color: 'var(--col-accent)' }}>FastAPI</strong>
-            {' + '}
-            <strong style={{ color: '#e879f9' }}>Next.js</strong>
-          </span>
-          <span style={{ fontSize: '0.79rem', color: 'var(--col-text-dim)' }}>
+        {/* Bottom bar */}
+        <div className={styles.bottom}>
+          <div className={styles.statusRow}>
+            <span className={styles.dot} />
+            <span className={styles.statusText}>Open source · MIT License</span>
+          </div>
+          <span className={styles.copyright}>
             © {new Date().getFullYear()} WasteVision AI — Educational &amp; environmental research
           </span>
         </div>
       </div>
     </footer>
+  );
+}
+
+function FooterCol({ title, links }: { title: string; links: { href: string; label: string }[] }) {
+  return (
+    <div>
+      <p className={styles.colTitle}>{title}</p>
+      {links.map(({ href, label }) => (
+        <Link key={href} href={href} className={styles.colLink}>
+          {label}
+        </Link>
+      ))}
+    </div>
   );
 }

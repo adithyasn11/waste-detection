@@ -16,10 +16,10 @@ interface DetectionResult {
   image_url: string;
 }
 
-const CLASS_META: Record<string, { emoji: string; color: string; label: string }> = {
-  general_waste: { emoji: '🗑️', color: '#f59e0b', label: 'General Waste' },
-  plastic_bag:   { emoji: '🛍️', color: '#ef4444', label: 'Plastic Bag' },
-  plastic_bottle: { emoji: '🍼', color: '#3b82f6', label: 'Plastic Bottle' },
+const CLASS_META: Record<string, { color: string; label: string }> = {
+  general_waste: { color: '#f59e0b', label: 'General Waste' },
+  plastic_bag:   { color: '#ef4444', label: 'Plastic Bag' },
+  plastic_bottle: { color: '#3b82f6', label: 'Plastic Bottle' },
 };
 
 function getConfidenceLabel(conf: number) {
@@ -156,9 +156,9 @@ export default function DetectPage() {
                   <div className={styles.scanOverlay}>
                     <div className={styles.scanLine} />
                     <div className={styles.scanCorner} style={{ top: 8, left: 8 }} />
-                    <div className={styles.scanCorner} style={{ top: 8, right: 8, borderLeft: 'none', borderRight: '2px solid #06d6a0' }} />
-                    <div className={styles.scanCorner} style={{ bottom: 8, left: 8, borderTop: 'none', borderBottom: '2px solid #06d6a0' }} />
-                    <div className={styles.scanCorner} style={{ bottom: 8, right: 8, borderTop: 'none', borderLeft: 'none', borderBottom: '2px solid #06d6a0', borderRight: '2px solid #06d6a0' }} />
+                    <div className={styles.scanCorner} style={{ top: 8, right: 8, borderLeft: 'none', borderRight: '1px solid #1a56db' }} />
+                    <div className={styles.scanCorner} style={{ bottom: 8, left: 8, borderTop: 'none', borderBottom: '1px solid #1a56db' }} />
+                    <div className={styles.scanCorner} style={{ bottom: 8, right: 8, borderTop: 'none', borderLeft: 'none', borderBottom: '1px solid #1a56db', borderRight: '1px solid #1a56db' }} />
                   </div>
                 )}
               </div>
@@ -179,8 +179,8 @@ export default function DetectPage() {
 
           {error && (
             <div className={styles.errorBox} role="alert">
-              <span>⚠️</span> {error}
-              <button className={styles.errorClose} onClick={() => setError(null)}>✕</button>
+              <span>!</span> {error}
+              <button className={styles.errorClose} onClick={() => setError(null)}>×</button>
             </div>
           )}
         </div>
@@ -196,7 +196,13 @@ export default function DetectPage() {
               <div className={styles.classGrid}>
                 {Object.entries(CLASS_META).map(([key, meta]) => (
                   <div key={key} className={styles.classChip}>
-                    <span>{meta.emoji}</span>
+                    <span style={{ 
+                      width: '8px', 
+                      height: '8px', 
+                      borderRadius: '50%', 
+                      background: meta.color,
+                      display: 'inline-block'
+                    }}></span>
                     <span>{meta.label}</span>
                   </div>
                 ))}
@@ -216,7 +222,7 @@ export default function DetectPage() {
             <div className={styles.resultsCard}>
               <div className={`${styles.summaryBanner} ${result.total_objects === 0 ? styles.summaryClean : ''}`}>
                 <div className={styles.summaryCount}>
-                  {result.total_objects === 0 ? '✓' : result.total_objects}
+                  {result.total_objects === 0 ? '0' : result.total_objects}
                 </div>
                 <div>
                   <div className={styles.summaryLabel}>
@@ -233,10 +239,16 @@ export default function DetectPage() {
               {result.total_objects > 0 && classCounts && (
                 <div className={styles.breakdownRow}>
                   {Object.entries(classCounts).map(([cls, cnt]) => {
-                    const meta = CLASS_META[cls] || { emoji: '📦', color: '#667eea', label: cls };
+                    const meta = CLASS_META[cls] || { color: '#1a56db', label: cls };
                     return (
                       <div key={cls} className={styles.breakdownPill} style={{ borderColor: meta.color + '50' }}>
-                        <span>{meta.emoji}</span>
+                        <span style={{ 
+                          width: '8px', 
+                          height: '8px', 
+                          borderRadius: '50%', 
+                          background: meta.color,
+                          display: 'inline-block'
+                        }}></span>
                         <span style={{ color: meta.color }}>{meta.label}</span>
                         <span className={styles.breakdownCount}>{cnt}</span>
                       </div>
@@ -249,13 +261,19 @@ export default function DetectPage() {
                 <div className={styles.detectionList}>
                   <p className={styles.detectionListTitle}>Detailed Results</p>
                   {result.detections.map((det, i) => {
-                    const meta = CLASS_META[det.class] || { emoji: '📦', color: '#667eea', label: det.class };
+                    const meta = CLASS_META[det.class] || { color: '#1a56db', label: det.class };
                     const pct = Math.round(det.confidence * 100);
                     return (
                       <div key={i} className={styles.detectionItem} style={{ animationDelay: `${i * 60}ms` }}>
                         <div className={styles.detectionLeft}>
                           <span className={styles.detectionIndex}>{i + 1}</span>
-                          <span className={styles.detectionEmoji}>{meta.emoji}</span>
+                          <div style={{ 
+                            width: '12px', 
+                            height: '12px', 
+                            borderRadius: '50%', 
+                            background: meta.color,
+                            flexShrink: 0
+                          }}></div>
                           <div>
                             <div className={styles.detectionClass}>{meta.label}</div>
                             <div className={styles.detectionRaw}>{det.class}</div>
@@ -277,7 +295,7 @@ export default function DetectPage() {
 
               {result.total_objects === 0 && (
                 <p className={styles.noWasteText}>
-                  Great news! No waste was detected in this image. The environment looks clean! 🌿
+                  No waste detected. The environment looks clean.
                 </p>
               )}
             </div>

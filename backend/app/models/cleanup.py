@@ -1,42 +1,21 @@
-# TODO: Finalize in Phase 5 — Automated Workflows
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from uuid import UUID
 
 
-class CleanupCreate(BaseModel):
-    hotspot_id: UUID
-    priority: str = "medium"       # low | medium | high | critical
-    estimated_waste: Optional[int] = None   # kg
-    notes: Optional[str] = None
-    due_at: Optional[datetime] = None
+class CleanupTaskComplete(BaseModel):
+    proof_image: Optional[str] = None
 
 
-class CleanupAssign(BaseModel):
-    user_id: UUID
-
-
-class CleanupComplete(BaseModel):
-    actual_waste: Optional[int] = None   # kg
-    completion_photo_url: Optional[str] = None
-
-
-class CleanupResponse(BaseModel):
+class CleanupTaskResponse(BaseModel):
     id: UUID
-    hotspot_id: UUID
+    report_id: UUID
     assigned_to: Optional[UUID] = None
-    created_by: UUID
-    status: str                    # pending | in_progress | completed | cancelled
-    priority: str
-    estimated_waste: Optional[int] = None
-    actual_waste: Optional[int] = None
-    notes: Optional[str] = None
-    completion_photo_url: Optional[str] = None
-    created_at: datetime
-    accepted_at: Optional[datetime] = None
+    status: str          # assigned | in_progress | completed
     completed_at: Optional[datetime] = None
-    due_at: Optional[datetime] = None
+    proof_image: Optional[str] = None
+    created_at: datetime
 
     class Config:
         from_attributes = True

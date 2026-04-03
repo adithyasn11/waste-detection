@@ -1,127 +1,177 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import styles from './Navbar.module.css';
 
-// Public links — visible to all visitors
-const publicLinks = [
+const authLinks = [
   { href: '/map',      label: 'Map' },
   { href: '/hotspots', label: 'Hotspots' },
   { href: '/reports',  label: 'Reports' },
   { href: '/stats',    label: 'Stats' },
-  { href: '/about',    label: 'About' },
+  { href: '/detect',   label: 'AI Detect' },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isLoading, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close menu on route change
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+
+  // Lock body scroll when menu is open
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [menuOpen]);
 
   const handleLogout = async () => {
+    setMenuOpen(false);
     await logout();
-    router.replace('/auth/login');
+    router.replace('/');
   };
 
+  const isActive = (href: string) =>
+    href === '/' ? pathname === href : pathname.startsWith(href);
+
   return (
-    <nav className={styles.nav}>
-      <div className={styles.inner}>
-        {/* Logo */}
-        <Link href="/" className={styles.logo}>
-          <span className={styles.logoIcon}>⬡</span>
-          <span className={styles.logoText}>
-            Waste<span className={styles.logoAccent}>Vision</span>
-          </span>
-          <span className={styles.logoBadge}>AI</span>
-        </Link>
+    <>
+      <nav className={styles.nav}>
+        <div className={styles.inner}>
+          {/* Logo */}
+          <Link href="/" className={styles.logo}>
+            <span className={styles.logoIcon}>W</span>
+            <span className={styles.logoText}>
+              Waste<span className={styles.logoAccent}>Vision</span>
+            </span>
+            <span className={styles.logoBadge}>AI</span>
+          </Link>
 
-        {/* Nav links */}
-        <ul className={styles.links}>
-          {publicLinks.map(({ href, label }) => (
-            <li key={href}>
-              <Link
-                href={href}
-                className={`${styles.link} ${pathname === href ? styles.active : ''}`}
-              >
-                {label}
-              </Link>
-            </li>
-          ))}
-
-          {/* Reporter / Admin conditional links */}
-          {user && (user.role === 'reporter' || user.role === 'admin') && (
-            <>
-              <li>
-                <Link
-                  href="/submit"
-                  className={`${styles.link} ${pathname === '/submit' ? styles.active : ''}`}
-                >
-                  + Report
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/my-reports"
-                  className={`${styles.link} ${pathname.startsWith('/my-reports') ? styles.active : ''}`}
-                >
-                  My Reports
-                </Link>
-              </li>
-            </>
+          {/* Desktop nav links */}
+          {!isLoading && user && (
+            <ul className={styles.links}>
+              {authLinks.map(({ href, label }) => (
+                <li key={href}>
+                  <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
+                    {label}
+                  </Link>
+                </li>
+              ))}
+              {(user.role === 'reporter' || user.role === 'admin') && (
+                <>
+                  <li>
+                    <Link href="/submit" className={`${styles.link} ${styles.reportLink} ${isActive('/submit') ? styles.active : ''}`}>
+                      + Report
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/my-reports" className={`${styles.link} ${isActive('/my-reports') ? styles.active : ''}`}>
+                      My Reports
+                    </Link>
+                  </li>
+                </>
+              )}
+              {user.role === 'admin' && (
+                <li>
+                  <Link href="/admin" className={`${styles.link} ${styles.adminLink} ${isActive('/admin') ? styles.active : ''}`}>
+                    Admin
+                  </Link>
+                </li>
+              )}
+            </ul>
           )}
-          {user && user.role === 'admin' && (
-            <li>
-              <Link
-                href="/admin"
-                className={`${styles.link} ${pathname.startsWith('/admin') ? styles.active : ''}`}
-                style={{ color: 'var(--col-primary)' }}
-              >
-                Admin
-              </Link>
-            </li>
-          )}
-        </ul>
 
-        {/* Right-side auth actions */}
-        <div className={styles.actions}>
-          {isLoading ? null : user ? (
+          {/* Desktop right actions */}
+          <div className={styles.actions}>
+            {isLoading ? null : user ? (
+              <>
+                <span className={styles.userMeta}>
+                  <span className={styles.userRole}>{user.role.toUpperCase()}</span>
+                  <span className={styles.userSep}>·</span>
+                  <span className={styles.userName}>{user.full_name || user.email.split('@')[0]}</span>
+                </span>
+                <button onClick={handleLogout} className={styles.logoutBtn}>Logout</button>
+                <div className={styles.status}>
+                  <span className={styles.dot} />
+                  <span className={styles.statusText}>Live</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <Link href="/about" className={`${styles.link} ${isActive('/about') ? styles.active : ''}`}>About</Link>
+                <Link href="/#features" className={styles.link}>Features</Link>
+                <Link href="/auth/login" className={`${styles.link} ${isActive('/auth/login') ? styles.active : ''}`}>Sign In</Link>
+                <Link href="/auth/signup" className={`${styles.ctaBtn} ${isActive('/auth/signup') ? styles.active : ''}`}>Get Started</Link>
+              </>
+            )}
+          </div>
+
+          {/* Hamburger button — mobile only */}
+          <button
+            className={styles.hamburger}
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+          >
+            <span className={`${styles.hbar} ${menuOpen ? styles.hbar1Open : ''}`} />
+            <span className={`${styles.hbar} ${menuOpen ? styles.hbarMidOpen : ''}`} />
+            <span className={`${styles.hbar} ${menuOpen ? styles.hbar3Open : ''}`} />
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile drawer */}
+      <div className={`${styles.drawer} ${menuOpen ? styles.drawerOpen : ''}`} aria-hidden={!menuOpen}>
+        <div className={styles.drawerInner}>
+          {!isLoading && user ? (
             <>
-              <span style={{ color: 'var(--col-text-muted)', fontSize: '0.8rem' }}>
-                {user.role.toUpperCase()} · {user.full_name || user.email.split('@')[0]}
-              </span>
-              <button
-                onClick={handleLogout}
-                className={styles.ctaBtn}
-                style={{ background: 'transparent', border: '1px solid var(--col-border)', cursor: 'pointer', color: 'var(--col-text-muted)' }}
-              >
-                Logout
-              </button>
+              {/* User badge */}
+              <div className={styles.drawerUser}>
+                <span className={styles.userRole}>{user.role.toUpperCase()}</span>
+                <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
+                <div className={styles.drawerStatus}>
+                  <span className={styles.dot} />
+                  <span className={styles.statusText}>API Live</span>
+                </div>
+              </div>
+
+              {/* Nav links */}
+              {authLinks.map(({ href, label }) => (
+                <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                  {label}
+                </Link>
+              ))}
+              {(user.role === 'reporter' || user.role === 'admin') && (
+                <>
+                  <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`}>+ Report</Link>
+                  <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>My Reports</Link>
+                </>
+              )}
+              {user.role === 'admin' && (
+                <Link href="/admin" className={`${styles.drawerLink} ${styles.drawerAdminLink} ${isActive('/admin') ? styles.drawerLinkActive : ''}`}>Admin</Link>
+              )}
+
+              <div className={styles.drawerDivider} />
+              <button onClick={handleLogout} className={styles.drawerLogout}>Logout</button>
             </>
           ) : (
             <>
-              <Link
-                href="/auth/signup"
-                className={`${styles.link} ${pathname === '/auth/signup' ? styles.active : ''}`}
-              >
-                Sign Up
-              </Link>
-              <Link
-                href="/auth/login"
-                className={`${styles.ctaBtn} ${pathname.startsWith('/auth') ? styles.active : ''}`}
-              >
-                Log In
-              </Link>
+              <Link href="/about" className={`${styles.drawerLink} ${isActive('/about') ? styles.drawerLinkActive : ''}`}>About</Link>
+              <Link href="/#features" className={styles.drawerLink}>Features</Link>
+              <div className={styles.drawerDivider} />
+              <Link href="/auth/login" className={styles.drawerLink}>Sign In</Link>
+              <Link href="/auth/signup" className={styles.drawerCta}>Get Started Free →</Link>
             </>
           )}
         </div>
-
-        {/* API status indicator */}
-        <div className={styles.status}>
-          <span className={styles.dot} />
-          <span className={styles.statusText}>API Live</span>
-        </div>
       </div>
-    </nav>
+
+      {/* Backdrop */}
+      {menuOpen && <div className={styles.backdrop} onClick={() => setMenuOpen(false)} />}
+    </>
   );
 }

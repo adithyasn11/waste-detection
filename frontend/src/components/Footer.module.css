@@ -1,0 +1,139 @@
+.footer {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  margin-top: 80px;
+  background: #0a0a0a;
+}
+
+.inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 56px 28px 36px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 52px;
+  align-items: flex-start;
+  margin-bottom: 48px;
+}
+
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+}
+
+/* ── Brand column ──────────────────────────────────────────────────────── */
+
+.brand {
+  max-width: 260px;
+}
+
+.brandLogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--col-text);
+  text-decoration: none;
+  margin-bottom: 14px;
+}
+
+.brandIcon {
+  font-size: 1.35rem;
+  color: var(--col-text);
+  font-family: 'Playfair Display', serif;
+  font-weight: 700;
+}
+
+.brandAccent {
+  color: var(--col-primary);
+}
+
+.brandBadge {
+  font-size: 0.57rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  background: var(--col-primary);
+  color: #fff;
+  letter-spacing: 0.08em;
+}
+
+.brandDesc {
+  font-size: 0.84rem;
+  color: var(--col-text-muted);
+  line-height: 1.72;
+}
+
+/* ── Link columns ──────────────────────────────────────────────────────── */
+
+.colTitle {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--col-text-muted);
+  margin-bottom: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+.colLink {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--col-text-muted);
+  margin-bottom: 10px;
+  text-decoration: none;
+  transition: color var(--t-fast);
+}
+
+.colLink:hover {
+  color: var(--col-text);
+}
+
+/* ── Bottom bar ────────────────────────────────────────────────────────── */
+
+.bottom {
+  border-top: 1px solid var(--col-border);
+  padding-top: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  display: inline-block;
+  animation: pulseDot 3s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+.statusText {
+  font-size: 0.78rem;
+  color: var(--col-text-dim);
+  letter-spacing: 0.04em;
+}
+
+.copyright {
+  font-size: 0.78rem;
+  color: var(--col-text-dim);
+}
