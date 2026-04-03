@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, DragEvent } from 'react';
 import styles from '@/app/page.module.css';
+import { getCsrfToken } from '@/lib/auth-utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -65,7 +66,14 @@ export default function DetectPage() {
     formData.append('file', file);
 
     try {
-      const res = await fetch(`${API_URL}/detect`, { method: 'POST', body: formData });
+      const res = await fetch(`${API_URL}/detect`, {
+        method: 'POST',
+        headers: {
+          'X-CSRF-Token': getCsrfToken() || '',
+        },
+        credentials: 'include',
+        body: formData,
+      });
       if (!res.ok) throw new Error(`Server error ${res.status}: ${res.statusText}`);
       const data: DetectionResult = await res.json();
       setResult(data);

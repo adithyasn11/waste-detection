@@ -1,21 +1,123 @@
-from fastapi import APIRouter, HTTPException, Depends, Security
+from fastapi import APIRouter, HTTPException, Depends, Security, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
 from typing import Optional
 from app.supabase_client import supabase, supabase_admin
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 import logging
+import re
+import os
+import secrets
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
-_security = HTTPBearer()
+_security = HTTPBearer(auto_error=False)  # auto_error=False to allow cookie fallback
+
+# Cookie settings
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+ACCESS_TOKEN_MAX_AGE = 3600  # 1 hour
+REFRESH_TOKEN_MAX_AGE = 604800  # 7 days
+
+
+def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
+    """Set HttpOnly cookies for access and refresh tokens."""
+    response.set_cookie(
+        key="wv_access_token",
+        value=access_token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_MAX_AGE,
+        path="/"
+    )
+    response.set_cookie(
+        key="wv_refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_MAX_AGE,
+        path="/"
+    )
+
+
+def clear_auth_cookies(response: Response):
+    """Clear auth cookies on logout."""
+    response.delete_cookie(key="wv_access_token", path="/")
+    response.delete_cookie(key="wv_refresh_token", path="/")
+    response.delete_cookie(key="wv_csrf_token", path="/")
+
+
+def set_csrf_cookie(response: Response):
+    """Set a CSRF token cookie (readable by JavaScript for header inclusion)."""
+    csrf_token = secrets.token_urlsafe(32)
+    response.set_cookie(
+        key="wv_csrf_token",
+        value=csrf_token,
+        httponly=False,  # Must be readable by JavaScript
+        secure=COOKIE_SECURE,
+        samesite="strict",  # Stricter than auth cookies for CSRF protection
+        max_age=3600,  # 1 hour
+        path="/"
+    )
+
+# Rate limiter - will use the one attached to app.state
+limiter = Limiter(key_func=get_remote_address)
+
+
+# ── Password Validation ───────────────────────────────────────────────────────
+
+def validate_password_strength(password: str) -> tuple[bool, str]:
+    """
+    Validate password meets security requirements:
+    - Minimum 8 characters
+    - At least 1 uppercase letter
+    - At least 1 lowercase letter  
+    - At least 1 digit
+    - At least 1 special character
+    Returns (is_valid, error_message)
+    """
+    if len(password) < 8:
+        return False, "Password must be at least 8 characters long"
+    if not re.search(r'[A-Z]', password):
+        return False, "Password must contain at least one uppercase letter"
+    if not re.search(r'[a-z]', password):
+        return False, "Password must contain at least one lowercase letter"
+    if not re.search(r'\d', password):
+        return False, "Password must contain at least one digit"
+    if not re.search(r'[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\;\'`~]', password):
+        return False, "Password must contain at least one special character (!@#$%^&*etc.)"
+    return True, ""
 
 
 # ── Shared dependency ─────────────────────────────────────────────────────────
 
-async def _get_verified_user(credentials: HTTPAuthorizationCredentials = Security(_security)) -> dict:
+def _extract_token_from_request(request: Request, credentials: Optional[HTTPAuthorizationCredentials]) -> str:
+    """
+    Extract JWT token from HttpOnly cookie (preferred) or Authorization header (fallback).
+    Returns the token string or raises HTTPException if none found.
+    """
+    # First, check HttpOnly cookie
+    token = request.cookies.get("wv_access_token")
+    if token:
+        return token
+    
+    # Fall back to Authorization header for backward compatibility
+    if credentials and credentials.credentials:
+        return credentials.credentials
+    
+    raise HTTPException(status_code=401, detail="Authentication required")
+
+
+async def _get_verified_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(_security)
+) -> dict:
     """Internal dependency — validates JWT and returns {id, email, role}."""
-    token = credentials.credentials
+    token = _extract_token_from_request(request, credentials)
+    
     try:
         user_resp = supabase.auth.get_user(token)
         if not user_resp or not user_resp.user:
@@ -49,7 +151,9 @@ async def _get_verified_user(credentials: HTTPAuthorizationCredentials = Securit
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Authentication failed: {str(e)}")
+        # Log full error server-side, return generic message to client
+        logger.error(f"Authentication failed for token verification: {str(e)}")
+        raise HTTPException(status_code=401, detail="Authentication failed")
 
 
 # ── Request schemas ───────────────────────────────────────────────────────────
@@ -59,6 +163,14 @@ class SignupRequest(BaseModel):
     password: str
     role: str = "user"
     full_name: Optional[str] = ""  # Optional, will be set in complete-profile
+    
+    @field_validator('password')
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        is_valid, error_msg = validate_password_strength(v)
+        if not is_valid:
+            raise ValueError(error_msg)
+        return v
 
 
 class LoginRequest(BaseModel):
@@ -70,8 +182,9 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str
+class RefreshRequestBody(BaseModel):
+    """Optional body for refresh - kept for backward compatibility."""
+    refresh_token: Optional[str] = None
 
 
 class LogoutRequest(BaseModel):
@@ -92,10 +205,19 @@ class CompleteProfileRequest(BaseModel):
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("/signup")
-async def signup(body: SignupRequest):
+@limiter.limit("3/minute")
+async def signup(request: Request, response: Response, body: SignupRequest):
     """
     Create a new Supabase Auth user, then insert a row in the users table.
-    Returns access_token, refresh_token, and user info.
+    Sets auth tokens as HttpOnly cookies and returns user info (no tokens in body).
+    Rate limited: 3 requests per minute per IP.
+    
+    NOTE: If Supabase has "Confirm email" enabled in Auth Settings, signup() returns
+    auth_resp.session = None, so no cookies are set. User must verify email first.
+    To disable email verification:
+    1. Go to Supabase Dashboard > Project > Authentication > Providers > Email
+    2. Toggle OFF "Confirm email" under "Email Confirmations"
+    3. Redeploy or restart backend
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
@@ -105,18 +227,24 @@ async def signup(body: SignupRequest):
         raise HTTPException(status_code=400, detail=f"Role must be one of: {allowed_roles}")
 
     try:
+        # Try to sign up with autoConfirm if available
         auth_resp = supabase.auth.sign_up({
             "email": body.email,
             "password": body.password,
+            "options": {"data": {"role": body.role}}  # Store role in user metadata
         })
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Signup failed: {str(e)}")
+        logger.error(f"Signup failed for {body.email}: {str(e)}")
+        raise HTTPException(status_code=400, detail="Signup failed. Please check your details and try again.")
 
     if not auth_resp.user:
         raise HTTPException(status_code=400, detail="Signup failed: no user returned")
 
     auth_user = auth_resp.user
 
+    session = auth_resp.session
+    logger.info(f"Signup for {body.email}: session_exists={session is not None}, user_id={auth_user.id}")
+    
     # Insert row in users table (upsert to handle race with DB trigger)
     try:
         supabase_admin.table("users").upsert({
@@ -133,9 +261,15 @@ async def signup(body: SignupRequest):
         pass  # Row may already exist via DB trigger
 
     session = auth_resp.session
+    
+    # Set HttpOnly cookies if session exists
+    if session:
+        set_auth_cookies(response, session.access_token, session.refresh_token)
+        set_csrf_cookie(response)
+    
     return {
-        "access_token": session.access_token if session else None,
-        "refresh_token": session.refresh_token if session else None,
+        "success": True,
+        "session_created": session is not None,  # Frontend uses this to determine redirect
         "user": {
             "id": auth_user.id,
             "email": auth_user.email,
@@ -147,11 +281,13 @@ async def signup(body: SignupRequest):
 
 
 @router.post("/login")
-async def login(body: LoginRequest):
+@limiter.limit("5/minute")
+async def login(request: Request, response: Response, body: LoginRequest):
     """
     Authenticate with email + password via Supabase Auth.
     Fetches role and suspension status from users table.
-    Returns access_token, refresh_token, and user info including role.
+    Sets auth tokens as HttpOnly cookies and returns user info (no tokens in body).
+    Rate limited: 5 requests per minute per IP.
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
@@ -162,10 +298,11 @@ async def login(body: LoginRequest):
             "password": body.password,
         })
     except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Login failed: {str(e)}")
+        logger.warning(f"Login failed for {body.email}: {str(e)}")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
     if not auth_resp.user or not auth_resp.session:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
     auth_user = auth_resp.user
 
@@ -179,9 +316,12 @@ async def login(body: LoginRequest):
     if row.get("is_suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
 
+    # Set HttpOnly cookies
+    set_auth_cookies(response, auth_resp.session.access_token, auth_resp.session.refresh_token)
+    set_csrf_cookie(response)
+
     return {
-        "access_token": auth_resp.session.access_token,
-        "refresh_token": auth_resp.session.refresh_token,
+        "success": True,
         "user": {
             "id": auth_user.id,
             "email": auth_user.email,
@@ -195,29 +335,39 @@ async def login(body: LoginRequest):
 
 
 @router.post("/logout")
-async def logout(body: LogoutRequest = None):
+async def logout(request: Request, response: Response, body: LogoutRequest = None):
     """
-    Signs out the current session via Supabase Auth.
+    Signs out the current session via Supabase Auth and clears auth cookies.
     Accepts optional { access_token } body to revoke a specific session.
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
 
+    # Get token from cookie or body for server-side logout
+    token = request.cookies.get("wv_access_token")
+    if body and body.access_token:
+        token = body.access_token
+
     try:
-        if body and body.access_token:
-            supabase.auth.admin.sign_out(body.access_token)
+        if token:
+            supabase.auth.admin.sign_out(token)
         else:
             supabase.auth.sign_out()
     except Exception:
         pass  # Best-effort
 
-    return {"status": "logged_out"}
+    # Clear HttpOnly cookies
+    clear_auth_cookies(response)
+
+    return {"success": True}
 
 
 @router.post("/forgot-password")
-async def forgot_password(body: ForgotPasswordRequest):
+@limiter.limit("2/minute")
+async def forgot_password(request: Request, body: ForgotPasswordRequest):
     """
     Triggers Supabase password reset email.
+    Rate limited: 2 requests per minute per IP.
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
@@ -225,48 +375,66 @@ async def forgot_password(body: ForgotPasswordRequest):
     try:
         supabase.auth.reset_password_email(body.email)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Reset failed: {str(e)}")
+        # Log error but don't reveal if email exists
+        logger.warning(f"Password reset request failed for {body.email}: {str(e)}")
 
+    # Always return success to prevent email enumeration
     return {"status": "reset_email_sent", "message": "If that email exists, a reset link has been sent."}
 
 
 @router.post("/refresh")
-async def refresh_token(body: RefreshRequest):
+@limiter.limit("10/minute")
+async def refresh_token(request: Request, response: Response, body: RefreshRequestBody = None):
     """
     Exchange a refresh_token for a new access_token + refresh_token pair.
-    Called by the frontend when the access token expires.
+    Reads refresh_token from HttpOnly cookie (preferred) or request body (backward compat).
+    Sets new tokens as HttpOnly cookies.
+    Rate limited: 10 requests per minute per IP.
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
 
+    # Get refresh token from cookie first, then fall back to body
+    refresh_tok = request.cookies.get("wv_refresh_token")
+    if not refresh_tok and body and body.refresh_token:
+        refresh_tok = body.refresh_token
+    
+    if not refresh_tok:
+        raise HTTPException(status_code=401, detail="No refresh token provided")
+
     try:
-        session_resp = supabase.auth.refresh_session(body.refresh_token)
+        session_resp = supabase.auth.refresh_session(refresh_tok)
     except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Token refresh failed: {str(e)}")
+        logger.warning(f"Token refresh failed: {str(e)}")
+        raise HTTPException(status_code=401, detail="Token refresh failed")
 
     if not session_resp or not session_resp.session:
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
     session = session_resp.session
-    return {
-        "access_token": session.access_token,
-        "refresh_token": session.refresh_token,
-    }
+    
+    # Set new HttpOnly cookies
+    set_auth_cookies(response, session.access_token, session.refresh_token)
+    set_csrf_cookie(response)
+    
+    return {"success": True}
 
 
 class GoogleProvisionRequest(BaseModel):
+    """Google provision request - tokens passed from frontend's Supabase client."""
     access_token: str
+    refresh_token: str  # Added to set as cookie
     user_id: str
     email: str
     full_name: Optional[str] = ""
 
 
 @router.post("/google/provision")
-async def google_provision(body: GoogleProvisionRequest):
+async def google_provision(request: Request, response: Response, body: GoogleProvisionRequest):
     """
     Called by the frontend after it has completed the PKCE OAuth exchange
     via the Supabase JS client. Verifies the token, upserts the user row,
-    and returns the role so the frontend can redirect appropriately.
+    sets HttpOnly cookies, and returns user info (no tokens in body).
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
@@ -300,7 +468,7 @@ async def google_provision(body: GoogleProvisionRequest):
 
     # Fetch the actual stored role
     try:
-        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended").eq("id", body.user_id).single().execute()
+        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete").eq("id", body.user_id).single().execute()
         row = row_resp.data or {}
     except Exception:
         row = {}
@@ -308,12 +476,21 @@ async def google_provision(body: GoogleProvisionRequest):
     if row.get("is_suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
 
+    # Set HttpOnly cookies
+    set_auth_cookies(response, body.access_token, body.refresh_token)
+    set_csrf_cookie(response)
+
     return {
-        "role": row.get("role", "user"),
-        "full_name": row.get("full_name", body.full_name or ""),
-        "trust_tier": row.get("trust_tier", "bronze"),
-        "trust_points": row.get("trust_points", 0),
-        "profile_complete": row.get("profile_complete", False),
+        "success": True,
+        "user": {
+            "id": body.user_id,
+            "email": body.email,
+            "role": row.get("role", "user"),
+            "full_name": row.get("full_name", body.full_name or ""),
+            "trust_tier": row.get("trust_tier", "bronze"),
+            "trust_points": row.get("trust_points", 0),
+            "profile_complete": row.get("profile_complete", False),
+        },
     }
 
 

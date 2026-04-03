@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import styles from '../auth.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-const TOKEN_KEY = 'wv_access_token';
-const REFRESH_KEY = 'wv_refresh_token';
+const MAX_RETRIES = 3;
 
 function CallbackContent() {
   const router = useRouter();
   const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const hasInitialized = useRef(false);
 
   useEffect(() => {
     async function handleCallback() {
@@ -38,7 +40,7 @@ function CallbackContent() {
             setError(exchangeError?.message || 'Authentication failed.');
             return;
           }
-          await finalize(data.session.access_token, data.session.refresh_token, data.user);
+          await finalize(data.session.access_token, data.user);
           return;
         }
 
@@ -53,7 +55,7 @@ function CallbackContent() {
             setError(sessionError?.message || 'Authentication failed.');
             return;
           }
-          await finalize(data.session.access_token, data.session.refresh_token ?? '', data.user);
+          await finalize(data.session.access_token, data.user);
           return;
         }
 
@@ -64,30 +66,29 @@ function CallbackContent() {
           return;
         }
         const { data: { user } } = await supabase.auth.getUser();
-        await finalize(session.access_token, session.refresh_token ?? '', user);
+        await finalize(session.access_token, user);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
       }
     }
 
     async function finalize(
-      accessToken: string,
-      refreshToken: string,
-      user: { id: string; email?: string; user_metadata?: Record<string, string> } | null
+      supabaseAccessToken: string,
+      user: { id: string; email?: string; user_metadata?: Record<string, string> } | null,
+      currentRetry: number = 0
     ) {
-      localStorage.setItem(TOKEN_KEY, accessToken);
-      if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken);
-
       let role = 'user';
       let profileComplete = false;
 
       if (user) {
         try {
+          // Provision user via backend — backend will set HttpOnly cookies
           const res = await fetch(`${API_URL}/auth/google/provision`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({
-              access_token: accessToken,
+              access_token: supabaseAccessToken,
               user_id: user.id,
               email: user.email || '',
               full_name: user.user_metadata?.full_name || user.user_metadata?.name || '',
@@ -97,14 +98,30 @@ function CallbackContent() {
             const d = await res.json();
             role = d.role || 'user';
             profileComplete = d.profile_complete || false;
+          } else if (currentRetry < MAX_RETRIES) {
+            // Retry with exponential backoff
+            const delay = Math.pow(2, currentRetry) * 1000;
+            setRetryCount(currentRetry + 1);
+            setIsRetrying(true);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            setIsRetrying(false);
+            return finalize(supabaseAccessToken, user, currentRetry + 1);
+          } else {
+            throw new Error('Failed to provision user after multiple attempts');
           }
-        } catch { /* provision failed — use default role */ }
+        } catch (err) {
+          if (currentRetry < MAX_RETRIES) {
+            const delay = Math.pow(2, currentRetry) * 1000;
+            setRetryCount(currentRetry + 1);
+            setIsRetrying(true);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            setIsRetrying(false);
+            return finalize(supabaseAccessToken, user, currentRetry + 1);
+          }
+          // After max retries, continue with default role but show warning
+          console.warn('Provision failed after retries, continuing with default role');
+        }
       }
-
-      // Set the session cookie so the proxy knows the user is logged in
-      const maxAge = 60 * 60 * 24 * 7;
-      const secure = location.protocol === 'https:' ? '; Secure' : '';
-      document.cookie = `wv_session=1; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
 
       // New user (profile_complete=false) → go set up profile
       if (!profileComplete) {
@@ -118,8 +135,19 @@ function CallbackContent() {
       else router.replace('/map');
     }
 
-    handleCallback();
+    // Prevent double initialization in React strict mode
+    if (!hasInitialized.current) {
+      hasInitialized.current = true;
+      handleCallback();
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleManualRetry = useCallback(() => {
+    setError('');
+    setRetryCount(0);
+    hasInitialized.current = false;
+    window.location.reload();
   }, []);
 
   if (error) {
@@ -133,7 +161,16 @@ function CallbackContent() {
             <p style={{ color: 'var(--col-text-muted)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.6 }}>
               {error}
             </p>
-            <a href="/auth/login" className={styles.ghostBtn}>← Back to Login</a>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button 
+                onClick={handleManualRetry}
+                className={styles.ghostBtn}
+                style={{ cursor: 'pointer', border: '1px solid var(--col-accent)', color: 'var(--col-accent)' }}
+              >
+                Try Again
+              </button>
+              <a href="/auth/login" className={styles.ghostBtn}>← Back to Login</a>
+            </div>
           </div>
         </div>
       </div>
@@ -146,9 +183,14 @@ function CallbackContent() {
       <div className={styles.authCard}>
         <div style={{ textAlign: 'center', padding: '8px 0' }}>
           <div className={styles.spinner} />
-          <h2 className={styles.cardTitle} style={{ marginBottom: '8px' }}>Completing sign-in…</h2>
+          <h2 className={styles.cardTitle} style={{ marginBottom: '8px' }}>
+            {isRetrying ? `Retrying... (${retryCount}/${MAX_RETRIES})` : 'Completing sign-in…'}
+          </h2>
           <p style={{ color: 'var(--col-text-muted)', fontSize: '0.875rem' }}>
-            Please wait while we set up your account.
+            {isRetrying 
+              ? 'Connection issue detected, automatically retrying...'
+              : 'Please wait while we set up your account.'
+            }
           </p>
         </div>
       </div>

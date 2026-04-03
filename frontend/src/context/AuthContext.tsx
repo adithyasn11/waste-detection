@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import { getCsrfToken } from '@/lib/auth-utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -34,7 +35,6 @@ export interface CompleteProfilePayload {
 
 interface AuthState {
   user: AuthUser | null;
-  token: string | null;
   isLoading: boolean;
 }
 
@@ -52,101 +52,114 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const TOKEN_KEY = 'wv_access_token';
-const REFRESH_KEY = 'wv_refresh_token';
-const SESSION_COOKIE = 'wv_session';
-
-// Cookie helpers — readable by the proxy for optimistic auth checks.
-// Not HttpOnly (must be written from JS) so the proxy uses it as a
-// presence-only signal; real JWT validation happens in FastAPI.
-function setSessionCookie() {
-  const maxAge = 60 * 60 * 24 * 7; // 7 days
-  const secure = location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${SESSION_COOKIE}=1; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
-}
-
-function clearSessionCookie() {
-  document.cookie = `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-}
-
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AuthState>({ user: null, token: null, isLoading: true });
+  const [state, setState] = useState<AuthState>({ user: null, isLoading: true });
+  
+  // Refs for cleanup and preventing state updates after unmount
+  const mountedRef = useRef(true);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // On mount: restore session from localStorage, falling back to refresh token if needed
-  useEffect(() => {
-    const accessToken = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-    const refreshToken = typeof window !== 'undefined' ? localStorage.getItem(REFRESH_KEY) : null;
-
-    if (!accessToken && !refreshToken) {
-      setState({ user: null, token: null, isLoading: false });
-      return;
+  // Safe setState that checks if component is still mounted
+  const safeSetState = useCallback((newState: AuthState) => {
+    if (mountedRef.current) {
+      setState(newState);
     }
-
-    if (accessToken) {
-      fetchMe(accessToken).catch(async () => {
-        // Access token invalid — try silent refresh
-        if (refreshToken) {
-          const ok = await attemptRefresh(refreshToken);
-          if (!ok) setState({ user: null, token: null, isLoading: false });
-        } else {
-          setState({ user: null, token: null, isLoading: false });
-        }
-      });
-    } else if (refreshToken) {
-      attemptRefresh(refreshToken).then((ok) => {
-        if (!ok) setState({ user: null, token: null, isLoading: false });
-      });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function fetchMe(token: string) {
+  // Abort any pending requests
+  const abortPendingRequests = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  }, []);
+
+  // Create new abort controller for requests
+  const createAbortController = useCallback(() => {
+    abortPendingRequests();
+    abortControllerRef.current = new AbortController();
+    return abortControllerRef.current;
+  }, [abortPendingRequests]);
+
+  // Fetch current user info using HttpOnly cookies (automatically included)
+  async function fetchMe(signal?: AbortSignal): Promise<AuthUser | null> {
     const res = await fetch(`${API_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+      signal,
     });
     if (!res.ok) {
-      localStorage.removeItem(TOKEN_KEY);
-      clearSessionCookie();
-      setState({ user: null, token: null, isLoading: false });
-      throw new Error('Session invalid');
+      safeSetState({ user: null, isLoading: false });
+      return null;
     }
     const user: AuthUser = await res.json();
-    setSessionCookie();
-    setState({ user, token, isLoading: false });
+    safeSetState({ user, isLoading: false });
+    return user;
   }
 
-  async function attemptRefresh(refreshToken: string): Promise<boolean> {
+  // Attempt to refresh session using HttpOnly refresh_token cookie
+  async function attemptRefresh(signal?: AbortSignal): Promise<boolean> {
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        headers: {
+          'X-CSRF-Token': getCsrfToken() || '',
+        },
+        credentials: 'include',
+        signal,
       });
       if (!res.ok) {
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(REFRESH_KEY);
-        clearSessionCookie();
+        safeSetState({ user: null, isLoading: false });
         return false;
       }
-      const data = await res.json();
-      localStorage.setItem(TOKEN_KEY, data.access_token);
-      localStorage.setItem(REFRESH_KEY, data.refresh_token);
-      await fetchMe(data.access_token);
-      return true;
-    } catch {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(REFRESH_KEY);
-      clearSessionCookie();
+      // Cookies are automatically updated by the browser
+      // Re-fetch user info to update state
+      const user = await fetchMe(signal);
+      return user !== null;
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return false;
+      safeSetState({ user: null, isLoading: false });
       return false;
     }
   }
+
+  // On mount: check if user is logged in by calling /auth/me
+  useEffect(() => {
+    mountedRef.current = true;
+    const controller = createAbortController();
+
+    const initAuth = async () => {
+      try {
+        // Try to fetch user info — cookies are automatically included
+        const user = await fetchMe(controller.signal);
+        if (!user) {
+          // No valid session — try silent refresh
+          const refreshed = await attemptRefresh(controller.signal);
+          if (!refreshed) {
+            safeSetState({ user: null, isLoading: false });
+          }
+        }
+      } catch {
+        safeSetState({ user: null, isLoading: false });
+      }
+    };
+
+    initAuth();
+
+    // Cleanup on unmount
+    return () => {
+      mountedRef.current = false;
+      abortPendingRequests();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function login(email: string, password: string): Promise<AuthUser> {
     const res = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ email, password }),
     });
     if (!res.ok) {
@@ -154,12 +167,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.detail || 'Login failed');
     }
     const data = await res.json();
-    const token: string = data.access_token;
+    // Backend sets HttpOnly cookies; we just get user info from response
     const user: AuthUser = data.user;
-    localStorage.setItem(TOKEN_KEY, token);
-    if (data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
-    setSessionCookie();
-    setState({ user, token, isLoading: false });
+    safeSetState({ user, isLoading: false });
     return user;
   }
 
@@ -167,6 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await fetch(`${API_URL}/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ email, password, role }),
     });
     if (!res.ok) {
@@ -174,30 +185,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.detail || 'Signup failed');
     }
     const data = await res.json();
-    // If Supabase email confirmation is OFF, a session is returned immediately
-    if (data.access_token) {
-      const token: string = data.access_token;
+    // If Supabase email confirmation is OFF, cookies are set and user is returned
+    if (data.user) {
       const user: AuthUser = data.user;
-      localStorage.setItem(TOKEN_KEY, token);
-      if (data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
-      setSessionCookie();
-      setState({ user, token, isLoading: false });
+      safeSetState({ user, isLoading: false });
     }
     // If email confirmation is ON, session will be null — user needs to confirm email
   }
 
   async function logout() {
-    const token = state.token;
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_KEY);
-    clearSessionCookie();
-    setState({ user: null, token: null, isLoading: false });
-    if (token) {
-      await fetch(`${API_URL}/auth/logout`, {
+    // Clear local state immediately
+    safeSetState({ user: null, isLoading: false });
+    
+    // Backend clears HttpOnly cookies
+    try {
+      const res = await fetch(`${API_URL}/auth/logout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_token: token }),
-      }).catch(() => {});
+        headers: {
+          'X-CSRF-Token': getCsrfToken() || '',
+        },
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        console.warn('Backend logout failed, but local session cleared');
+      }
+    } catch {
+      console.warn('Backend logout failed, but local session cleared');
     }
   }
 
@@ -205,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await fetch(`${API_URL}/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ email }),
     });
     if (!res.ok) {
@@ -228,20 +242,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function refreshSession(): Promise<boolean> {
-    const refreshToken = typeof window !== 'undefined' ? localStorage.getItem(REFRESH_KEY) : null;
-    if (!refreshToken) return false;
-    return attemptRefresh(refreshToken);
+    return attemptRefresh();
   }
 
   async function completeProfile(payload: CompleteProfilePayload): Promise<void> {
-    const token = state.token;
-    if (!token) throw new Error('Not authenticated');
+    if (!state.user) throw new Error('Not authenticated');
+    
     const res = await fetch(`${API_URL}/auth/complete-profile`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        'X-CSRF-Token': getCsrfToken() || '',
       },
+      credentials: 'include',
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -249,11 +262,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.detail || 'Profile completion failed');
     }
     // Re-fetch the user so state has the updated role + profile_complete=true
-    await fetchMe(token);
+    await fetchMe();
   }
 
+  // For backward compatibility, expose a null token (HttpOnly cookies handle auth)
+  const contextValue: AuthContextValue = {
+    ...state,
+    login,
+    signup,
+    logout,
+    forgotPassword,
+    loginWithGoogle,
+    refreshSession,
+    completeProfile,
+  };
+
   return (
-    <AuthContext.Provider value={{ ...state, login, signup, logout, forgotPassword, loginWithGoogle, refreshSession, completeProfile }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

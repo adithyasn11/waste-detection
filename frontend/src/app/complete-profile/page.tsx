@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import type { CompleteProfilePayload } from '@/context/AuthContext';
+import { Toast } from '@/components/Toast';
 import styles from './complete-profile.module.css';
 
 export default function CompleteProfilePage() {
@@ -20,12 +21,23 @@ export default function CompleteProfilePage() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [showAccountCreatedToast, setShowAccountCreatedToast] = useState(false);
 
-  // If still loading auth or user already completed profile — redirect away
-  if (!isLoading && user?.profile_complete) {
-    router.replace(user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map');
-    return null;
-  }
+  // Show account created toast only on first load
+  useEffect(() => {
+    const hasShownToast = sessionStorage.getItem('accountCreatedToastShown');
+    if (!hasShownToast && !isLoading && user && !user.profile_complete) {
+      setShowAccountCreatedToast(true);
+      sessionStorage.setItem('accountCreatedToastShown', 'true');
+    }
+  }, [isLoading, user]);
+
+  // Redirect away if user already completed profile
+  useEffect(() => {
+    if (!isLoading && user?.profile_complete) {
+      router.replace(user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map');
+    }
+  }, [isLoading, user, router]);
 
   async function handleSave() {
     setError('');
@@ -64,6 +76,15 @@ export default function CompleteProfilePage() {
   return (
     <div className={styles.page}>
       <div className={styles.glow} />
+
+      {showAccountCreatedToast && (
+        <Toast
+          message="Account created successfully! Complete your profile to get started."
+          type="success"
+          duration={4000}
+          onClose={() => setShowAccountCreatedToast(false)}
+        />
+      )}
 
       <div className={styles.card}>
         {/* Header */}

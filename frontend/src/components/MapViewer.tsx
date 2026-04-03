@@ -20,7 +20,9 @@ export default function MapViewer() {
 
   useEffect(() => {
     // Fetch pins from FastAPI backend map endpoint deployed in phase 2/3
-    fetch(`${API_URL}/map/pins`)
+    fetch(`${API_URL}/map/pins`, {
+      credentials: 'include',
+    })
       .then(res => res.json())
       .then(data => {
         if (data.status === 'success') {

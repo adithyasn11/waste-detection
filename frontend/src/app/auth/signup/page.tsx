@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { GoogleIcon } from '@/components/GoogleIcon';
+import { validatePasswordStrength, getPasswordStrength } from '@/lib/auth-utils';
 import styles from '../auth.module.css';
 
 export default function SignupPage() {
@@ -24,15 +25,21 @@ export default function SignupPage() {
   const confirmTouched = confirmPassword.length > 0;
   const passwordsMatch = password === confirmPassword;
   const showMatchError = confirmTouched && !passwordsMatch;
-  const showMatchOk    = confirmTouched && passwordsMatch && confirmPassword.length >= 6;
+  const showMatchOk    = confirmTouched && passwordsMatch && confirmPassword.length >= 8;
+
+  // Password strength validation
+  const passwordValidation = useMemo(() => validatePasswordStrength(password), [password]);
+  const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
+  const showStrength = password.length > 0;
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+    // Validate password strength
+    if (!passwordValidation.isValid) {
+      setError(passwordValidation.errors[0]);
       return;
     }
     if (password !== confirmPassword) {
@@ -42,15 +49,19 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
+      // Call AuthContext signup which updates state
       await signup(email, password, 'user');
-      const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('wv_access_token');
-      if (hasToken) {
-        router.replace('/complete-profile');
-      } else {
-        setSuccess('Account created! Check your email to confirm, then sign in to complete your profile.');
-      }
+      // If we get here, signup succeeded and user state is updated
+      // Now redirect to profile completion
+      router.replace('/complete-profile');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Signup failed');
+      // If error, it means signup failed or email verification is required
+      const errorMessage = err instanceof Error ? err.message : 'Signup failed';
+      if (errorMessage.includes('email') || errorMessage.includes('verify')) {
+        setSuccess('Account created! Check your email to confirm, then sign in to complete your profile.');
+      } else {
+        setError(errorMessage);
+      }
     } finally {
       setLoading(false);
     }
@@ -123,7 +134,7 @@ export default function SignupPage() {
                 className={`${styles.fieldInput} ${styles.fieldInputWithToggle}`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min. 6 characters"
+                placeholder="Min. 8 characters"
                 autoComplete="new-password"
                 required
               />
@@ -148,6 +159,33 @@ export default function SignupPage() {
                 )}
               </button>
             </div>
+            {/* Password strength indicator */}
+            {showStrength && (
+              <div style={{ marginTop: '8px' }}>
+                <div style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <div
+                      key={level}
+                      style={{
+                        flex: 1,
+                        height: '4px',
+                        borderRadius: '2px',
+                        backgroundColor: level <= passwordStrength.score ? passwordStrength.color : 'rgba(255,255,255,0.1)',
+                        transition: 'background-color 0.2s',
+                      }}
+                    />
+                  ))}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                  <span style={{ color: passwordStrength.color }}>{passwordStrength.label}</span>
+                  {!passwordValidation.isValid && (
+                    <span style={{ color: 'var(--col-text-muted)' }}>
+                      {passwordValidation.errors[0]}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className={styles.field}>

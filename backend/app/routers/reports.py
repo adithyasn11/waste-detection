@@ -4,7 +4,7 @@ from typing import List, Optional
 from uuid import UUID
 from app.supabase_client import supabase
 from app.models.schemas import ReportCreateSchema
-from app.middleware.auth import get_current_user
+from app.middleware.auth import get_current_user, validate_csrf
 from app.services import geocode_service
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 
 # ── Submit / Create ───────────────────────────────────────────────────────────
 
-@router.post("/submit")
+@router.post("/submit", dependencies=[Depends(validate_csrf)])
 async def submit_report(report: ReportCreateSchema, user=Depends(get_current_user)):
     """
     Persist a full report (with AI detections) to the database.
@@ -194,7 +194,7 @@ class ReportUpdateSchema(BaseModel):
     source_type: Optional[str] = None
 
 
-@router.put("/my/{report_id}")
+@router.put("/my/{report_id}", dependencies=[Depends(validate_csrf)])
 async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Depends(get_current_user)):
     """
     Update description/severity/tags of a report owned by the authenticated user.
@@ -226,7 +226,7 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/my/{report_id}")
+@router.delete("/my/{report_id}", dependencies=[Depends(validate_csrf)])
 async def delete_my_report(report_id: str, user=Depends(get_current_user)):
     """
     Delete a pending report owned by the authenticated user.

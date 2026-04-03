@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
+import { getCsrfToken } from '@/lib/auth-utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -17,7 +18,7 @@ interface Detection {
 }
 
 function SubmitForm() {
-  const { token } = useAuth();
+  useAuth(); // Verify authentication context is available
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -51,7 +52,14 @@ function SubmitForm() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await fetch(`${API_URL}/detect/`, { method: 'POST', body: formData });
+      const res = await fetch(`${API_URL}/detect/`, {
+        method: 'POST',
+        headers: {
+          'X-CSRF-Token': getCsrfToken() || '',
+        },
+        credentials: 'include',
+        body: formData,
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Detection failed');
 
@@ -105,8 +113,9 @@ function SubmitForm() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'X-CSRF-Token': getCsrfToken() || '',
         },
+        credentials: 'include',
         body: JSON.stringify(reportPayload),
       });
       const data = await res.json();

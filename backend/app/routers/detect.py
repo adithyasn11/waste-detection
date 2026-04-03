@@ -1,9 +1,10 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 import shutil
 import os
 import uuid
 from app.services.yolo_service import yolo_service
 from app.services import storage_service
+from app.middleware.auth import validate_csrf
 
 router = APIRouter(prefix="/detect", tags=["Detection"])
 
@@ -11,7 +12,7 @@ UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 
-@router.post("/")
+@router.post("/", dependencies=[Depends(validate_csrf)])
 async def detect_image(file: UploadFile = File(...)):
     """
     Accept a multipart/form-data image upload, run YOLOv8m inference,
