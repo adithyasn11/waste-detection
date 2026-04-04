@@ -6,12 +6,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import styles from './Navbar.module.css';
 
-const authLinks = [
-  { href: '/map',      label: 'Map' },
-  { href: '/hotspots', label: 'Hotspots' },
-  { href: '/reports',  label: 'Reports' },
-  { href: '/stats',    label: 'Stats' },
-  { href: '/detect',   label: 'AI Detect' },
+// Links visible to ALL authenticated users (user + reporter + admin)
+const commonLinks = [
+  { href: '/map',    label: 'Map' },
+  { href: '/detect', label: 'AI Detect' },
+];
+
+// Additional links visible only to reporters (and admin)
+const reporterLinks = [
+  { href: '/video-scan', label: 'Video Scan' },
+  { href: '/hotspots',   label: 'Hotspots' },
+  { href: '/reports',    label: 'Reports' },
+  { href: '/stats',      label: 'Stats' },
 ];
 
 export default function Navbar() {
@@ -51,10 +57,10 @@ export default function Navbar() {
             <span className={styles.logoBadge}>AI</span>
           </Link>
 
-          {/* Desktop nav links */}
-          {!isLoading && user && (
+          {/* Desktop nav links — role-based (hide for unverified reporters) */}
+          {!isLoading && user && !(user.role === 'reporter' && !user.reporter_verified) && (
             <ul className={styles.links}>
-              {authLinks.map(({ href, label }) => (
+              {commonLinks.map(({ href, label }) => (
                 <li key={href}>
                   <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
                     {label}
@@ -63,6 +69,13 @@ export default function Navbar() {
               ))}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
+                  {reporterLinks.map(({ href, label }) => (
+                    <li key={href}>
+                      <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
+                        {label}
+                      </Link>
+                    </li>
+                  ))}
                   <li>
                     <Link href="/submit" className={`${styles.link} ${styles.reportLink} ${isActive('/submit') ? styles.active : ''}`}>
                       + Report
@@ -128,7 +141,15 @@ export default function Navbar() {
       <div className={`${styles.drawer} ${menuOpen ? styles.drawerOpen : ''}`} aria-hidden={!menuOpen}>
         <div className={styles.drawerInner}>
           {!isLoading && user ? (
-            <>
+            user.role === 'reporter' && !user.reporter_verified ? (
+              <>
+                <div className={styles.drawerUser}>
+                  <span className={styles.userRole}>PENDING</span>
+                  <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
+                </div>
+                <button onClick={handleLogout} className={styles.drawerLogout}>Sign Out</button>
+              </>
+            ) : <>
               {/* User badge */}
               <div className={styles.drawerUser}>
                 <span className={styles.userRole}>{user.role.toUpperCase()}</span>
@@ -139,14 +160,19 @@ export default function Navbar() {
                 </div>
               </div>
 
-              {/* Nav links */}
-              {authLinks.map(({ href, label }) => (
+              {/* Nav links — role-based */}
+              {commonLinks.map(({ href, label }) => (
                 <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
                   {label}
                 </Link>
               ))}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
+                  {reporterLinks.map(({ href, label }) => (
+                    <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                      {label}
+                    </Link>
+                  ))}
                   <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`}>+ Report</Link>
                   <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>My Reports</Link>
                 </>

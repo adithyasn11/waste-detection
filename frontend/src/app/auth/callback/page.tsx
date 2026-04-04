@@ -6,13 +6,10 @@ import { supabase } from '@/lib/supabase';
 import styles from '../auth.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-const MAX_RETRIES = 3;
 
 function CallbackContent() {
   const router = useRouter();
   const [error, setError] = useState('');
-  const [retryCount, setRetryCount] = useState(0);
-  const [isRetrying, setIsRetrying] = useState(false);
   const hasInitialized = useRef(false);
 
   useEffect(() => {
@@ -79,9 +76,15 @@ function CallbackContent() {
     ) {
       let role = 'user';
       let profileComplete = false;
+      let reporterVerified = false;
+      let verificationRequested = false;
 
       if (user) {
         try {
+          // Get the full session to extract refresh token
+          const { data: { session } } = await supabase.auth.getSession();
+          const refreshToken = session?.refresh_token || '';
+
           // Provision user via backend — backend will set HttpOnly cookies
           const res = await fetch(`${API_URL}/auth/google/provision`, {
             method: 'POST',
@@ -89,6 +92,7 @@ function CallbackContent() {
             credentials: 'include',
             body: JSON.stringify({
               access_token: supabaseAccessToken,
+              refresh_token: refreshToken,
               user_id: user.id,
               email: user.email || '',
               full_name: user.user_metadata?.full_name || user.user_metadata?.name || '',
@@ -96,31 +100,23 @@ function CallbackContent() {
           });
           if (res.ok) {
             const d = await res.json();
-            role = d.role || 'user';
-            profileComplete = d.profile_complete || false;
-          } else if (currentRetry < MAX_RETRIES) {
-            // Retry with exponential backoff
-            const delay = Math.pow(2, currentRetry) * 1000;
-            setRetryCount(currentRetry + 1);
-            setIsRetrying(true);
-            await new Promise(resolve => setTimeout(resolve, delay));
-            setIsRetrying(false);
-            return finalize(supabaseAccessToken, user, currentRetry + 1);
+            role = d.user.role || 'user';
+            profileComplete = d.user.profile_complete || false;
+            reporterVerified = d.user.reporter_verified || false;
+            verificationRequested = d.user.verification_requested || false;
           } else {
-            throw new Error('Failed to provision user after multiple attempts');
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.detail || `Provision failed: ${res.status}`);
           }
         } catch (err) {
-          if (currentRetry < MAX_RETRIES) {
-            const delay = Math.pow(2, currentRetry) * 1000;
-            setRetryCount(currentRetry + 1);
-            setIsRetrying(true);
-            await new Promise(resolve => setTimeout(resolve, delay));
-            setIsRetrying(false);
-            return finalize(supabaseAccessToken, user, currentRetry + 1);
-          }
-          // After max retries, continue with default role but show warning
-          console.warn('Provision failed after retries, continuing with default role');
+          throw new Error(err instanceof Error ? err.message : 'Account setup failed');
         }
+      }
+
+      // Reporter who submitted profile but awaiting admin verification
+      if (role === 'reporter' && verificationRequested && !reporterVerified) {
+        router.replace('/pending-verification');
+        return;
       }
 
       // New user (profile_complete=false) → go set up profile
@@ -145,7 +141,6 @@ function CallbackContent() {
 
   const handleManualRetry = useCallback(() => {
     setError('');
-    setRetryCount(0);
     hasInitialized.current = false;
     window.location.reload();
   }, []);
@@ -184,13 +179,10 @@ function CallbackContent() {
         <div style={{ textAlign: 'center', padding: '8px 0' }}>
           <div className={styles.spinner} />
           <h2 className={styles.cardTitle} style={{ marginBottom: '8px' }}>
-            {isRetrying ? `Retrying... (${retryCount}/${MAX_RETRIES})` : 'Completing sign-in…'}
+            Completing sign-in…
           </h2>
           <p style={{ color: 'var(--col-text-muted)', fontSize: '0.875rem' }}>
-            {isRetrying 
-              ? 'Connection issue detected, automatically retrying...'
-              : 'Please wait while we set up your account.'
-            }
+            Please wait while we set up your account.
           </p>
         </div>
       </div>

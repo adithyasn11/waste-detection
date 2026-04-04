@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 from app.supabase_client import supabase
 from app.models.schemas import ReportCreateSchema
-from app.middleware.auth import get_current_user, validate_csrf
+from app.middleware.auth import get_current_user, validate_csrf, require_role
 from app.services import geocode_service
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 # ── Submit / Create ───────────────────────────────────────────────────────────
 
 @router.post("/submit", dependencies=[Depends(validate_csrf)])
-async def submit_report(report: ReportCreateSchema, user=Depends(get_current_user)):
+async def submit_report(report: ReportCreateSchema, user=Depends(require_role("reporter", "admin"))):
     """
     Persist a full report (with AI detections) to the database.
     Automatically reverse-geocodes the coordinates to an address if none supplied.
@@ -31,7 +31,7 @@ async def submit_report(report: ReportCreateSchema, user=Depends(get_current_use
             address = f"Lat {report.latitude}, Lng {report.longitude}"
 
     location_point = f"POINT({report.longitude} {report.latitude})"
-    verified_reporter_id = user.id
+    verified_reporter_id = user["id"]
 
     report_data = {
         "reporter_id": verified_reporter_id,
@@ -82,9 +82,24 @@ async def submit_report(report: ReportCreateSchema, user=Depends(get_current_use
         ]
         try:
             supabase.table("detections").insert(detections_data).execute()
-        except Exception as e:
+        except Exception:
             # Detections insert failure is non-fatal for MVP
             pass
+
+    # Create a map pin so the report appears on the public map
+    try:
+        supabase.table("map_pins").insert({
+            "report_id": report_id,
+            "latitude": report.latitude,
+            "longitude": report.longitude,
+            "severity": report.severity,
+            "primary_class": report.primary_class,
+            "thumbnail_url": report.thumbnail_url or report.media_url,
+            "total_objects": report.total_objects,
+        }).execute()
+    except Exception:
+        # Map pin failure is non-fatal
+        pass
 
     return {
         "status": "success",
@@ -143,7 +158,7 @@ async def get_report(report_id: str):
 # ── Reporter's own reports ────────────────────────────────────────────────────
 
 @router.get("/my/list")
-async def my_reports(user=Depends(get_current_user), limit: int = 20, offset: int = 0):
+async def my_reports(user=Depends(require_role("reporter", "admin")), limit: int = 20, offset: int = 0):
     """
     Returns all reports submitted by the authenticated reporter.
     """
@@ -154,7 +169,7 @@ async def my_reports(user=Depends(get_current_user), limit: int = 20, offset: in
         res = (
             supabase.table("reports")
             .select("id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, source_type, is_flagged, estimated_waste_kg, area_covered, created_at, description")
-            .eq("reporter_id", user.id)
+            .eq("reporter_id", user["id"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
             .execute()
@@ -165,7 +180,7 @@ async def my_reports(user=Depends(get_current_user), limit: int = 20, offset: in
 
 
 @router.get("/my/{report_id}")
-async def get_my_report(report_id: str, user=Depends(get_current_user)):
+async def get_my_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
     """
     Returns a single report owned by the authenticated user (including detections).
     """
@@ -173,7 +188,7 @@ async def get_my_report(report_id: str, user=Depends(get_current_user)):
         raise HTTPException(status_code=500, detail="Database not configured")
 
     try:
-        res = supabase.table("reports").select("*, detections(*)").eq("id", report_id).eq("reporter_id", user.id).single().execute()
+        res = supabase.table("reports").select("*, detections(*)").eq("id", report_id).eq("reporter_id", user["id"]).single().execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Report not found")
         return res.data
@@ -185,7 +200,7 @@ async def get_my_report(report_id: str, user=Depends(get_current_user)):
 
 class ReportUpdateSchema(BaseModel):
     description: Optional[str] = None
-    severity: Optional[str] = None
+    severity: Optional[Literal["low", "medium", "high", "critical"]] = None
     tags: Optional[List[str]] = None
     address: Optional[str] = None
     city: Optional[str] = None
@@ -195,7 +210,7 @@ class ReportUpdateSchema(BaseModel):
 
 
 @router.put("/my/{report_id}", dependencies=[Depends(validate_csrf)])
-async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Depends(get_current_user)):
+async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Depends(require_role("reporter", "admin"))):
     """
     Update description/severity/tags of a report owned by the authenticated user.
     Only allowed if the report is still in 'pending' status.
@@ -205,7 +220,7 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
 
     # Verify ownership and status
     try:
-        res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user.id).single().execute()
+        res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user["id"]).single().execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Report not found")
         if res.data["status"] != "pending":
@@ -227,7 +242,7 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
 
 
 @router.delete("/my/{report_id}", dependencies=[Depends(validate_csrf)])
-async def delete_my_report(report_id: str, user=Depends(get_current_user)):
+async def delete_my_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
     """
     Delete a pending report owned by the authenticated user.
     """
@@ -236,7 +251,7 @@ async def delete_my_report(report_id: str, user=Depends(get_current_user)):
 
     # Verify ownership and status
     try:
-        res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user.id).single().execute()
+        res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user["id"]).single().execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Report not found")
         if res.data["status"] not in ("pending", "rejected"):

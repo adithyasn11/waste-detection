@@ -133,8 +133,12 @@ export default function HistoryPage() {
             <div className={styles.historyMeta}>
               <div className={styles.historyThumb}>
                 {entry.total_objects === 0
-                  ? <span style={{ fontSize: '1.5rem' }}>✅</span>
-                  : <span style={{ fontSize: '1.5rem' }}>🔍</span>}
+                  ? <span style={{ fontSize: '1.2rem', color: 'var(--col-accent)' }}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    </span>
+                  : <span style={{ fontSize: '1.2rem', color: 'var(--col-text-muted)' }}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    </span>}
               </div>
               <div className={styles.historyInfo}>
                 <div className={styles.historyObjectCount}>
@@ -162,7 +166,7 @@ export default function HistoryPage() {
       </div>
 
       <div className={styles.supabaseNote}>
-        <span>💡</span>
+        <span style={{ fontWeight: 600 }}>Note:</span>
         <span>
           This page currently shows simulated data. Real detection history will be stored and fetched from{' '}
           <strong>Supabase</strong> once the database integration is implemented.

@@ -1,24 +1,31 @@
-from fastapi import APIRouter, HTTPException, Depends, Query, Security
+from fastapi import APIRouter, HTTPException, Depends, Query, Security, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.supabase_client import supabase, supabase_admin
 from app.models.user import AdminUserUpdate
 from app.models.report import ReportReject, ReportFlagSchema
 from datetime import datetime, timezone
+from typing import Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
-_security = HTTPBearer()
+_security = HTTPBearer(auto_error=False)  # Allow cookie fallback
 
 
 # ── Auth dependency ───────────────────────────────────────────────────────────
 
 async def require_admin(
-    credentials: HTTPAuthorizationCredentials = Security(_security),
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(_security),
 ) -> dict:
-    """Validates JWT and enforces admin role."""
-    token = credentials.credentials
+    """Validates JWT and enforces admin role. Reads from cookie first, then header."""
+    # Extract token from cookie (preferred) or Authorization header (fallback)
+    token = request.cookies.get("wv_access_token")
+    if not token and credentials and credentials.credentials:
+        token = credentials.credentials
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentication required")
     try:
         user_resp = supabase.auth.get_user(token)
         if not user_resp or not user_resp.user:
@@ -102,6 +109,9 @@ async def update_user(
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
     if not patch:
         raise HTTPException(status_code=400, detail="No fields to update")
+    # When admin verifies a reporter, also mark their profile as complete
+    if patch.get("reporter_verified") is True:
+        patch["profile_complete"] = True
     try:
         resp = supabase_admin.table("users").update(patch).eq("id", user_id).execute()
         if not resp.data:

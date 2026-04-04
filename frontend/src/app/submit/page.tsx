@@ -210,7 +210,7 @@ function SubmitForm() {
                   </p>
                   {detections.slice(0, 5).map((d, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--col-text-muted)', padding: '4px 0' }}>
-                      <span>{CLASS_ICON[d.class_name] || '❓'} {d.class_name.replace(/_/g, ' ')}</span>
+                      <span>{CLASS_ICON[d.class_name] || '--'} {d.class_name.replace(/_/g, ' ')}</span>
                       <span>{Math.round(d.confidence * 100)}%</span>
                     </div>
                   ))}

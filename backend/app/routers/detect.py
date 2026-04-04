@@ -4,23 +4,32 @@ import os
 import uuid
 from app.services.yolo_service import yolo_service
 from app.services import storage_service
-from app.middleware.auth import validate_csrf
+from app.middleware.auth import validate_csrf, get_current_user
 
 router = APIRouter(prefix="/detect", tags=["Detection"])
 
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
 
 @router.post("/", dependencies=[Depends(validate_csrf)])
-async def detect_image(file: UploadFile = File(...)):
+async def detect_image(file: UploadFile = File(...), user=Depends(get_current_user)):
     """
     Accept a multipart/form-data image upload, run YOLOv8m inference,
     upload the image to Supabase Storage (waste-media bucket), and return
     JSON with bounding boxes, confidence scores, and a public media URL.
+    Requires authentication.
     """
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image type")
+
+    # Check file size before writing to disk
+    contents = await file.read()
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="File too large. Maximum size is 10 MB.")
+    await file.seek(0)
 
     file_id = str(uuid.uuid4())
     ext_split = (file.filename or "image.jpg").split(".")

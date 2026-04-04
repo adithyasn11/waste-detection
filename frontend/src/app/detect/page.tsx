@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, DragEvent } from 'react';
+import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
 import { getCsrfToken } from '@/lib/auth-utils';
 
@@ -104,6 +105,7 @@ export default function DetectPage() {
   }, {});
 
   return (
+    <ProtectedRoute roles={['user', 'reporter', 'admin']}>
     <div className={styles.page}>
       {/* ── Hero ── */}
       <section className={styles.hero}>
@@ -138,7 +140,9 @@ export default function DetectPage() {
               onKeyDown={(e) => e.key === 'Enter' && fileRef.current?.click()}
             >
               <div className={styles.dropzoneInner}>
-                <div className={`${styles.dropIcon} animate-float`}>📸</div>
+                <div className={`${styles.dropIcon} animate-float`}>
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </div>
                 <p className={styles.dropTitle}>Drop your image here</p>
                 <p className={styles.dropSub}>or click to browse files</p>
                 <div className={styles.dropFormats}>
@@ -172,8 +176,8 @@ export default function DetectPage() {
               </div>
 
               <div className={styles.previewMeta}>
-                <span className={styles.previewFileName}>📂 {fileName}</span>
-                <button className={styles.resetBtn} onClick={reset}>↺ New Image</button>
+                <span className={styles.previewFileName}>{fileName}</span>
+                <button className={styles.resetBtn} onClick={reset}>New Image</button>
               </div>
 
               {loading && (
@@ -197,7 +201,9 @@ export default function DetectPage() {
         <div className={styles.resultsCol}>
           {!result && !loading && (
             <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>🔍</div>
+              <div className={styles.emptyIcon}>
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </div>
               <p className={styles.emptyTitle}>Awaiting Detection</p>
               <p className={styles.emptyText}>Upload an image to start identifying waste objects using computer vision.</p>
 
@@ -311,5 +317,6 @@ export default function DetectPage() {
         </div>
       </div>
     </div>
+    </ProtectedRoute>
   );
 }

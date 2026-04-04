@@ -1,8 +1,9 @@
 from fastapi import APIRouter, HTTPException, Depends, Security, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, field_validator
-from typing import Optional
+from typing import Literal, Optional
 from app.supabase_client import supabase, supabase_admin
+from app.middleware.auth import validate_csrf
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 import logging
@@ -192,7 +193,7 @@ class LogoutRequest(BaseModel):
 
 
 class CompleteProfileRequest(BaseModel):
-    role: str                             # "user" | "reporter"
+    role: Literal["user", "reporter"]
     full_name: Optional[str] = None
     bio: Optional[str] = None
     location: Optional[str] = None
@@ -200,6 +201,13 @@ class CompleteProfileRequest(BaseModel):
     # Reporter-specific
     organisation: Optional[str] = None
     phone: Optional[str] = None
+
+    @field_validator("full_name", "bio", "location", "organisation")
+    @classmethod
+    def sanitize_strings(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and len(v) > 500:
+            raise ValueError("Field must be 500 characters or fewer")
+        return v
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -308,7 +316,7 @@ async def login(request: Request, response: Response, body: LoginRequest):
 
     # Fetch role and profile from users table
     try:
-        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete").eq("id", auth_user.id).execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete, reporter_verified, verification_requested").eq("id", auth_user.id).execute()
         row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
     except Exception:
         row = {}
@@ -330,11 +338,14 @@ async def login(request: Request, response: Response, body: LoginRequest):
             "trust_tier": row.get("trust_tier", "bronze"),
             "trust_points": row.get("trust_points", 0),
             "profile_complete": row.get("profile_complete", False),
+            "reporter_verified": row.get("reporter_verified", False),
+            "verification_requested": row.get("verification_requested", False),
         },
     }
 
 
-@router.post("/logout")
+@router.post("/logout", dependencies=[Depends(validate_csrf)])
+@limiter.limit("10/minute")
 async def logout(request: Request, response: Response, body: LogoutRequest = None):
     """
     Signs out the current session via Supabase Auth and clears auth cookies.
@@ -423,7 +434,7 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
 class GoogleProvisionRequest(BaseModel):
     """Google provision request - tokens passed from frontend's Supabase client."""
     access_token: str
-    refresh_token: str  # Added to set as cookie
+    refresh_token: Optional[str] = None  # Optional - frontend may not have it in edge cases
     user_id: str
     email: str
     full_name: Optional[str] = ""
@@ -433,8 +444,15 @@ class GoogleProvisionRequest(BaseModel):
 async def google_provision(request: Request, response: Response, body: GoogleProvisionRequest):
     """
     Called by the frontend after it has completed the PKCE OAuth exchange
-    via the Supabase JS client. Verifies the token, upserts the user row,
-    sets HttpOnly cookies, and returns user info (no tokens in body).
+    via the Supabase JS client.
+
+    Handles two cases:
+    1. User is signing in for the first time with Google → create new user row
+    2. User already registered with email/password, now signing in with Google
+       using the same email → link to existing account (use existing user's ID)
+
+    This prevents duplicate accounts when a user registers with email/password
+    and later tries to sign in with Google using the same email address.
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
@@ -452,23 +470,36 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Token verification failed: {str(e)}")
 
+    # Check if a user with this email already exists in the users table
+    existing_user_id = None
+    try:
+        existing_resp = supabase_admin.table("users").select("id").eq("email", body.email).execute()
+        if existing_resp.data and len(existing_resp.data) > 0:
+            existing_user_id = existing_resp.data[0]["id"]
+            logger.info(f"Found existing user with email {body.email}: {existing_user_id}")
+    except Exception as e:
+        logger.warning(f"Error checking for existing user by email: {e}")
+
+    # Decide which user ID to use
+    user_id_to_use = existing_user_id if existing_user_id else body.user_id
+
     # Upsert user row — preserve existing role if the user already exists
     try:
         supabase_admin.table("users").upsert({
-            "id": body.user_id,
+            "id": user_id_to_use,
             "email": body.email,
-            "role": "user",
+            "role": "user",  # Only set to "user" for new users; existing users keep their role
             "full_name": body.full_name or "",
             "is_suspended": False,
             "trust_tier": "bronze",
             "trust_points": 0,
-        }, on_conflict="id", ignore_duplicates=True).execute()
+        }, on_conflict="id").execute()
     except Exception as e:
         logger.warning(f"User provision warning: {e}")
 
-    # Fetch the actual stored role
+    # Fetch the actual stored role and other info
     try:
-        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete").eq("id", body.user_id).single().execute()
+        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete").eq("id", user_id_to_use).single().execute()
         row = row_resp.data or {}
     except Exception:
         row = {}
@@ -476,26 +507,30 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     if row.get("is_suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
 
-    # Set HttpOnly cookies
-    set_auth_cookies(response, body.access_token, body.refresh_token)
+    # Set HttpOnly cookies (refresh_token may be optional)
+    if body.refresh_token:
+        set_auth_cookies(response, body.access_token, body.refresh_token)
     set_csrf_cookie(response)
 
     return {
         "success": True,
         "user": {
-            "id": body.user_id,
+            "id": user_id_to_use,
             "email": body.email,
             "role": row.get("role", "user"),
             "full_name": row.get("full_name", body.full_name or ""),
             "trust_tier": row.get("trust_tier", "bronze"),
             "trust_points": row.get("trust_points", 0),
             "profile_complete": row.get("profile_complete", False),
+            "reporter_verified": row.get("reporter_verified", False),
+            "verification_requested": row.get("verification_requested", False),
         },
     }
 
 
-@router.post("/complete-profile")
-async def complete_profile(body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
+@router.post("/complete-profile", dependencies=[Depends(validate_csrf)])
+@limiter.limit("5/minute")
+async def complete_profile(request: Request, body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
     """
     Called once after first login (email/password or Google) to set role,
     display name, and other profile fields.
@@ -504,21 +539,22 @@ async def complete_profile(body: CompleteProfileRequest, user: dict = Depends(_g
     if not supabase_admin:
         raise HTTPException(status_code=500, detail="Database not configured")
 
-    allowed_roles = {"user", "reporter"}
-    if body.role not in allowed_roles:
-        raise HTTPException(status_code=400, detail="Role must be 'user' or 'reporter'")
+    # Reporters need admin verification before they can use the platform
+    is_reporter = body.role == "reporter"
 
     update_data: dict = {
         "role": body.role,
-        "profile_complete": True,
+        "profile_complete": not is_reporter,  # reporters stay incomplete until admin verifies
     }
+    if is_reporter:
+        update_data["verification_requested"] = True
+        update_data["reporter_verified"] = False
     if body.full_name is not None:
         update_data["full_name"] = body.full_name
     if body.bio is not None:
         update_data["bio"] = body.bio
     if body.location is not None:
         update_data["location"] = body.location
-    # avatar_url removed - not in database schema
     if body.organisation is not None:
         update_data["organisation"] = body.organisation
     if body.phone is not None:
@@ -529,7 +565,13 @@ async def complete_profile(body: CompleteProfileRequest, user: dict = Depends(_g
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
 
-    return {"status": "ok", "role": body.role, "profile_complete": True}
+    return {
+        "status": "ok",
+        "role": body.role,
+        "profile_complete": not is_reporter,
+        "verification_requested": is_reporter,
+        "reporter_verified": False,
+    }
 
 
 @router.get("/me")
@@ -560,6 +602,8 @@ async def get_me(user: dict = Depends(_get_verified_user)):
         "trust_points": row.get("trust_points", 0),
         "is_suspended": row.get("is_suspended", False),
         "profile_complete": profile_complete,
+        "reporter_verified": row.get("reporter_verified", False),
+        "verification_requested": row.get("verification_requested", False),
         "avatar_url": row.get("avatar_url", ""),
         "bio": row.get("bio", ""),
         "location": row.get("location", ""),

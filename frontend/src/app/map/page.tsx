@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
 
 // Load map dynamically on the client side only to avoid SSR window issues
@@ -18,13 +19,15 @@ const MapViewer = dynamic(() => import('@/components/MapViewer'), {
 
 export default function MapPage() {
   return (
-    <div className={styles.main} style={{ paddingTop: '100px' }}>
-      <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', padding: '0 24px', height: 'calc(100vh - 150px)', display: 'flex', flexDirection: 'column' }}>
-        <h2 style={{ marginBottom: '20px', fontSize: '2rem' }}>Pollution Hotspot Map</h2>
-        <div style={{ flex: 1, borderRadius: '12px', overflow: 'hidden' }}>
-          <MapViewer />
+    <ProtectedRoute roles={['user', 'reporter', 'admin']}>
+      <div className={styles.main} style={{ paddingTop: '100px' }}>
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', padding: '0 24px', height: 'calc(100vh - 150px)', display: 'flex', flexDirection: 'column' }}>
+          <h2 style={{ marginBottom: '20px', fontSize: '2rem' }}>Pollution Hotspot Map</h2>
+          <div style={{ flex: 1, borderRadius: '12px', overflow: 'hidden' }}>
+            <MapViewer />
+          </div>
         </div>
       </div>
-    </div>
+    </ProtectedRoute>
   );
 }

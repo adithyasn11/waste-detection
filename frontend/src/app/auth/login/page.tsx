@@ -24,6 +24,11 @@ export default function LoginPage() {
     setError('');
     try {
       const user = await login(email, password);
+      // Unverified reporter — lock to pending page
+      if (user.role === 'reporter' && user.verification_requested && !user.reporter_verified) {
+        router.replace('/pending-verification');
+        return;
+      }
       if (!user.profile_complete) {
         router.replace('/complete-profile');
         return;

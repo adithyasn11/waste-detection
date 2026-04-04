@@ -8,7 +8,7 @@ import { Toast } from '@/components/Toast';
 import styles from './complete-profile.module.css';
 
 export default function CompleteProfilePage() {
-  const { user, isLoading, completeProfile } = useAuth();
+  const { user, isLoading, completeProfile, refreshSession } = useAuth();
   const router = useRouter();
 
   const [role, setRole] = useState<'user' | 'reporter'>('user');
@@ -22,6 +22,15 @@ export default function CompleteProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showAccountCreatedToast, setShowAccountCreatedToast] = useState(false);
+  const [hydrating, setHydrating] = useState(false);
+
+  // If auth finished loading but user is null, try refreshing session (cookies may be set but state not hydrated)
+  useEffect(() => {
+    if (!isLoading && !user && !hydrating) {
+      setHydrating(true);
+      refreshSession().finally(() => setHydrating(false));
+    }
+  }, [isLoading, user, hydrating, refreshSession]);
 
   // Show account created toast only on first load
   useEffect(() => {
@@ -32,10 +41,16 @@ export default function CompleteProfilePage() {
     }
   }, [isLoading, user]);
 
-  // Redirect away if user already completed profile
+  // Redirect reporters who already submitted for verification
   useEffect(() => {
-    if (!isLoading && user?.profile_complete) {
-      router.replace(user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map');
+    if (!isLoading && user) {
+      if (user.role === 'reporter' && user.verification_requested && !user.reporter_verified) {
+        router.replace('/pending-verification');
+        return;
+      }
+      if (user.profile_complete) {
+        router.replace(user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map');
+      }
     }
   }, [isLoading, user, router]);
 
@@ -57,7 +72,8 @@ export default function CompleteProfilePage() {
         phone: role === 'reporter' ? (phone.trim() || undefined) : undefined,
       };
       await completeProfile(payload);
-      router.replace(role === 'reporter' ? '/submit' : '/map');
+      // Reporters need admin verification — redirect to pending page
+      router.replace(role === 'reporter' ? '/pending-verification' : '/map');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
@@ -65,7 +81,7 @@ export default function CompleteProfilePage() {
     }
   }
 
-  if (isLoading) {
+  if (isLoading || hydrating) {
     return (
       <div className={styles.page}>
         <div className={styles.spinner} />

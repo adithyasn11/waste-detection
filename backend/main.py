@@ -11,7 +11,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
 # ── Core routers (implemented) ──────────────────────────────────────────────
-from app.routers import detect, reports, map
+from app.routers import detect, reports, map, video_detect
 
 # ── Stub routers (Phase 2+) ──────────────────────────────────────────────────
 from app.routers import auth
@@ -55,6 +55,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         # Add HSTS only if running over HTTPS (check X-Forwarded-Proto or scheme)
         if request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -67,8 +69,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
 )
 
 UPLOAD_FOLDER = "uploads"
@@ -77,6 +79,7 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_FOLDER), name="uploads")
 
 # ── Register routers ──────────────────────────────────────────────────────────
 app.include_router(detect.router)
+app.include_router(video_detect.router)
 app.include_router(reports.router)
 app.include_router(map.router)
 app.include_router(auth.router)

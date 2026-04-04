@@ -36,9 +36,17 @@ export default function ProtectedRoute({ children, roles }: ProtectedRouteProps)
       return;
     }
 
+    // Unverified reporters are locked to the pending-verification page
+    if (user.role === 'reporter' && !user.reporter_verified) {
+      router.replace('/pending-verification');
+      return;
+    }
+
     if (roles && !roles.includes(user.role)) {
-      // Insufficient permissions — redirect to a safe page
-      router.replace('/map');
+      // Redirect to the correct home for their actual role
+      if (user.role === 'admin') router.replace('/admin');
+      else if (user.role === 'reporter') router.replace('/submit');
+      else router.replace('/map');
     }
   }, [user, isLoading, roles, router]);
 
@@ -51,6 +59,7 @@ export default function ProtectedRoute({ children, roles }: ProtectedRouteProps)
   }
 
   if (!user) return null;
+  if (user.role === 'reporter' && !user.reporter_verified) return null;
   if (roles && !roles.includes(user.role)) return null;
 
   return <>{children}</>;

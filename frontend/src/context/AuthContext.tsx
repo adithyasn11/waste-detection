@@ -16,6 +16,8 @@ export interface AuthUser {
   trust_tier: string;
   trust_points: number;
   profile_complete: boolean;
+  reporter_verified: boolean;
+  verification_requested: boolean;
   avatar_url?: string;
   bio?: string;
   location?: string;
@@ -90,6 +92,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signal,
     });
     if (!res.ok) {
+      // If suspended, force logout to clear cookies
+      if (res.status === 403) {
+        try {
+          await fetch(`${API_URL}/auth/logout`, {
+            method: 'POST',
+            headers: { 'X-CSRF-Token': getCsrfToken() || '' },
+            credentials: 'include',
+          });
+        } catch { /* best effort */ }
+      }
       safeSetState({ user: null, isLoading: false });
       return null;
     }

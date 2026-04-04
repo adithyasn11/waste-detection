@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, field_validator
+from typing import List, Literal, Optional
 from uuid import UUID
 
 
@@ -28,7 +28,7 @@ class ReportCreateSchema(BaseModel):
     country: Optional[str] = None
 
     description: Optional[str] = None
-    severity: str = "medium"
+    severity: Literal["low", "medium", "high", "critical"] = "medium"
     tags: Optional[List[str]] = []
     source_type: Optional[str] = None
 
@@ -37,3 +37,17 @@ class ReportCreateSchema(BaseModel):
     avg_confidence: Optional[float] = None
 
     detections: List[DetectionSchema] = []
+
+    @field_validator("latitude")
+    @classmethod
+    def validate_latitude(cls, v: float) -> float:
+        if not -90 <= v <= 90:
+            raise ValueError("Latitude must be between -90 and 90")
+        return v
+
+    @field_validator("longitude")
+    @classmethod
+    def validate_longitude(cls, v: float) -> float:
+        if not -180 <= v <= 180:
+            raise ValueError("Longitude must be between -180 and 180")
+        return v
