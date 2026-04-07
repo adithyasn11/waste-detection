@@ -5,7 +5,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import { getCsrfToken } from '@/lib/auth-utils';
 import styles from './hotspots.module.css';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = '/api';
 
 interface Hotspot {
   id: string;

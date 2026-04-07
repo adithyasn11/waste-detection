@@ -17,7 +17,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 _security = HTTPBearer(auto_error=False)  # auto_error=False to allow cookie fallback
 
 # Cookie settings
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 ACCESS_TOKEN_MAX_AGE = 3600  # 1 hour
 REFRESH_TOKEN_MAX_AGE = 604800  # 7 days
 
@@ -33,13 +33,34 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
         max_age=ACCESS_TOKEN_MAX_AGE,
         path="/"
     )
+    # Only set refresh token cookie when we actually have one — setting an
+    # empty string would break future refresh attempts.
+    if refresh_token:
+        response.set_cookie(
+            key="wv_refresh_token",
+            value=refresh_token,
+            httponly=True,
+            secure=COOKIE_SECURE,
+            samesite="lax",
+            max_age=REFRESH_TOKEN_MAX_AGE,
+            path="/"
+        )
+
+
+def set_role_cookie(response: Response, role: str, reporter_verified: bool, verification_requested: bool):
+    """
+    Set a readable (non-HttpOnly) cookie that the Next.js middleware can inspect
+    to gate access for pending reporters without needing to decode the JWT.
+    Value is 'pending_reporter' when role=reporter and not yet verified.
+    """
+    value = "pending_reporter" if (role == "reporter" and verification_requested and not reporter_verified) else role
     response.set_cookie(
-        key="wv_refresh_token",
-        value=refresh_token,
-        httponly=True,
+        key="wv_role",
+        value=value,
+        httponly=False,  # Must be readable by Next.js middleware (Edge runtime)
         secure=COOKIE_SECURE,
         samesite="lax",
-        max_age=REFRESH_TOKEN_MAX_AGE,
+        max_age=ACCESS_TOKEN_MAX_AGE,
         path="/"
     )
 
@@ -49,6 +70,7 @@ def clear_auth_cookies(response: Response):
     response.delete_cookie(key="wv_access_token", path="/")
     response.delete_cookie(key="wv_refresh_token", path="/")
     response.delete_cookie(key="wv_csrf_token", path="/")
+    response.delete_cookie(key="wv_role", path="/")
 
 
 def set_csrf_cookie(response: Response):
@@ -327,6 +349,12 @@ async def login(request: Request, response: Response, body: LoginRequest):
     # Set HttpOnly cookies
     set_auth_cookies(response, auth_resp.session.access_token, auth_resp.session.refresh_token)
     set_csrf_cookie(response)
+    set_role_cookie(
+        response,
+        role=row.get("role", "user"),
+        reporter_verified=row.get("reporter_verified", False),
+        verification_requested=row.get("verification_requested", False),
+    )
 
     return {
         "success": True,
@@ -441,6 +469,7 @@ class GoogleProvisionRequest(BaseModel):
 
 
 @router.post("/google/provision")
+@limiter.limit("10/minute")
 async def google_provision(request: Request, response: Response, body: GoogleProvisionRequest):
     """
     Called by the frontend after it has completed the PKCE OAuth exchange
@@ -483,23 +512,25 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     # Decide which user ID to use
     user_id_to_use = existing_user_id if existing_user_id else body.user_id
 
-    # Upsert user row — preserve existing role if the user already exists
-    try:
-        supabase_admin.table("users").upsert({
-            "id": user_id_to_use,
-            "email": body.email,
-            "role": "user",  # Only set to "user" for new users; existing users keep their role
-            "full_name": body.full_name or "",
-            "is_suspended": False,
-            "trust_tier": "bronze",
-            "trust_points": 0,
-        }, on_conflict="id").execute()
-    except Exception as e:
-        logger.warning(f"User provision warning: {e}")
+    # Only insert a new row if the user doesn't already exist — preserves existing role/trust
+    if not existing_user_id:
+        try:
+            supabase_admin.table("users").upsert({
+                "id": user_id_to_use,
+                "email": body.email,
+                "role": "user",
+                "full_name": body.full_name or "",
+                "is_suspended": False,
+                "trust_tier": "bronze",
+                "trust_points": 0,
+                "profile_complete": False,
+            }, on_conflict="id").execute()
+        except Exception as e:
+            logger.warning(f"User provision warning: {e}")
 
     # Fetch the actual stored role and other info
     try:
-        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete").eq("id", user_id_to_use).single().execute()
+        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete, reporter_verified, verification_requested").eq("id", user_id_to_use).single().execute()
         row = row_resp.data or {}
     except Exception:
         row = {}
@@ -507,10 +538,15 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     if row.get("is_suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
 
-    # Set HttpOnly cookies (refresh_token may be optional)
-    if body.refresh_token:
-        set_auth_cookies(response, body.access_token, body.refresh_token)
+    # Always set auth cookies — access token is required, refresh token may be empty
+    set_auth_cookies(response, body.access_token, body.refresh_token or "")
     set_csrf_cookie(response)
+    set_role_cookie(
+        response,
+        role=row.get("role", "user"),
+        reporter_verified=row.get("reporter_verified", False),
+        verification_requested=row.get("verification_requested", False),
+    )
 
     return {
         "success": True,
@@ -528,9 +564,9 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     }
 
 
-@router.post("/complete-profile", dependencies=[Depends(validate_csrf)])
+@router.post("/complete-profile")
 @limiter.limit("5/minute")
-async def complete_profile(request: Request, body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
+async def complete_profile(request: Request, response: Response, body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
     """
     Called once after first login (email/password or Google) to set role,
     display name, and other profile fields.
@@ -565,6 +601,14 @@ async def complete_profile(request: Request, body: CompleteProfileRequest, user:
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
 
+    # Update role cookie so middleware knows immediately about pending reporter state
+    set_role_cookie(
+        response,
+        role=body.role,
+        reporter_verified=False,
+        verification_requested=is_reporter,
+    )
+
     return {
         "status": "ok",
         "role": body.role,
@@ -575,7 +619,7 @@ async def complete_profile(request: Request, body: CompleteProfileRequest, user:
 
 
 @router.get("/me")
-async def get_me(user: dict = Depends(_get_verified_user)):
+async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
     """
     Returns the currently authenticated user's profile.
     Requires Authorization: Bearer <token> header.
@@ -592,6 +636,15 @@ async def get_me(user: dict = Depends(_get_verified_user)):
     role = user.get("role", row.get("role", "user"))
     # profile_complete: True once the user has visited /complete-profile and set their role
     profile_complete = row.get("profile_complete", False)
+
+    # Refresh the readable role cookie so middleware stays in sync
+    # (e.g. when admin verifies a pending reporter and they hit "Check Status")
+    set_role_cookie(
+        response,
+        role=role,
+        reporter_verified=row.get("reporter_verified", False),
+        verification_requested=row.get("verification_requested", False),
+    )
 
     return {
         "id": user["id"],

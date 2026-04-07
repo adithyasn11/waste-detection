@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
 import { getCsrfToken } from '@/lib/auth-utils';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = '/api';
 
 interface Detection {
   class_name: string;
@@ -31,10 +31,17 @@ function SubmitForm() {
   const [detectResult, setDetectResult] = useState<{ image_url: string; summary: { total_objects: number; primary_class: string | null; avg_confidence: number } } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Revoke object URL when preview changes or component unmounts
+  useEffect(() => {
+    return () => { if (preview) URL.revokeObjectURL(preview); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const selected = e.target.files[0];
       setFile(selected);
+      if (preview) URL.revokeObjectURL(preview);
       setPreview(URL.createObjectURL(selected));
       setStatus('');
       setDetections([]);
@@ -93,7 +100,6 @@ function SubmitForm() {
     }
 
     const reportPayload = {
-      reporter_id: '00000000-0000-0000-0000-000000000000', // overridden by JWT on backend
       media_url: detectResult.image_url,
       media_type: 'image',
       original_filename: file.name,
@@ -133,6 +139,7 @@ function SubmitForm() {
 
   const reset = () => {
     setFile(null);
+    if (preview) URL.revokeObjectURL(preview);
     setPreview(null);
     setDetections([]);
     setDetectResult(null);

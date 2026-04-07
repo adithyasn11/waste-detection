@@ -1,6 +1,5 @@
 from pydantic import BaseModel, field_validator
 from typing import List, Literal, Optional
-from uuid import UUID
 
 
 class DetectionSchema(BaseModel):
@@ -13,7 +12,6 @@ class DetectionSchema(BaseModel):
 
 
 class ReportCreateSchema(BaseModel):
-    reporter_id: UUID
     media_url: str
     media_type: str = "image"
     thumbnail_url: Optional[str] = None

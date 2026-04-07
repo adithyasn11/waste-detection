@@ -44,6 +44,9 @@ export default function Navbar() {
   const isActive = (href: string) =>
     href === '/' ? pathname === href : pathname.startsWith(href);
 
+  const hideNavPaths = ['/auth/', '/pending-verification', '/complete-profile'];
+  if (hideNavPaths.some(p => pathname.startsWith(p))) return null;
+
   return (
     <>
       <nav className={styles.nav}>

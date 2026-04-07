@@ -1,10 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { getCsrfToken } from '@/lib/auth-utils';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = '/api';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -48,6 +48,7 @@ interface AuthContextValue extends AuthState {
   loginWithGoogle: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
   completeProfile: (payload: CompleteProfilePayload) => Promise<void>;
+  setUser: (user: AuthUser) => void;
 }
 
 // ── Context ───────────────────────────────────────────────────────────────────
@@ -58,111 +59,140 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({ user: null, isLoading: true });
-  
-  // Refs for cleanup and preventing state updates after unmount
-  const mountedRef = useRef(true);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const initRan = useRef(false);
 
-  // Safe setState that checks if component is still mounted
-  const safeSetState = useCallback((newState: AuthState) => {
-    if (mountedRef.current) {
-      setState(newState);
-    }
-  }, []);
-
-  // Abort any pending requests
-  const abortPendingRequests = useCallback(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-  }, []);
-
-  // Create new abort controller for requests
-  const createAbortController = useCallback(() => {
-    abortPendingRequests();
-    abortControllerRef.current = new AbortController();
-    return abortControllerRef.current;
-  }, [abortPendingRequests]);
+  // Simple setState wrapper — always safe because React ignores updates on unmounted components
+  function safeSetState(newState: AuthState) {
+    setState(newState);
+  }
 
   // Fetch current user info using HttpOnly cookies (automatically included)
-  async function fetchMe(signal?: AbortSignal): Promise<AuthUser | null> {
-    const res = await fetch(`${API_URL}/auth/me`, {
-      credentials: 'include',
-      signal,
-    });
-    if (!res.ok) {
-      // If suspended, force logout to clear cookies
-      if (res.status === 403) {
-        try {
-          await fetch(`${API_URL}/auth/logout`, {
-            method: 'POST',
-            headers: { 'X-CSRF-Token': getCsrfToken() || '' },
-            credentials: 'include',
-          });
-        } catch { /* best effort */ }
+  // Returns the user on success, null on 401/network error, or throws 'suspended' on 403
+  async function fetchMe(): Promise<AuthUser | null> {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(`${API_URL}/auth/me`, {
+        credentials: 'include',
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!res.ok) {
+        if (res.status === 403) throw new Error('suspended');
+        return null;
       }
-      safeSetState({ user: null, isLoading: false });
+      return await res.json();
+    } catch (e) {
+      if (e instanceof Error && e.message === 'suspended') throw e;
       return null;
     }
-    const user: AuthUser = await res.json();
-    safeSetState({ user, isLoading: false });
-    return user;
   }
 
   // Attempt to refresh session using HttpOnly refresh_token cookie
-  async function attemptRefresh(signal?: AbortSignal): Promise<boolean> {
+  async function attemptRefresh(): Promise<boolean> {
+    // First try backend cookie-based refresh
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
-        headers: {
-          'X-CSRF-Token': getCsrfToken() || '',
-        },
+        headers: { 'X-CSRF-Token': getCsrfToken() || '' },
         credentials: 'include',
-        signal,
       });
-      if (!res.ok) {
-        safeSetState({ user: null, isLoading: false });
-        return false;
+      if (res.ok) {
+        const user = await fetchMe();
+        if (user) {
+          safeSetState({ user, isLoading: false });
+          return true;
+        }
       }
-      // Cookies are automatically updated by the browser
-      // Re-fetch user info to update state
-      const user = await fetchMe(signal);
-      return user !== null;
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return false;
-      safeSetState({ user: null, isLoading: false });
+    } catch { /* fall through */ }
+
+    // Fallback: use Supabase JS client session (covers Google OAuth where
+    // the refresh token cookie may be missing after a page reload)
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data.session) return false;
+
+      const session = data.session;
+      // Re-provision HttpOnly cookies via backend
+      const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+          user_id: session.user.id,
+          email: session.user.email || '',
+          full_name: (session.user.user_metadata?.full_name as string) ||
+                     (session.user.user_metadata?.name as string) || '',
+        }),
+      });
+      if (!provisionRes.ok) return false;
+
+      const d = await provisionRes.json();
+      safeSetState({
+        user: {
+          id: d.user.id,
+          email: d.user.email,
+          role: d.user.role || 'user',
+          full_name: d.user.full_name || '',
+          trust_tier: d.user.trust_tier || 'bronze',
+          trust_points: d.user.trust_points || 0,
+          profile_complete: d.user.profile_complete || false,
+          reporter_verified: d.user.reporter_verified || false,
+          verification_requested: d.user.verification_requested || false,
+        },
+        isLoading: false,
+      });
+      return true;
+    } catch {
       return false;
     }
   }
 
-  // On mount: check if user is logged in by calling /auth/me
+  // On mount: check if user is logged in
   useEffect(() => {
-    mountedRef.current = true;
-    const controller = createAbortController();
+    if (initRan.current) return;
+    initRan.current = true;
 
-    const initAuth = async () => {
+    let cancelled = false;
+
+    async function initAuth() {
       try {
-        // Try to fetch user info — cookies are automatically included
-        const user = await fetchMe(controller.signal);
-        if (!user) {
-          // No valid session — try silent refresh
-          const refreshed = await attemptRefresh(controller.signal);
-          if (!refreshed) {
-            safeSetState({ user: null, isLoading: false });
-          }
+        const user = await fetchMe();
+        if (cancelled) return;
+        if (user) {
+          safeSetState({ user, isLoading: false });
+          return;
         }
-      } catch {
+        // Token expired (401) — try refresh
+        const refreshed = await attemptRefresh();
+        if (cancelled) return;
+        if (!refreshed) {
+          safeSetState({ user: null, isLoading: false });
+        }
+      } catch (e) {
+        if (cancelled) return;
+        // Account suspended — clear session, don't try refresh
+        if (e instanceof Error && e.message === 'suspended') {
+          try {
+            await fetch(`${API_URL}/auth/logout`, {
+              method: 'POST',
+              headers: { 'X-CSRF-Token': getCsrfToken() || '' },
+              credentials: 'include',
+            });
+          } catch { /* best effort */ }
+        }
         safeSetState({ user: null, isLoading: false });
       }
-    };
+    }
 
     initAuth();
 
-    // Cleanup on unmount
     return () => {
-      mountedRef.current = false;
-      abortPendingRequests();
+      cancelled = true;
+      // Reset so StrictMode's remount re-runs initAuth
+      initRan.current = false;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -259,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function completeProfile(payload: CompleteProfilePayload): Promise<void> {
     if (!state.user) throw new Error('Not authenticated');
-    
+
     const res = await fetch(`${API_URL}/auth/complete-profile`, {
       method: 'POST',
       headers: {
@@ -270,14 +300,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Profile completion failed');
+      const text = await res.text();
+      let detail = 'Profile completion failed';
+      try { detail = JSON.parse(text).detail || detail; } catch {}
+      throw new Error(detail);
     }
-    // Re-fetch the user so state has the updated role + profile_complete=true
-    await fetchMe();
+    const isReporter = payload.role === 'reporter';
+    const updatedUser: AuthUser = {
+      ...state.user!,
+      role: payload.role,
+      full_name: payload.full_name || state.user!.full_name,
+      bio: payload.bio,
+      location: payload.location,
+      organisation: payload.organisation,
+      phone: payload.phone,
+      profile_complete: !isReporter,
+      verification_requested: isReporter,
+      reporter_verified: false,
+    };
+    safeSetState({ user: updatedUser, isLoading: false });
   }
 
-  // For backward compatibility, expose a null token (HttpOnly cookies handle auth)
+  function setUser(user: AuthUser) {
+    safeSetState({ user, isLoading: false });
+  }
+
   const contextValue: AuthContextValue = {
     ...state,
     login,
@@ -287,6 +334,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loginWithGoogle,
     refreshSession,
     completeProfile,
+    setUser,
   };
 
   return (

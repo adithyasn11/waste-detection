@@ -13,7 +13,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png'
 });
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = '/api';
 
 export default function MapViewer() {
   const [pins, setPins] = useState<{ id: string; latitude: number; longitude: number; primary_class?: string; severity: string; total_objects: number }[]>([]);
@@ -43,7 +43,7 @@ export default function MapViewer() {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       
-      {pins.map((pin) => (
+      {pins.filter((pin) => pin.latitude != null && pin.longitude != null).map((pin) => (
         <Marker key={pin.id} position={[pin.latitude, pin.longitude]}>
           <Popup>
             <div style={{ minWidth: '150px' }}>

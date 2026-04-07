@@ -1,8 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Literal, Optional
-from uuid import UUID
-from app.supabase_client import supabase
+from app.supabase_client import supabase, supabase_admin
 from app.models.schemas import ReportCreateSchema
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from app.services import geocode_service
@@ -58,7 +57,7 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
     }
 
     try:
-        res = supabase.table("reports").insert(report_data).execute()
+        res = supabase_admin.table("reports").insert(report_data).execute()
         if not res.data:
             raise HTTPException(status_code=500, detail="Failed to persist report into DB")
         report_id = res.data[0]["id"]
@@ -81,14 +80,14 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
             for d in report.detections
         ]
         try:
-            supabase.table("detections").insert(detections_data).execute()
+            supabase_admin.table("detections").insert(detections_data).execute()
         except Exception:
             # Detections insert failure is non-fatal for MVP
             pass
 
     # Create a map pin so the report appears on the public map
     try:
-        supabase.table("map_pins").insert({
+        supabase_admin.table("map_pins").insert({
             "report_id": report_id,
             "latitude": report.latitude,
             "longitude": report.longitude,
@@ -235,7 +234,7 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
         raise HTTPException(status_code=400, detail="No fields to update")
 
     try:
-        res = supabase.table("reports").update(patch).eq("id", report_id).execute()
+        res = supabase_admin.table("reports").update(patch).eq("id", report_id).execute()
         return {"status": "updated", "report": res.data[0] if res.data else {}}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -262,8 +261,8 @@ async def delete_my_report(report_id: str, user=Depends(require_role("reporter",
         raise HTTPException(status_code=500, detail=str(e))
 
     try:
-        supabase.table("detections").delete().eq("report_id", report_id).execute()
-        supabase.table("reports").delete().eq("id", report_id).execute()
+        # detections and map_pins are deleted via ON DELETE CASCADE from reports FK
+        supabase_admin.table("reports").delete().eq("id", report_id).execute()
         return {"status": "deleted", "report_id": report_id}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

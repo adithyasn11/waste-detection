@@ -29,7 +29,6 @@ async def detect_image(file: UploadFile = File(...), user=Depends(get_current_us
     contents = await file.read()
     if len(contents) > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail="File too large. Maximum size is 10 MB.")
-    await file.seek(0)
 
     file_id = str(uuid.uuid4())
     ext_split = (file.filename or "image.jpg").split(".")
@@ -37,10 +36,10 @@ async def detect_image(file: UploadFile = File(...), user=Depends(get_current_us
 
     local_path = f"{UPLOAD_FOLDER}/{file_id}.{extension}"
 
-    # Save locally for inference
+    # Save the already-read contents to disk for inference
     try:
         with open(local_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            buffer.write(contents)
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to save image locally")
 
@@ -70,6 +69,13 @@ async def detect_image(file: UploadFile = File(...), user=Depends(get_current_us
     except Exception:
         # Fall back to local static URL — storage not configured or failed
         pass
+
+    # Clean up local file after successful upload to remote storage
+    if image_url != f"/uploads/{file_id}.{extension}":
+        try:
+            os.remove(local_path)
+        except OSError:
+            pass
 
     return {
         "status": "success",

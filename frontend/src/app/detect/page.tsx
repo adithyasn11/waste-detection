@@ -5,10 +5,10 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import styles from '@/app/page.module.css';
 import { getCsrfToken } from '@/lib/auth-utils';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = '/api';
 
 interface Detection {
-  class: string;
+  class_name: string;
   confidence: number;
 }
 
@@ -67,7 +67,7 @@ export default function DetectPage() {
     formData.append('file', file);
 
     try {
-      const res = await fetch(`${API_URL}/detect`, {
+      const res = await fetch(`${API_URL}/detect/`, {
         method: 'POST',
         headers: {
           'X-CSRF-Token': getCsrfToken() || '',
@@ -100,7 +100,7 @@ export default function DetectPage() {
   };
 
   const classCounts = result?.detections.reduce<Record<string, number>>((acc, d) => {
-    acc[d.class] = (acc[d.class] || 0) + 1;
+    acc[d.class_name] = (acc[d.class_name] || 0) + 1;
     return acc;
   }, {});
 
@@ -275,22 +275,22 @@ export default function DetectPage() {
                 <div className={styles.detectionList}>
                   <p className={styles.detectionListTitle}>Detailed Results</p>
                   {result.detections.map((det, i) => {
-                    const meta = CLASS_META[det.class] || { color: '#1a56db', label: det.class };
+                    const meta = CLASS_META[det.class_name] || { color: '#1a56db', label: det.class_name };
                     const pct = Math.round(det.confidence * 100);
                     return (
                       <div key={i} className={styles.detectionItem} style={{ animationDelay: `${i * 60}ms` }}>
                         <div className={styles.detectionLeft}>
                           <span className={styles.detectionIndex}>{i + 1}</span>
-                          <div style={{ 
-                            width: '12px', 
-                            height: '12px', 
-                            borderRadius: '50%', 
+                          <div style={{
+                            width: '12px',
+                            height: '12px',
+                            borderRadius: '50%',
                             background: meta.color,
                             flexShrink: 0
                           }}></div>
                           <div>
                             <div className={styles.detectionClass}>{meta.label}</div>
-                            <div className={styles.detectionRaw}>{det.class}</div>
+                            <div className={styles.detectionRaw}>{det.class_name}</div>
                           </div>
                         </div>
                         <div className={styles.detectionRight}>
