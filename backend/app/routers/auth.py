@@ -252,9 +252,10 @@ async def signup(request: Request, response: Response, body: SignupRequest):
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
 
-    allowed_roles = {"user", "reporter", "admin"}
+    # Admin role cannot be self-assigned via signup (security)
+    allowed_roles = {"user", "reporter"}
     if body.role not in allowed_roles:
-        raise HTTPException(status_code=400, detail=f"Role must be one of: {allowed_roles}")
+        raise HTTPException(status_code=400, detail="Role must be 'user' or 'reporter'")
 
     try:
         # Try to sign up with autoConfirm if available
@@ -296,6 +297,8 @@ async def signup(request: Request, response: Response, body: SignupRequest):
     if session:
         set_auth_cookies(response, session.access_token, session.refresh_token)
         set_csrf_cookie(response)
+        # Set role cookie for consistency with login (new users are never pending reporters)
+        set_role_cookie(response, role=body.role, reporter_verified=False, verification_requested=False)
     
     return {
         "success": True,
@@ -306,6 +309,10 @@ async def signup(request: Request, response: Response, body: SignupRequest):
             "role": body.role,
             "full_name": body.full_name or "",
             "profile_complete": False,  # Frontend uses this to redirect to /complete-profile
+            "trust_tier": "bronze",
+            "trust_points": 0,
+            "reporter_verified": False,
+            "verification_requested": False,
         },
     }
 
@@ -372,7 +379,7 @@ async def login(request: Request, response: Response, body: LoginRequest):
     }
 
 
-@router.post("/logout", dependencies=[Depends(validate_csrf)])
+@router.post("/logout")
 @limiter.limit("10/minute")
 async def logout(request: Request, response: Response, body: LogoutRequest = None):
     """
@@ -388,10 +395,8 @@ async def logout(request: Request, response: Response, body: LogoutRequest = Non
         token = body.access_token
 
     try:
-        if token:
-            supabase.auth.admin.sign_out(token)
-        else:
-            supabase.auth.sign_out()
+        # Sign out the current session - Supabase client handles token
+        supabase.auth.sign_out()
     except Exception:
         pass  # Best-effort
 
@@ -427,7 +432,7 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
     """
     Exchange a refresh_token for a new access_token + refresh_token pair.
     Reads refresh_token from HttpOnly cookie (preferred) or request body (backward compat).
-    Sets new tokens as HttpOnly cookies.
+    Sets new tokens as HttpOnly cookies and refreshes role cookie.
     Rate limited: 10 requests per minute per IP.
     """
     if not supabase:
@@ -455,6 +460,23 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
     # Set new HttpOnly cookies
     set_auth_cookies(response, session.access_token, session.refresh_token)
     set_csrf_cookie(response)
+    
+    # Refresh role cookie to pick up any role changes (e.g., admin verified reporter)
+    try:
+        user_id = session.user.id if session.user else None
+        if user_id:
+            row_resp = supabase_admin.table("users").select(
+                "role, reporter_verified, verification_requested"
+            ).eq("id", user_id).single().execute()
+            if row_resp.data:
+                set_role_cookie(
+                    response,
+                    role=row_resp.data.get("role", "user"),
+                    reporter_verified=row_resp.data.get("reporter_verified", False),
+                    verification_requested=row_resp.data.get("verification_requested", False),
+                )
+    except Exception:
+        pass  # Best effort - don't fail refresh if role lookup fails
     
     return {"success": True}
 
@@ -564,7 +586,7 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     }
 
 
-@router.post("/complete-profile")
+@router.post("/complete-profile", dependencies=[Depends(validate_csrf)])
 @limiter.limit("5/minute")
 async def complete_profile(request: Request, response: Response, body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
     """

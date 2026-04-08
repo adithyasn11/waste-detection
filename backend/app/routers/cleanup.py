@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
 from app.supabase_client import supabase_admin
-from app.middleware.auth import get_current_user
+from app.middleware.auth import get_current_user, validate_csrf
 from app.models.cleanup import CleanupTaskComplete
 from datetime import datetime, timezone
 import logging
@@ -56,7 +56,7 @@ async def my_cleanup_tasks(
         raise HTTPException(status_code=500, detail="Failed to fetch your cleanup tasks")
 
 
-@router.put("/{task_id}/accept")
+@router.put("/{task_id}/accept", dependencies=[Depends(validate_csrf)])
 async def accept_task(task_id: str, user: dict = Depends(get_current_user)):
     """
     Accept an assigned cleanup task.
@@ -95,7 +95,7 @@ async def accept_task(task_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail="Failed to accept task")
 
 
-@router.put("/{task_id}/complete")
+@router.put("/{task_id}/complete", dependencies=[Depends(validate_csrf)])
 async def complete_task(
     task_id: str,
     body: CleanupTaskComplete,

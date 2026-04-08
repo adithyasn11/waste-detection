@@ -8,7 +8,7 @@ import { Toast } from '@/components/Toast';
 import styles from './complete-profile.module.css';
 
 export default function CompleteProfilePage() {
-  const { completeProfile, logout, setUser } = useAuth();
+  const { user, isLoading, completeProfile } = useAuth();
   const router = useRouter();
 
   const [ready, setReady] = useState(false);
@@ -24,46 +24,36 @@ export default function CompleteProfilePage() {
   const [error, setError] = useState('');
   const [showToast, setShowToast] = useState(false);
 
-  // One-time check: ask the backend what state the user is in
+  // Wait for AuthContext to load, then check user state
   useEffect(() => {
-    let cancelled = false;
+    if (isLoading) return;
 
-    async function check() {
-      try {
-        const res = await fetch('/api/auth/me', { credentials: 'include' });
-        if (!res.ok) {
-          window.location.replace('/auth/login');
-          return;
-        }
-        const data = await res.json();
-        if (cancelled) return;
-
-        // Already done → dashboard
-        if (data.profile_complete) {
-          window.location.replace(
-            data.role === 'admin' ? '/admin' : data.role === 'reporter' ? '/submit' : '/map'
-          );
-          return;
-        }
-        // Reporter already submitted → pending page
-        if (data.role === 'reporter' && data.verification_requested) {
-          window.location.replace('/pending-verification');
-          return;
-        }
-        // Needs to fill out form
-        setUserEmail(data.email);
-        setUser(data);
-        setShowToast(true);
-        setReady(true);
-      } catch {
-        window.location.replace('/auth/login');
-      }
+    if (!user) {
+      window.location.replace('/auth/login');
+      return;
     }
 
-    check();
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Already done → dashboard
+    if (user.profile_complete) {
+      window.location.replace(
+        user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map'
+      );
+      return;
+    }
+    // Reporter already submitted → pending page (unless already verified)
+    if (user.role === 'reporter' && user.verification_requested && !user.reporter_verified) {
+      window.location.replace('/pending-verification');
+      return;
+    }
+    // Needs to fill out form — defer setState calls out of effect body
+    const email = user.email;
+    const t = setTimeout(() => {
+      setUserEmail(email);
+      setShowToast(true);
+      setReady(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [isLoading, user]);
 
   async function handleSave() {
     setError('');

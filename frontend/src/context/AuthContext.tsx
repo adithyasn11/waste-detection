@@ -55,19 +55,50 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * Check if the browser has any auth cookie at all (avoids a 401 round-trip).
+ * NOTE: wv_access_token and wv_refresh_token are HttpOnly and NOT readable by JS.
+ * We use wv_role (non-HttpOnly) as the presence indicator instead.
+ * wv_csrf_token is also non-HttpOnly and can serve as a fallback.
+ */
+function hasAuthCookie(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.cookie.includes('wv_role=') || document.cookie.includes('wv_csrf_token=');
+}
+
+/** Build AuthUser from the /google/provision or /auth/me response data. */
+function toAuthUser(d: Record<string, unknown>): AuthUser {
+  return {
+    id: d.id as string,
+    email: d.email as string,
+    role: (d.role as AuthUser['role']) || 'user',
+    full_name: (d.full_name as string) || '',
+    trust_tier: (d.trust_tier as string) || 'bronze',
+    trust_points: (d.trust_points as number) || 0,
+    profile_complete: !!d.profile_complete,
+    reporter_verified: !!d.reporter_verified,
+    verification_requested: !!d.verification_requested,
+    avatar_url: d.avatar_url as string | undefined,
+    bio: d.bio as string | undefined,
+    location: d.location as string | undefined,
+    organisation: d.organisation as string | undefined,
+    phone: d.phone as string | undefined,
+  };
+}
+
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({ user: null, isLoading: true });
   const initRan = useRef(false);
 
-  // Simple setState wrapper — always safe because React ignores updates on unmounted components
   function safeSetState(newState: AuthState) {
     setState(newState);
   }
 
-  // Fetch current user info using HttpOnly cookies (automatically included)
-  // Returns the user on success, null on 401/network error, or throws 'suspended' on 403
+  // ── fetchMe: only called when we know a cookie exists ──────────────────
   async function fetchMe(): Promise<AuthUser | null> {
     try {
       const controller = new AbortController();
@@ -81,16 +112,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res.status === 403) throw new Error('suspended');
         return null;
       }
-      return await res.json();
+      return toAuthUser(await res.json());
     } catch (e) {
       if (e instanceof Error && e.message === 'suspended') throw e;
       return null;
     }
   }
 
-  // Attempt to refresh session using HttpOnly refresh_token cookie
+  // ── attemptRefresh: cookie-based first, then Supabase JS fallback ──────
   async function attemptRefresh(): Promise<boolean> {
-    // First try backend cookie-based refresh
+    // 1) Try backend cookie-based refresh.
+    // wv_refresh_token is HttpOnly so JS can't read it — the browser will send it
+    // automatically via credentials:'include', let the backend decide.
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
@@ -106,13 +139,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch { /* fall through */ }
 
-    // Fallback: use Supabase JS client session (covers Google OAuth where
-    // the refresh token cookie may be missing after a page reload)
+    // 2) Fallback: Supabase JS client session (Google OAuth stores tokens in localStorage)
     try {
-      const { data, error } = await supabase.auth.getSession();
-      if (error || !data.session) return false;
+      // refreshSession() forces Supabase to use the refresh token from localStorage,
+      // giving us a fresh access_token even if the old one expired.
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      const session = refreshData?.session;
+      if (refreshError || !session) {
+        // No valid Supabase session at all — user is truly logged out
+        return false;
+      }
 
-      const session = data.session;
       // Re-provision HttpOnly cookies via backend
       const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
         method: 'POST',
@@ -130,27 +167,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!provisionRes.ok) return false;
 
       const d = await provisionRes.json();
-      safeSetState({
-        user: {
-          id: d.user.id,
-          email: d.user.email,
-          role: d.user.role || 'user',
-          full_name: d.user.full_name || '',
-          trust_tier: d.user.trust_tier || 'bronze',
-          trust_points: d.user.trust_points || 0,
-          profile_complete: d.user.profile_complete || false,
-          reporter_verified: d.user.reporter_verified || false,
-          verification_requested: d.user.verification_requested || false,
-        },
-        isLoading: false,
-      });
+      safeSetState({ user: toAuthUser(d.user), isLoading: false });
       return true;
     } catch {
       return false;
     }
   }
 
-  // On mount: check if user is logged in
+  // ── Init on mount ──────────────────────────────────────────────────────
   useEffect(() => {
     if (initRan.current) return;
     initRan.current = true;
@@ -159,6 +183,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function initAuth() {
       try {
+        // Fast path: if no auth cookie at all, skip the /auth/me call entirely.
+        // This eliminates the 401 console errors for unauthenticated visitors.
+        if (!hasAuthCookie()) {
+          // But check Supabase JS localStorage — Google OAuth sessions survive page reloads
+          const { data } = await supabase.auth.getSession();
+          if (!data.session) {
+            if (!cancelled) safeSetState({ user: null, isLoading: false });
+            return;
+          }
+          // Has a Supabase session but no cookies — re-provision
+          if (!cancelled) {
+            const refreshed = await attemptRefresh();
+            if (!cancelled && !refreshed) {
+              safeSetState({ user: null, isLoading: false });
+            }
+          }
+          return;
+        }
+
+        // Has auth cookie — try fetching user
         const user = await fetchMe();
         if (cancelled) return;
         if (user) {
@@ -173,7 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         if (cancelled) return;
-        // Account suspended — clear session, don't try refresh
+        // Account suspended
         if (e instanceof Error && e.message === 'suspended') {
           try {
             await fetch(`${API_URL}/auth/logout`, {
@@ -182,6 +226,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               credentials: 'include',
             });
           } catch { /* best effort */ }
+          await supabase.auth.signOut();
         }
         safeSetState({ user: null, isLoading: false });
       }
@@ -191,11 +236,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
-      // Reset so StrictMode's remount re-runs initAuth
-      initRan.current = false;
+      // Note: We intentionally do NOT reset initRan.current here.
+      // Resetting it would cause double-initialization on strict mode remounts,
+      // which could lead to race conditions with the async auth flow.
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Auth actions ───────────────────────────────────────────────────────
 
   async function login(email: string, password: string): Promise<AuthUser> {
     const res = await fetch(`${API_URL}/auth/login`, {
@@ -209,8 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.detail || 'Login failed');
     }
     const data = await res.json();
-    // Backend sets HttpOnly cookies; we just get user info from response
-    const user: AuthUser = data.user;
+    const user = toAuthUser(data.user);
     safeSetState({ user, isLoading: false });
     return user;
   }
@@ -227,33 +274,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.detail || 'Signup failed');
     }
     const data = await res.json();
-    // If Supabase email confirmation is OFF, cookies are set and user is returned
     if (data.user) {
-      const user: AuthUser = data.user;
+      const user = toAuthUser(data.user);
       safeSetState({ user, isLoading: false });
     }
-    // If email confirmation is ON, session will be null — user needs to confirm email
   }
 
   async function logout() {
-    // Clear local state immediately
     safeSetState({ user: null, isLoading: false });
-    
-    // Backend clears HttpOnly cookies
+
+    // Clear Supabase JS session (localStorage) so stale tokens don't linger
+    try { await supabase.auth.signOut(); } catch { /* best effort */ }
+
+    // Clear HttpOnly cookies via backend
     try {
-      const res = await fetch(`${API_URL}/auth/logout`, {
+      await fetch(`${API_URL}/auth/logout`, {
         method: 'POST',
-        headers: {
-          'X-CSRF-Token': getCsrfToken() || '',
-        },
+        headers: { 'X-CSRF-Token': getCsrfToken() || '' },
         credentials: 'include',
       });
-      if (!res.ok) {
-        console.warn('Backend logout failed, but local session cleared');
-      }
-    } catch {
-      console.warn('Backend logout failed, but local session cleared');
-    }
+    } catch { /* best effort */ }
   }
 
   async function forgotPassword(email: string) {
@@ -270,17 +310,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function loginWithGoogle() {
-    // Use Supabase JS client directly so the PKCE code_verifier is stored
-    // in the browser's localStorage — the backend cannot do this for us.
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
         scopes: 'email profile',
+        queryParams: {
+          prompt: 'select_account',
+          access_type: 'offline',
+        },
       },
     });
     if (error) throw new Error(error.message);
-    // signInWithOAuth redirects the browser — execution stops here on success
   }
 
   async function refreshSession(): Promise<boolean> {

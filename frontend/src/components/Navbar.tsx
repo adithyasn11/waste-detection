@@ -27,7 +27,11 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Close menu on route change
-  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    // setTimeout defers the setState out of the synchronous effect body
+    const t = setTimeout(() => setMenuOpen(false), 0);
+    return () => clearTimeout(t);
+  }, [pathname]);
 
   // Lock body scroll when menu is open
   useEffect(() => {
@@ -44,8 +48,11 @@ export default function Navbar() {
   const isActive = (href: string) =>
     href === '/' ? pathname === href : pathname.startsWith(href);
 
-  const hideNavPaths = ['/auth/', '/pending-verification', '/complete-profile'];
+  const hideNavPaths = ['/auth/', '/complete-profile'];
   if (hideNavPaths.some(p => pathname.startsWith(p))) return null;
+
+  // Pending reporters see the full nav but links are disabled
+  const isPendingReporter = !!user && user.role === 'reporter' && !user.reporter_verified;
 
   return (
     <>
@@ -60,34 +67,50 @@ export default function Navbar() {
             <span className={styles.logoBadge}>AI</span>
           </Link>
 
-          {/* Desktop nav links — role-based (hide for unverified reporters) */}
-          {!isLoading && user && !(user.role === 'reporter' && !user.reporter_verified) && (
+          {/* Desktop nav links — role-based */}
+          {!isLoading && user && (
             <ul className={styles.links}>
               {commonLinks.map(({ href, label }) => (
                 <li key={href}>
-                  <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
-                    {label}
-                  </Link>
+                  {isPendingReporter ? (
+                    <span className={`${styles.link} ${styles.disabledLink}`}>{label}</span>
+                  ) : (
+                    <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
+                      {label}
+                    </Link>
+                  )}
                 </li>
               ))}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
                   {reporterLinks.map(({ href, label }) => (
                     <li key={href}>
-                      <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
-                        {label}
-                      </Link>
+                      {isPendingReporter ? (
+                        <span className={`${styles.link} ${styles.disabledLink}`}>{label}</span>
+                      ) : (
+                        <Link href={href} className={`${styles.link} ${isActive(href) ? styles.active : ''}`}>
+                          {label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                   <li>
-                    <Link href="/submit" className={`${styles.link} ${styles.reportLink} ${isActive('/submit') ? styles.active : ''}`}>
-                      + Report
-                    </Link>
+                    {isPendingReporter ? (
+                      <span className={`${styles.link} ${styles.reportLink} ${styles.disabledLink}`}>+ Report</span>
+                    ) : (
+                      <Link href="/submit" className={`${styles.link} ${styles.reportLink} ${isActive('/submit') ? styles.active : ''}`}>
+                        + Report
+                      </Link>
+                    )}
                   </li>
                   <li>
-                    <Link href="/my-reports" className={`${styles.link} ${isActive('/my-reports') ? styles.active : ''}`}>
-                      My Reports
-                    </Link>
+                    {isPendingReporter ? (
+                      <span className={`${styles.link} ${styles.disabledLink}`}>My Reports</span>
+                    ) : (
+                      <Link href="/my-reports" className={`${styles.link} ${isActive('/my-reports') ? styles.active : ''}`}>
+                        My Reports
+                      </Link>
+                    )}
                   </li>
                 </>
               )}
@@ -106,15 +129,19 @@ export default function Navbar() {
             {isLoading ? null : user ? (
               <>
                 <span className={styles.userMeta}>
-                  <span className={styles.userRole}>{user.role.toUpperCase()}</span>
+                  <span className={isPendingReporter ? styles.pendingRole : styles.userRole}>
+                    {isPendingReporter ? 'PENDING' : user.role.toUpperCase()}
+                  </span>
                   <span className={styles.userSep}>·</span>
                   <span className={styles.userName}>{user.full_name || user.email.split('@')[0]}</span>
                 </span>
                 <button onClick={handleLogout} className={styles.logoutBtn}>Logout</button>
-                <div className={styles.status}>
-                  <span className={styles.dot} />
-                  <span className={styles.statusText}>Live</span>
-                </div>
+                {!isPendingReporter && (
+                  <div className={styles.status}>
+                    <span className={styles.dot} />
+                    <span className={styles.statusText}>Live</span>
+                  </div>
+                )}
               </>
             ) : (
               <>
@@ -144,40 +171,52 @@ export default function Navbar() {
       <div className={`${styles.drawer} ${menuOpen ? styles.drawerOpen : ''}`} aria-hidden={!menuOpen}>
         <div className={styles.drawerInner}>
           {!isLoading && user ? (
-            user.role === 'reporter' && !user.reporter_verified ? (
-              <>
-                <div className={styles.drawerUser}>
-                  <span className={styles.userRole}>PENDING</span>
-                  <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
-                </div>
-                <button onClick={handleLogout} className={styles.drawerLogout}>Sign Out</button>
-              </>
-            ) : <>
+            <>
               {/* User badge */}
               <div className={styles.drawerUser}>
-                <span className={styles.userRole}>{user.role.toUpperCase()}</span>
+                <span className={isPendingReporter ? styles.pendingRole : styles.userRole}>
+                  {isPendingReporter ? 'PENDING' : user.role.toUpperCase()}
+                </span>
                 <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
-                <div className={styles.drawerStatus}>
-                  <span className={styles.dot} />
-                  <span className={styles.statusText}>API Live</span>
-                </div>
+                {!isPendingReporter && (
+                  <div className={styles.drawerStatus}>
+                    <span className={styles.dot} />
+                    <span className={styles.statusText}>API Live</span>
+                  </div>
+                )}
               </div>
 
-              {/* Nav links — role-based */}
+              {/* Nav links — shown for all authenticated users, disabled for pending reporters */}
               {commonLinks.map(({ href, label }) => (
-                <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
-                  {label}
-                </Link>
+                isPendingReporter ? (
+                  <span key={href} className={`${styles.drawerLink} ${styles.disabledLink}`}>{label}</span>
+                ) : (
+                  <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                    {label}
+                  </Link>
+                )
               ))}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
                   {reporterLinks.map(({ href, label }) => (
-                    <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
-                      {label}
-                    </Link>
+                    isPendingReporter ? (
+                      <span key={href} className={`${styles.drawerLink} ${styles.disabledLink}`}>{label}</span>
+                    ) : (
+                      <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                        {label}
+                      </Link>
+                    )
                   ))}
-                  <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`}>+ Report</Link>
-                  <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>My Reports</Link>
+                  {isPendingReporter ? (
+                    <span className={`${styles.drawerLink} ${styles.disabledLink}`}>+ Report</span>
+                  ) : (
+                    <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`}>+ Report</Link>
+                  )}
+                  {isPendingReporter ? (
+                    <span className={`${styles.drawerLink} ${styles.disabledLink}`}>My Reports</span>
+                  ) : (
+                    <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>My Reports</Link>
+                  )}
                 </>
               )}
               {user.role === 'admin' && (
@@ -185,7 +224,9 @@ export default function Navbar() {
               )}
 
               <div className={styles.drawerDivider} />
-              <button onClick={handleLogout} className={styles.drawerLogout}>Logout</button>
+              <button onClick={handleLogout} className={styles.drawerLogout}>
+                {isPendingReporter ? 'Sign Out' : 'Logout'}
+              </button>
             </>
           ) : (
             <>

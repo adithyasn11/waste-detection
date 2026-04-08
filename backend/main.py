@@ -40,6 +40,7 @@ app = FastAPI(
     title="WasteVision AI API",
     description="AI-powered waste detection and environmental reporting platform.",
     version="0.1.0",
+    redirect_slashes=False,  # Prevent 307 redirects that drop POST bodies through proxy
 )
 
 # Attach rate limiter to app state

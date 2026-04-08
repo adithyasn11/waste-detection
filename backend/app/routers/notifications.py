@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
 from app.supabase_client import supabase_admin
-from app.middleware.auth import get_current_user
+from app.middleware.auth import get_current_user, validate_csrf
 import logging
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ async def list_notifications(
 
 # IMPORTANT: literal route must be registered BEFORE /{notification_id}/read
 # so FastAPI does not try to parse "read-all" as a UUID parameter.
-@router.put("/read-all")
+@router.put("/read-all", dependencies=[Depends(validate_csrf)])
 async def mark_all_read(user: dict = Depends(get_current_user)):
     """Mark all unread notifications for the current user as read."""
     try:
@@ -64,7 +64,7 @@ async def mark_all_read(user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail="Failed to update notifications")
 
 
-@router.put("/{notification_id}/read")
+@router.put("/{notification_id}/read", dependencies=[Depends(validate_csrf)])
 async def mark_read(
     notification_id: str,
     user: dict = Depends(get_current_user),
