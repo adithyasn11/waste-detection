@@ -14,7 +14,8 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
-@router.post("/", dependencies=[Depends(validate_csrf)])
+@router.post("", dependencies=[Depends(validate_csrf)])
+@router.post("/", dependencies=[Depends(validate_csrf)], include_in_schema=False)
 async def detect_image(file: UploadFile = File(...), user=Depends(get_current_user)):
     """
     Accept a multipart/form-data image upload, run YOLOv8m inference,

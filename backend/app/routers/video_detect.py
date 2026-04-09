@@ -1,6 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Form
 from typing import Optional
-import shutil
 import os
 import uuid
 
@@ -21,7 +20,8 @@ ALLOWED_VIDEO_TYPES = {
 }
 
 
-@router.post("/", dependencies=[Depends(validate_csrf)])
+@router.post("", dependencies=[Depends(validate_csrf)])
+@router.post("/", dependencies=[Depends(validate_csrf)], include_in_schema=False)
 async def detect_video(
     file: UploadFile = File(...),
     max_frames: int = Form(default=20),
@@ -39,11 +39,10 @@ async def detect_video(
             detail=f"Invalid video type. Allowed: MP4, MPEG, MOV, AVI, WEBM, MKV",
         )
 
-    # Read and check size
+    # Read entire file into memory once, check size
     contents = await file.read()
     if len(contents) > MAX_VIDEO_SIZE:
         raise HTTPException(status_code=413, detail="Video too large. Maximum size is 100 MB.")
-    await file.seek(0)
 
     # Save video locally
     file_id = str(uuid.uuid4())
@@ -53,7 +52,7 @@ async def detect_video(
 
     try:
         with open(video_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            buffer.write(contents)
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to save video")
 
