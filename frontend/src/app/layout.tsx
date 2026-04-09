@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
 import { AuthProvider } from '@/context/AuthContext';
+import ShellWrapper from '@/components/ShellWrapper';
 
 export const metadata: Metadata = {
   title: 'WasteVision AI — Intelligent Waste Detection',
@@ -25,9 +24,7 @@ export default function RootLayout({
     <html lang="en" data-scroll-behavior="smooth">
       <body>
         <AuthProvider>
-          <Navbar />
-          <main style={{ position: 'relative', zIndex: 1 }}>{children}</main>
-          <Footer />
+          <ShellWrapper>{children}</ShellWrapper>
         </AuthProvider>
       </body>
     </html>

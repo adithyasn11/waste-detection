@@ -36,11 +36,11 @@ export default function CompleteProfilePage() {
     // Already done → dashboard
     if (user.profile_complete) {
       window.location.replace(
-        user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/submit' : '/map'
+        user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/reporter' : '/map'
       );
       return;
     }
-    // Reporter already submitted → pending page (unless already verified)
+    // Unverified reporter → pending page
     if (user.role === 'reporter' && user.verification_requested && !user.reporter_verified) {
       window.location.replace('/pending-verification');
       return;

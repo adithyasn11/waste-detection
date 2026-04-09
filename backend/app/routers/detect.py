@@ -11,7 +11,7 @@ router = APIRouter(prefix="/detect", tags=["Detection"])
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
 @router.post("/", dependencies=[Depends(validate_csrf)])

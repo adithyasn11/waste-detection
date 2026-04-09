@@ -4,36 +4,20 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 
 export default function PendingVerificationPage() {
-  const { user, isLoading, logout, setUser } = useAuth();
-  const [showPending, setShowPending] = useState(false);
+  const { user, isLoading, setUser } = useAuth();
   const [checking, setChecking] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
     if (isLoading) return;
-
-    if (!user) {
-      window.location.replace('/auth/login');
-      return;
-    }
-
-    // Pending reporter — show this page
-    // Must check this BEFORE other redirects to avoid loops
-    if (user.role === 'reporter' && !user.reporter_verified) {
-      setShowPending(true);
-      return;
-    }
-
-    // Verified reporter — send to dashboard
+    if (!user) { window.location.replace('/auth/login'); return; }
+    // Verified reporter → send to portal
     if (user.role === 'reporter' && user.reporter_verified) {
-      window.location.replace('/submit');
+      window.location.replace('/reporter');
       return;
     }
-
-    // Anyone else shouldn't be here
-    if (!user.profile_complete) {
-      window.location.replace('/complete-profile');
-    } else {
+    // Non-reporter shouldn't be here
+    if (user.role !== 'reporter') {
       window.location.replace(user.role === 'admin' ? '/admin' : '/map');
     }
   }, [isLoading, user]);
@@ -43,118 +27,136 @@ export default function PendingVerificationPage() {
     setStatusMsg('');
     try {
       const res = await fetch('/api/auth/me', { credentials: 'include' });
-      if (!res.ok) { setStatusMsg('Session expired. Please log in again.'); return; }
+      if (!res.ok) { setStatusMsg('Session expired. Please sign in again.'); return; }
       const data = await res.json();
       if (data.reporter_verified) {
-        // Update auth context so navbar reflects the change immediately
         setUser({ ...data, profile_complete: true });
-        window.location.replace('/submit');
+        window.location.replace('/reporter');
       } else {
-        setStatusMsg('Still pending — an admin needs to approve your account.');
+        setStatusMsg('Still pending — an administrator must approve your account.');
       }
-    } catch { setStatusMsg('Could not reach server.'); }
-    finally { setChecking(false); }
+    } catch {
+      setStatusMsg('Could not reach server. Try again shortly.');
+    } finally {
+      setChecking(false);
+    }
   }
 
-  async function handleLogout() {
-    await logout();
-    window.location.replace('/auth/login');
-  }
-
-  if (!showPending) {
+  if (isLoading || !user) {
     return (
-      <div style={{
-        display: 'flex', justifyContent: 'center', alignItems: 'center',
-        minHeight: 'calc(100vh - 64px)', background: 'transparent',
-      }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'100vh', background:'var(--col-bg)' }}>
         <style>{`@keyframes wvSpin { to { transform: rotate(360deg) } }`}</style>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            width: '32px', height: '32px',
-            border: '2px solid rgba(255,255,255,0.1)', borderTopColor: '#1a56db',
-            borderRadius: '50%', animation: 'wvSpin 0.8s linear infinite',
-            margin: '0 auto 16px',
-          }} />
-          <p style={{ color: '#8a8a8a', fontSize: '0.9rem' }}>Verifying session...</p>
-        </div>
+        <div style={{ width:20, height:20, border:'2px solid rgba(255,255,255,0.08)', borderTopColor:'#1a56db', borderRadius:'50%', animation:'wvSpin 0.7s linear infinite' }} />
       </div>
     );
   }
 
   return (
     <div style={{
-      minHeight: 'calc(100vh - 64px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--col-bg)',
       padding: '40px 16px',
-      backgroundImage: 'radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px)',
-      backgroundSize: '32px 32px',
     }}>
       <div style={{
-        width: '100%', maxWidth: '520px', background: '#111111',
-        border: '1px solid rgba(255,255,255,0.13)', borderTop: '2px solid #f59e0b',
-        borderRadius: '2px', padding: '48px 36px', textAlign: 'center',
+        width: '100%',
+        maxWidth: '480px',
+        background: 'var(--col-surface)',
+        border: '1px solid var(--col-border)',
+        borderTop: '2px solid #f59e0b',
+        borderRadius: '8px',
+        padding: '36px 32px',
       }}>
-        <div style={{ marginBottom: '16px' }}>
-          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ margin: '0 auto', display: 'block' }}>
+        {/* Icon */}
+        <div style={{
+          width: 48, height: 48,
+          borderRadius: '10px',
+          background: 'rgba(217,119,6,0.1)',
+          border: '1px solid rgba(217,119,6,0.2)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          marginBottom: 20, color: '#f59e0b',
+        }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
           </svg>
         </div>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#f0f0f0', marginBottom: '12px' }}>
+
+        <h1 style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 8 }}>
           Verification Pending
         </h1>
-        <p style={{ color: '#8a8a8a', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '8px' }}>
-          Your reporter account has been submitted for admin verification.
-          You will be able to access the platform once an administrator approves your account.
+        <p style={{ fontSize: '0.85rem', color: 'var(--col-text-muted)', lineHeight: 1.65, marginBottom: 6 }}>
+          Your reporter account has been submitted for admin review. You&apos;ll gain full access once an administrator approves your account.
         </p>
         {user?.email && (
-          <p style={{ color: '#8a8a8a', fontSize: '0.85rem', marginBottom: '16px' }}>
-            Signed in as <strong style={{ color: '#f0f0f0' }}>{user.email}</strong>
+          <p style={{ fontSize: '0.78rem', color: 'var(--col-text-dim)', marginBottom: 28 }}>
+            Signed in as <strong style={{ color: 'var(--col-text-muted)', fontWeight: 600 }}>{user.email}</strong>
           </p>
         )}
 
-        {/* What you'll get access to */}
+        {/* What you'll unlock */}
         <div style={{
-          marginTop: '20px', marginBottom: '20px', padding: '16px',
-          background: 'rgba(255,255,255,0.03)', borderRadius: '4px',
-          border: '1px solid rgba(255,255,255,0.07)', textAlign: 'left',
+          background: 'rgba(255,255,255,0.02)',
+          border: '1px solid var(--col-border)',
+          borderRadius: 6,
+          padding: '14px 16px',
+          marginBottom: 24,
         }}>
-          <p style={{ color: '#8a8a8a', fontSize: '0.78rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '10px' }}>
-            Once approved, you will have access to:
+          <p style={{ fontSize: '0.63rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-dim)', marginBottom: 10 }}>
+            Once approved, you unlock
           </p>
           {[
-            ['Submit Reports', 'Upload images and submit field reports'],
-            ['AI Detection', 'Run YOLOv8 waste detection on images'],
-            ['Video Scan', 'Analyze video footage for waste'],
-            ['Hotspot Analysis', 'View waste hotspot data and trends'],
-            ['Live Map', 'See all reports on the interactive map'],
-          ].map(([title, desc]) => (
-            <div key={title} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '6px 0' }}>
-              <span style={{ color: 'rgba(245,158,11,0.5)', fontSize: '0.8rem', marginTop: '2px', flexShrink: 0 }}>○</span>
-              <div>
-                <span style={{ color: '#d4d4d4', fontSize: '0.85rem', fontWeight: 600 }}>{title}</span>
-                <span style={{ color: '#6b6b6b', fontSize: '0.8rem', marginLeft: '6px' }}>— {desc}</span>
-              </div>
+            'Submit field reports with AI detection',
+            'Video scan for waste patterns',
+            'Hotspot analysis & watch zones',
+            'Live map, cleanup jobs & campaigns',
+            'Personal impact tracking',
+          ].map((item) => (
+            <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
+              <span style={{ width: 4, height: 4, borderRadius: '50%', background: 'rgba(26,86,219,0.5)', flexShrink: 0 }} />
+              <span style={{ fontSize: '0.8rem', color: 'var(--col-text-muted)' }}>{item}</span>
             </div>
           ))}
         </div>
 
         {statusMsg && (
-          <p style={{ color: '#f59e0b', fontSize: '0.85rem', marginBottom: '16px' }}>{statusMsg}</p>
+          <div style={{
+            fontSize: '0.82rem', color: '#f59e0b', marginBottom: 16,
+            padding: '10px 14px',
+            background: 'rgba(217,119,6,0.08)',
+            border: '1px solid rgba(217,119,6,0.18)',
+            borderRadius: 6,
+          }}>
+            {statusMsg}
+          </div>
         )}
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '24px' }}>
-          <button onClick={handleCheckStatus} disabled={checking} style={{
-            padding: '10px 24px', borderRadius: '2px', border: '1px solid #1a56db',
-            background: '#1a56db', color: '#fff', fontWeight: 600, fontSize: '0.9rem',
-            cursor: checking ? 'wait' : 'pointer', opacity: checking ? 0.7 : 1,
-            fontFamily: 'inherit',
-          }}>
-            {checking ? 'Checking...' : 'Check Status'}
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button
+            onClick={handleCheckStatus}
+            disabled={checking}
+            style={{
+              padding: '9px 20px', borderRadius: 6, border: 'none',
+              background: '#1a56db', color: '#fff',
+              fontSize: '0.82rem', fontWeight: 600, fontFamily: 'inherit',
+              cursor: checking ? 'wait' : 'pointer',
+              opacity: checking ? 0.6 : 1,
+            }}
+          >
+            {checking ? 'Checking…' : 'Check Status'}
           </button>
-          <button onClick={handleLogout} style={{
-            padding: '10px 24px', borderRadius: '2px', border: '1px solid rgba(255,255,255,0.13)',
-            background: 'transparent', color: '#8a8a8a', fontWeight: 600, fontSize: '0.9rem',
-            cursor: 'pointer', fontFamily: 'inherit',
-          }}>
+          <button
+            onClick={() => window.location.replace('/auth/login')}
+            style={{
+              padding: '9px 18px', borderRadius: 6,
+              border: '1px solid var(--col-border)',
+              background: 'transparent', color: 'var(--col-text-muted)',
+              fontSize: '0.82rem', fontWeight: 500, fontFamily: 'inherit',
+              cursor: 'pointer',
+            }}
+          >
             Sign Out
           </button>
         </div>

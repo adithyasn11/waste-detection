@@ -449,7 +449,14 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
     try:
         session_resp = supabase.auth.refresh_session(refresh_tok)
     except Exception as e:
-        logger.warning(f"Token refresh failed: {str(e)}")
+        err_str = str(e)
+        # "Already Used" is expected when the Supabase JS client has already rotated
+        # the refresh token (stored in localStorage) but the HttpOnly cookie still holds
+        # the previous token. The frontend will fall back to the Supabase JS client.
+        if "Already Used" in err_str or "already used" in err_str.lower():
+            logger.debug(f"Refresh token already rotated (cookie stale, JS client will recover): {err_str}")
+        else:
+            logger.warning(f"Token refresh failed: {err_str}")
         raise HTTPException(status_code=401, detail="Token refresh failed")
 
     if not session_resp or not session_resp.session:

@@ -32,11 +32,6 @@ function LoginContent() {
     setError('');
     try {
       const user = await login(email, password);
-      // Unverified reporter — lock to pending page
-      if (user.role === 'reporter' && user.verification_requested && !user.reporter_verified) {
-        router.replace('/pending-verification');
-        return;
-      }
       if (!user.profile_complete) {
         router.replace('/complete-profile');
         return;
@@ -44,7 +39,9 @@ function LoginContent() {
       const next = searchParams.get('next');
       if (next && next.startsWith('/')) router.replace(next);
       else if (user.role === 'admin') router.replace('/admin');
-      else if (user.role === 'reporter') router.replace('/submit');
+      else if (user.role === 'reporter') {
+        router.replace(user.reporter_verified ? '/reporter' : '/pending-verification');
+      }
       else router.replace('/map');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');

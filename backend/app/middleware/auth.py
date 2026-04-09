@@ -1,6 +1,6 @@
 from fastapi import HTTPException, Security, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.supabase_client import supabase
+from app.supabase_client import supabase, supabase_admin
 import logging
 from typing import Optional
 
@@ -45,13 +45,13 @@ async def verify_jwt_token(
         auth_user = user_resp.user
 
         # Fetch role, suspension, and profile completion from users table
-        row_resp = supabase.table("users").select("role, is_suspended, profile_complete").eq("id", auth_user.id).single().execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, profile_complete, reporter_verified").eq("id", auth_user.id).execute()
 
         if not row_resp.data:
             # User authenticated but not yet in users table — treat as basic user
-            return {"id": auth_user.id, "email": auth_user.email, "role": "user", "profile_complete": False}
+            return {"id": auth_user.id, "email": auth_user.email, "role": "user", "profile_complete": False, "reporter_verified": False}
 
-        row = row_resp.data
+        row = row_resp.data[0]
         if row.get("is_suspended"):
             logger.warning(f"Suspended user attempted access: {auth_user.id}")
             raise HTTPException(status_code=403, detail="Account suspended")
@@ -61,6 +61,7 @@ async def verify_jwt_token(
             "email": auth_user.email,
             "role": row.get("role", "user"),
             "profile_complete": row.get("profile_complete", False),
+            "reporter_verified": row.get("reporter_verified", False),
         }
 
     except HTTPException:
@@ -128,8 +129,8 @@ async def get_current_user(
         
         # Check suspension status
         try:
-            row_resp = supabase.table("users").select("is_suspended").eq("id", auth_user.id).single().execute()
-            if row_resp.data and row_resp.data.get("is_suspended"):
+            row_resp = supabase_admin.table("users").select("is_suspended").eq("id", auth_user.id).execute()
+            if row_resp.data and row_resp.data[0].get("is_suspended"):
                 logger.warning(f"Suspended user attempted access via get_current_user: {auth_user.id}")
                 raise HTTPException(status_code=403, detail="Account suspended")
         except HTTPException:

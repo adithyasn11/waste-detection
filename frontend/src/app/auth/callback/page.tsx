@@ -117,16 +117,14 @@ function CallbackContent() {
       }
 
       // Use router.replace (client-side navigation) so AuthContext state persists
-      if (role === 'reporter' && verificationRequested && !reporterVerified) {
-        router.replace('/pending-verification');
-        return;
-      }
       if (!profileComplete) {
         router.replace('/complete-profile');
         return;
       }
       if (role === 'admin') router.replace('/admin');
-      else if (role === 'reporter') router.replace('/submit');
+      else if (role === 'reporter') {
+        router.replace(reporterVerified ? '/reporter' : '/pending-verification');
+      }
       else router.replace('/map');
     }
 

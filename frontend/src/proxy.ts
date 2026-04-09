@@ -2,24 +2,46 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 /**
- * Next.js Middleware proxy for server-side route protection.
- * 
- * Reads the `wv_role` cookie (set by backend) to determine user state:
- * - No cookie → user is not authenticated
- * - "pending_reporter" → reporter awaiting admin verification
- * - "user" | "reporter" | "admin" → authenticated with that role
- * 
- * This provides server-side route guards to:
- * 1. Prevent flicker on protected pages (redirect happens before render)
- * 2. Lock pending reporters to /pending-verification
- * 3. Redirect unauthenticated users to /auth/login
- * 4. Enforce role-based access control
+ * Next.js Middleware for route protection.
+ *
+ * Cookie `wv_role` values set by backend:
+ *   "pending_reporter" | "reporter" | "user" | "admin"
+ *
+ * Rules:
+ *   - pending_reporter → only /pending-verification (all else redirects there)
+ *   - reporter         → only /reporter/* (all else redirects to /reporter)
+ *   - admin            → only /admin/*
+ *   - user             → public + /map, /detect etc. — NOT /reporter/* or /admin/*
+ *   - unauthenticated  → public pages only, protected → /auth/login
  */
 
-const PENDING_PATH = '/pending-verification';
+// Pages anyone (including unauthenticated) can access
+const PUBLIC_PATHS = new Set(['/', '/about', '/auth/login', '/auth/signup', '/auth/callback']);
 
-// Routes that require authentication
-const PROTECTED_ROUTES = [
+// Pages only pending reporters can access
+const PENDING_ONLY = new Set(['/pending-verification', '/complete-profile']);
+
+// Pages verified reporters used to use — now all inside /reporter/*
+// If a verified reporter hits these, redirect to /reporter equivalent
+const LEGACY_REPORTER_PATHS: Record<string, string> = {
+  '/submit':        '/reporter/submit',
+  '/my-reports':    '/reporter/my-reports',
+  '/video-scan':    '/reporter/video-scan',
+  '/hotspots':      '/reporter/hotspots',
+  '/watch-zones':   '/reporter/watch-zones',
+  '/cleanup':       '/reporter/cleanup',
+  '/campaigns':     '/reporter/campaigns',
+  '/impact':        '/reporter/impact',
+  '/notifications': '/reporter/notifications',
+  '/map':           '/reporter/map',
+};
+
+// Routes that require authentication (any role)
+const PROTECTED_PREFIXES = [
+  '/reporter',
+  '/admin',
+  '/pending-verification',
+  '/complete-profile',
   '/map',
   '/detect',
   '/video-scan',
@@ -28,116 +50,99 @@ const PROTECTED_ROUTES = [
   '/stats',
   '/submit',
   '/my-reports',
-  '/admin',
-  '/profile',
   '/notifications',
-  '/complete-profile',
-  '/pending-verification',
+  '/cleanup',
+  '/campaigns',
+  '/impact',
+  '/watch-zones',
+  '/profile',
 ];
 
-// Routes that pending reporters can access
-const PENDING_REPORTER_ALLOWED = new Set([
-  '/',
-  '/pending-verification',
-  '/complete-profile',
-  '/about',
-]);
+function isProtected(pathname: string) {
+  return PROTECTED_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'));
+}
 
-// Routes only accessible to specific roles
-const ROLE_RESTRICTED_ROUTES: Record<string, string[]> = {
-  '/admin': ['admin'],
-  '/submit': ['reporter', 'admin'],
-  '/my-reports': ['reporter', 'admin'],
-  '/video-scan': ['reporter', 'admin'],
-  '/hotspots': ['reporter', 'admin'],
-  '/reports': ['reporter', 'admin'],
-  '/stats': ['reporter', 'admin'],
-};
-
-// Default redirect destinations by role
-const ROLE_HOME: Record<string, string> = {
-  admin: '/admin',
-  reporter: '/submit',
-  user: '/map',
-  pending_reporter: '/pending-verification',
-};
+function redirect(request: NextRequest, to: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = to;
+  url.search = '';
+  return NextResponse.redirect(url);
+}
 
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  
-  // Get role from cookie (set by backend on login/signup/refresh)
+
   const roleCookie = request.cookies.get('wv_role')?.value;
-  const hasAccessToken = request.cookies.has('wv_access_token');
-  
-  // Determine if user is authenticated
-  const isAuthenticated = hasAccessToken && roleCookie;
-  const isPendingReporter = roleCookie === 'pending_reporter';
-  const role = roleCookie || 'user';
+  const hasToken = request.cookies.has('wv_access_token');
+  const isAuthenticated = !!(hasToken && roleCookie);
+  const role = roleCookie ?? null;
 
-  // Check if current route is protected
-  const isProtectedRoute = PROTECTED_ROUTES.some(route => 
-    pathname === route || pathname.startsWith(route + '/')
-  );
-
-  // Handle unauthenticated users on protected routes
-  if (isProtectedRoute && !isAuthenticated) {
-    // Allow access to auth pages
-    if (pathname.startsWith('/auth/')) {
-      return NextResponse.next();
+  // Always allow auth flow pages
+  if (pathname.startsWith('/auth/')) return NextResponse.next();
+  // Always allow public paths
+  if (PUBLIC_PATHS.has(pathname)) {
+    // Redirect already-authenticated users away from login
+    if (isAuthenticated) {
+      if (role === 'pending_reporter') return redirect(request, '/pending-verification');
+      if (role === 'reporter') return redirect(request, '/reporter');
+      if (role === 'admin') return redirect(request, '/admin');
     }
-    // Redirect to login with return URL
+    return NextResponse.next();
+  }
+
+  // ── Unauthenticated ────────────────────────────────────────────
+  if (!isAuthenticated && isProtected(pathname)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/auth/login';
     loginUrl.searchParams.set('next', pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Handle pending reporters - lock them to allowed pages only
-  if (isPendingReporter) {
-    if (PENDING_REPORTER_ALLOWED.has(pathname) || pathname.startsWith('/auth/')) {
-      return NextResponse.next();
-    }
-    
-    // Redirect document (HTML) requests to pending page; let all other
-    // assets (JS, CSS, fonts, images, _next/*) pass through unblocked.
-    const accept = request.headers.get('accept') || '';
-    const isDocumentRequest = accept.includes('text/html');
+  if (!isAuthenticated) return NextResponse.next();
 
-    if (isDocumentRequest) {
-      const url = request.nextUrl.clone();
-      url.pathname = PENDING_PATH;
-      return NextResponse.redirect(url);
-    }
-
-    // Pass through CSS/JS/font/image requests — never block them.
+  // ── pending_reporter ───────────────────────────────────────────
+  if (role === 'pending_reporter') {
+    if (PENDING_ONLY.has(pathname)) return NextResponse.next();
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html')) return redirect(request, '/pending-verification');
     return NextResponse.next();
   }
 
-  // Handle role-based route restrictions
-  const restrictedRoles = ROLE_RESTRICTED_ROUTES[pathname];
-  if (restrictedRoles && isAuthenticated) {
-    if (!restrictedRoles.includes(role)) {
-      // Redirect to their role's home page
-      const home = ROLE_HOME[role] || '/map';
-      const url = request.nextUrl.clone();
-      url.pathname = home;
-      return NextResponse.redirect(url);
+  // ── verified reporter ──────────────────────────────────────────
+  if (role === 'reporter') {
+    // Allow all /reporter/* pages
+    if (pathname.startsWith('/reporter')) return NextResponse.next();
+    // Redirect legacy reporter paths to their /reporter/* equivalents
+    const legacyTarget = LEGACY_REPORTER_PATHS[pathname];
+    if (legacyTarget) {
+      const accept = request.headers.get('accept') ?? '';
+      if (accept.includes('text/html')) return redirect(request, legacyTarget);
     }
+    // Redirect home page and any other page to /reporter
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html') && isProtected(pathname)) {
+      return redirect(request, '/reporter');
+    }
+    return NextResponse.next();
   }
 
-  // Redirect authenticated users away from auth pages (except callback)
-  if (isAuthenticated && pathname.startsWith('/auth/') && !pathname.includes('/callback')) {
-    const home = ROLE_HOME[role] || '/map';
-    const url = request.nextUrl.clone();
-    url.pathname = home;
-    return NextResponse.redirect(url);
+  // ── admin ──────────────────────────────────────────────────────
+  if (role === 'admin') {
+    // Admin can go everywhere except reporter-only pages
+    if (pathname.startsWith('/reporter') && pathname !== '/reporter') {
+      return NextResponse.next(); // admins can view reporter pages if needed
+    }
+    return NextResponse.next();
   }
+
+  // ── regular user ───────────────────────────────────────────────
+  // Block users from /reporter/* and /admin/*
+  if (pathname.startsWith('/reporter')) return redirect(request, '/map');
+  if (pathname.startsWith('/admin')) return redirect(request, '/map');
 
   return NextResponse.next();
 }
 
-// Note: proxyConfig kept for reference but must be duplicated in middleware.ts
-// because Next.js requires config to be statically defined at compile-time
 export const proxyConfig = {
   matcher: ['/((?!api|_next|favicon\\.ico|.*\\..*).*)',],
 };
