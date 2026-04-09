@@ -32,25 +32,17 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
     location_point = f"POINT({report.longitude} {report.latitude})"
     verified_reporter_id = user["id"]
 
+    # Only include columns that exist in the current reports table schema
     report_data = {
         "reporter_id": verified_reporter_id,
-        "media_url": report.media_url,
-        "thumbnail_url": report.thumbnail_url,
-        "media_type": report.media_type,
-        "original_filename": report.original_filename,
-        "file_size_bytes": report.file_size_bytes,
+        "image_url": report.media_url or report.thumbnail_url,
         "latitude": report.latitude,
         "longitude": report.longitude,
         "address": address,
-        "location": location_point,
         "description": report.description,
         "severity": report.severity,
-        "tags": report.tags,
-        "total_objects": report.total_objects,
-        "primary_class": report.primary_class,
-        "avg_confidence": report.avg_confidence,
+        "estimated_waste_kg": None,
         "status": "pending",
-        "source_type": report.source_type,
         "city": report.city,
         "state": report.state,
         "country": report.country,
@@ -92,9 +84,9 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
             "latitude": report.latitude,
             "longitude": report.longitude,
             "severity": report.severity,
-            "primary_class": report.primary_class,
+            "primary_class": None,
             "thumbnail_url": report.thumbnail_url or report.media_url,
-            "total_objects": report.total_objects,
+            "total_objects": 0,
         }).execute()
     except Exception:
         # Map pin failure is non-fatal
@@ -121,7 +113,7 @@ async def list_reports(limit: int = 20, offset: int = 0):
     try:
         res = (
             supabase.table("reports")
-            .select("id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, source_type, is_flagged, estimated_waste_kg, area_covered, created_at")
+            .select("id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, estimated_waste_kg, description, created_at")
             .eq("status", "approved")
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
@@ -167,7 +159,7 @@ async def my_reports(user=Depends(require_role("reporter", "admin")), limit: int
     try:
         res = (
             supabase.table("reports")
-            .select("id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, source_type, is_flagged, estimated_waste_kg, area_covered, created_at, description")
+            .select("id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, estimated_waste_kg, description, created_at")
             .eq("reporter_id", user["id"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)

@@ -3,8 +3,9 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.supabase_client import supabase, supabase_admin
 from app.models.user import AdminUserUpdate
 from app.models.report import ReportReject, ReportFlagSchema
+from pydantic import BaseModel
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, List
 import logging
 
 logger = logging.getLogger(__name__)
@@ -138,13 +139,24 @@ async def list_all_reports(
         q = (
             supabase_admin
             .table("reports")
-            .select("id, reporter_id, media_url, thumbnail_url, latitude, longitude, address, city, state, country, severity, primary_class, avg_confidence, total_objects, status, is_flagged, flag_reason, estimated_waste_kg, description, created_at")
+            .select("id, reporter_id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, flag_reason, estimated_waste_kg, description, created_at")
             .order("created_at", desc=True)
         )
         if status:
             q = q.eq("status", status)
         resp = q.range(offset, offset + limit - 1).execute()
-        return {"reports": resp.data or [], "count": len(resp.data or [])}
+        # Normalize to expected shape
+        reports = []
+        for r in (resp.data or []):
+            reports.append({
+                **r,
+                "media_url": r.get("image_url"),
+                "thumbnail_url": r.get("image_url"),
+                "primary_class": None,
+                "avg_confidence": None,
+                "total_objects": 0,
+            })
+        return {"reports": reports, "count": len(reports)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -169,8 +181,6 @@ async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
 
         supabase_admin.table("reports").update({
             "status": "approved",
-            "reviewed_by": admin["id"],
-            "reviewed_at": now_iso,
         }).eq("id", report_id).execute()
 
         supabase_admin.table("report_actions").insert({
@@ -220,9 +230,6 @@ async def reject_report(
 
         supabase_admin.table("reports").update({
             "status": "rejected",
-            "review_note": body.reason,
-            "reviewed_by": admin["id"],
-            "reviewed_at": now_iso,
         }).eq("id", report_id).execute()
 
         supabase_admin.table("report_actions").insert({
@@ -286,6 +293,7 @@ async def get_stats(admin: dict = Depends(require_admin)):
                     q = q.eq(k, v)
             return q.execute().count or 0
 
+        # cleanup_tasks only has: id, report_id, assigned_to, status, created_at, completed_at
         return {
             "total_reports":     count("reports"),
             "pending_reports":   count("reports", {"status": "pending"}),
@@ -296,6 +304,7 @@ async def get_stats(admin: dict = Depends(require_admin)):
             "total_cleanups":    count("cleanup_tasks", {"status": "completed"}),
             "active_cleanups":   count("cleanup_tasks", {"status": "in_progress"}),
         }
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -319,5 +328,201 @@ async def get_logs(
             .execute()
         )
         return {"logs": resp.data or [], "count": len(resp.data or [])}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Cleanup Tasks ────────────────────────────────────────────────────────────
+
+class CleanupCreate(BaseModel):
+    report_id: Optional[str] = None
+    hotspot_id: Optional[str] = None
+    assigned_to: Optional[str] = None
+    priority: str = "medium"
+    notes: Optional[str] = None
+    due_at: Optional[str] = None
+
+
+@router.get("/cleanup")
+async def admin_list_cleanup(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    status: str = Query(default=None),
+    admin: dict = Depends(require_admin),
+):
+    """All cleanup tasks for admin view."""
+    try:
+        q = (
+            supabase_admin
+            .table("cleanup_tasks")
+            .select("*")
+            .order("created_at", desc=True)
+        )
+        if status:
+            q = q.eq("status", status)
+        resp = q.range(offset, offset + limit - 1).execute()
+        return {"tasks": resp.data or [], "count": len(resp.data or [])}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/cleanup")
+async def admin_create_cleanup(
+    body: CleanupCreate,
+    admin: dict = Depends(require_admin),
+):
+    """Create a new cleanup task."""
+    try:
+        # cleanup_tasks columns: id, report_id, assigned_to, status, created_at, completed_at
+        row: dict = {"status": "pending"}
+        if body.report_id:
+            row["report_id"] = body.report_id
+        if body.assigned_to:
+            row["assigned_to"] = body.assigned_to
+            row["status"] = "assigned"
+
+        resp = supabase_admin.table("cleanup_tasks").insert(row).execute()
+        _log_action(admin["id"], "create_cleanup", resp.data[0]["id"] if resp.data else None)
+        return {"status": "created", "task": resp.data[0] if resp.data else {}}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.put("/cleanup/{task_id}/cancel")
+async def admin_cancel_cleanup(task_id: str, admin: dict = Depends(require_admin)):
+    """Cancel a cleanup task."""
+    try:
+        resp = supabase_admin.table("cleanup_tasks").update({
+            "status": "cancelled",
+        }).eq("id", task_id).execute()
+        if not resp.data:
+            raise HTTPException(status_code=404, detail="Task not found")
+        _log_action(admin["id"], "cancel_cleanup", task_id)
+        return {"status": "cancelled", "task_id": task_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Feedback ─────────────────────────────────────────────────────────────────
+
+@router.get("/feedback")
+async def admin_list_feedback(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    reviewed: Optional[bool] = Query(default=None),
+    admin: dict = Depends(require_admin),
+):
+    """All detection feedback for admin review."""
+    try:
+        q = (
+            supabase_admin
+            .table("feedback")
+            .select("*")
+            .order("created_at", desc=True)
+        )
+        if reviewed is not None:
+            q = q.eq("admin_reviewed", reviewed)
+        resp = q.range(offset, offset + limit - 1).execute()
+        return {"feedback": resp.data or [], "count": len(resp.data or [])}
+    except Exception as e:
+        # feedback table may not exist yet
+        logger.warning(f"Feedback table error: {e}")
+        return {"feedback": [], "count": 0}
+
+
+class FeedbackReview(BaseModel):
+    admin_reviewed: bool = True
+    mark_for_retrain: bool = False
+
+
+@router.put("/feedback/{feedback_id}/review")
+async def admin_review_feedback(
+    feedback_id: str,
+    body: FeedbackReview,
+    admin: dict = Depends(require_admin),
+):
+    """Mark feedback as reviewed, optionally flag for retraining."""
+    try:
+        resp = supabase_admin.table("feedback").update({
+            "admin_reviewed": body.admin_reviewed,
+            "mark_for_retrain": body.mark_for_retrain,
+            "reviewed_by": admin["id"],
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", feedback_id).execute()
+        if not resp.data:
+            raise HTTPException(status_code=404, detail="Feedback not found")
+        _log_action(admin["id"], "review_feedback", feedback_id)
+        return {"status": "reviewed", "feedback": resp.data[0]}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Feedback review error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Verification Requests ────────────────────────────────────────────────────
+
+@router.get("/verification-requests")
+async def list_verification_requests(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    admin: dict = Depends(require_admin),
+):
+    """List reporters who have requested verification."""
+    try:
+        resp = (
+            supabase_admin
+            .table("users")
+            .select("*")
+            .eq("role", "reporter")
+            .eq("verification_requested", True)
+            .eq("reporter_verified", False)
+            .order("created_at", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+        return {"users": resp.data or [], "count": len(resp.data or [])}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Analytics enhanced ───────────────────────────────────────────────────────
+
+@router.get("/analytics/overview")
+async def analytics_overview(admin: dict = Depends(require_admin)):
+    """Enhanced analytics data for charts."""
+    try:
+        # Reports — only use columns that exist: id, status, severity, created_at
+        reports_resp = supabase_admin.table("reports").select(
+            "id, status, severity, created_at"
+        ).execute()
+        reports = reports_resp.data or []
+
+        severity_counts: dict = {}
+        status_counts: dict = {}
+        for r in reports:
+            sev = r.get("severity") or "low"
+            severity_counts[sev] = severity_counts.get(sev, 0) + 1
+            st = r.get("status") or "pending"
+            status_counts[st] = status_counts.get(st, 0) + 1
+
+        # Users by role
+        users_resp = supabase_admin.table("users").select("id, role, created_at").execute()
+        users = users_resp.data or []
+        role_counts: dict = {}
+        for u in users:
+            role = u.get("role") or "user"
+            role_counts[role] = role_counts.get(role, 0) + 1
+
+        return {
+            "total_reports": len(reports),
+            "total_users": len(users),
+            "severity_breakdown": severity_counts,
+            "class_breakdown": {},
+            "status_breakdown": status_counts,
+            "role_breakdown": role_counts,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

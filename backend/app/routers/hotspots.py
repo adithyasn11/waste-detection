@@ -24,8 +24,7 @@ async def list_hotspots(
             supabase.table("reports")
             .select(
                 "id, latitude, longitude, address, city, state, country, "
-                "severity, primary_class, avg_confidence, total_objects, "
-                "media_url, thumbnail_url, status, created_at"
+                "severity, image_url, status, created_at"
             )
             .eq("status", "approved")
             .order("created_at", desc=True)
@@ -64,7 +63,7 @@ async def hotspot_summary(
     try:
         res = (
             supabase.table("reports")
-            .select("id, severity, primary_class, created_at")
+            .select("id, severity, created_at")
             .eq("status", "approved")
             .execute()
         )
@@ -74,17 +73,11 @@ async def hotspot_summary(
         critical = sum(1 for r in reports if r.get("severity") == "critical")
         high = sum(1 for r in reports if r.get("severity") == "high")
 
-        # Class breakdown
-        class_counts: dict[str, int] = {}
-        for r in reports:
-            cls = r.get("primary_class") or "unknown"
-            class_counts[cls] = class_counts.get(cls, 0) + 1
-
         return {
             "total_reports": total,
             "critical_count": critical,
             "high_count": high,
-            "class_breakdown": class_counts,
+            "class_breakdown": {},
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -147,28 +140,20 @@ def _cluster_into_hotspots(reports: list[dict]) -> list[dict]:
         severity_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1}
         worst = max(severities, key=lambda s: severity_rank.get(s, 0))
 
-        classes: dict[str, int] = {}
-        for r in cell_reports:
-            cls = r.get("primary_class") or "unknown"
-            classes[cls] = classes.get(cls, 0) + 1
-        dominant_class = max(classes, key=classes.get)  # type: ignore[arg-type]
-
-        total_objects = sum(r.get("total_objects", 0) for r in cell_reports)
-
         hotspots.append({
             "id": cell_reports[0]["id"],
             "latitude": round(avg_lat, 6),
             "longitude": round(avg_lng, 6),
             "report_count": len(cell_reports),
-            "total_objects": total_objects,
+            "total_objects": 0,
             "worst_severity": worst,
-            "dominant_class": dominant_class,
-            "class_breakdown": classes,
+            "dominant_class": "unknown",
+            "class_breakdown": {},
             "address": cell_reports[0].get("address"),
             "city": cell_reports[0].get("city"),
             "state": cell_reports[0].get("state"),
             "latest_report": cell_reports[0].get("created_at"),
-            "thumbnail_url": cell_reports[0].get("thumbnail_url") or cell_reports[0].get("media_url"),
+            "thumbnail_url": cell_reports[0].get("image_url"),
         })
 
     # Sort by report count descending (worst hotspots first)

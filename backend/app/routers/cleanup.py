@@ -20,7 +20,7 @@ async def list_cleanup_tasks(
         resp = (
             supabase_admin
             .table("cleanup_tasks")
-            .select("*, reports(id, latitude, longitude, address, severity, primary_class, thumbnail_url)")
+            .select("*, reports(id, latitude, longitude, address, severity, image_url)")
             .neq("status", "completed")
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
@@ -44,7 +44,7 @@ async def my_cleanup_tasks(
         resp = (
             supabase_admin
             .table("cleanup_tasks")
-            .select("*, reports(id, latitude, longitude, address, severity, primary_class, thumbnail_url)")
+            .select("*, reports(id, latitude, longitude, address, severity, image_url)")
             .eq("assigned_to", user["id"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
