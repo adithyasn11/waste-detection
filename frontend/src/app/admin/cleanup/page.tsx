@@ -10,19 +10,14 @@ const LIMIT = 20;
 interface CleanupTask {
   id: string;
   report_id: string | null;
-  hotspot_id: string | null;
   assigned_to: string | null;
-  created_by: string;
   status: string;
   priority: string;
-  estimated_waste: number | null;
-  actual_waste: number | null;
   notes: string | null;
-  completion_photo_url: string | null;
-  created_at: string;
-  accepted_at: string | null;
-  completed_at: string | null;
   due_at: string | null;
+  created_at: string;
+  completed_at: string | null;
+  proof_image: string | null;
 }
 
 const STATUS_TABS = [
@@ -80,6 +75,7 @@ export default function AdminCleanupPage() {
   const [createPriority, setCreatePriority] = useState('medium');
   const [createNotes, setCreateNotes] = useState('');
   const [createAssignedTo, setCreateAssignedTo] = useState('');
+  const [createDueAt, setCreateDueAt] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -128,18 +124,23 @@ export default function AdminCleanupPage() {
       if (createReportId.trim()) body.report_id = createReportId.trim();
       if (createNotes.trim()) body.notes = createNotes.trim();
       if (createAssignedTo.trim()) body.assigned_to = createAssignedTo.trim();
+      if (createDueAt.trim()) body.due_at = new Date(createDueAt.trim()).toISOString();
       const res = await fetch(`${API}/cleanup`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error('Create failed');
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Create failed');
+      }
       setShowCreate(false);
       setCreateReportId('');
       setCreateNotes('');
       setCreateAssignedTo('');
       setCreatePriority('medium');
+      setCreateDueAt('');
       load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Create failed');
@@ -194,8 +195,10 @@ export default function AdminCleanupPage() {
                 <th>Report ID</th>
                 <th>Assigned To</th>
                 <th>Notes</th>
+                <th>Due</th>
                 <th>Created</th>
                 <th>Completed</th>
+                <th>Proof</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -203,12 +206,29 @@ export default function AdminCleanupPage() {
               {tasks.map((t) => (
                 <tr key={t.id}>
                   <td>{statusBadge(t.status)}</td>
-                  <td>{priorityBadge(t.priority)}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>{t.report_id ? t.report_id.slice(0, 8) + '...' : '-'}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>{t.assigned_to ? t.assigned_to.slice(0, 8) + '...' : 'Unassigned'}</td>
-                  <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.notes || '-'}</td>
+                  <td>{priorityBadge(t.priority ?? 'medium')}</td>
+                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
+                    {t.report_id ? t.report_id.slice(0, 8) + '…' : '-'}
+                  </td>
+                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
+                    {t.assigned_to ? t.assigned_to.slice(0, 8) + '…' : <span style={{ color: 'var(--col-text-dim)' }}>Unassigned</span>}
+                  </td>
+                  <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                    {t.notes || <span style={{ color: 'var(--col-text-dim)' }}>-</span>}
+                  </td>
+                  <td style={{ fontSize: '0.75rem', color: t.due_at && new Date(t.due_at) < new Date() ? '#f87171' : 'var(--col-text-muted)' }}>
+                    {t.due_at ? new Date(t.due_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '-'}
+                  </td>
                   <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{timeAgo(t.created_at)}</td>
                   <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{t.completed_at ? timeAgo(t.completed_at) : '-'}</td>
+                  <td>
+                    {t.proof_image ? (
+                      <a href={t.proof_image} target="_blank" rel="noopener noreferrer"
+                        style={{ fontSize: '0.72rem', color: '#60a5fa', textDecoration: 'underline' }}>
+                        View
+                      </a>
+                    ) : <span style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>-</span>}
+                  </td>
                   <td>
                     {!['completed', 'cancelled'].includes(t.status) && (
                       <button
@@ -216,7 +236,7 @@ export default function AdminCleanupPage() {
                         disabled={actionLoading === t.id}
                         onClick={() => handleCancel(t.id)}
                       >
-                        Cancel
+                        {actionLoading === t.id ? '…' : 'Cancel'}
                       </button>
                     )}
                   </td>
@@ -247,7 +267,7 @@ export default function AdminCleanupPage() {
             </div>
             <div className={styles.modalBody}>
               <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Report ID (optional)</label>
+                <label className={styles.formLabel}>Report ID <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
                 <input className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createReportId} onChange={(e) => setCreateReportId(e.target.value)} placeholder="UUID of related report" />
               </div>
               <div className={styles.formGroup}>
@@ -260,12 +280,16 @@ export default function AdminCleanupPage() {
                 </select>
               </div>
               <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Assign to User ID (optional)</label>
-                <input className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createAssignedTo} onChange={(e) => setCreateAssignedTo(e.target.value)} placeholder="UUID of reporter" />
+                <label className={styles.formLabel}>Assign to User ID <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
+                <input className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createAssignedTo} onChange={(e) => setCreateAssignedTo(e.target.value)} placeholder="UUID of reporter to assign" />
               </div>
               <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Notes</label>
-                <textarea className={styles.textarea} value={createNotes} onChange={(e) => setCreateNotes(e.target.value)} placeholder="Instructions for cleanup..." />
+                <label className={styles.formLabel}>Due Date <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
+                <input type="datetime-local" className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createDueAt} onChange={(e) => setCreateDueAt(e.target.value)} />
+              </div>
+              <div className={styles.formGroup}>
+                <label className={styles.formLabel}>Notes / Instructions</label>
+                <textarea className={styles.textarea} value={createNotes} onChange={(e) => setCreateNotes(e.target.value)} placeholder="Instructions for the cleanup crew..." />
               </div>
             </div>
             <div className={styles.modalFooter}>

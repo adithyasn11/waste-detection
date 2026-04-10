@@ -21,20 +21,24 @@ class YOLOService:
                 cls._instance.model = YOLO(model_path)
         return cls._instance
 
+    CONF_THRESHOLD = 0.45  # Higher threshold reduces false positives on non-real-world images
+
     def detect(self, image_path: str):
-        results = self.model(image_path)
+        results = self.model(image_path, conf=self.CONF_THRESHOLD, imgsz=768)
         detections = []
-        
+
         for result in results:
             boxes = result.boxes
             for box in boxes:
+                conf = float(box.conf)
+                if conf < self.CONF_THRESHOLD:
+                    continue
                 c = int(box.cls)
                 class_name = self.model.names[c]
-                conf = float(box.conf)
-                
+
                 # xywhn gives normalized bounding box coordinates [x_center, y_center, width, height]
-                bbox = box.xywhn[0].tolist() 
-                
+                bbox = box.xywhn[0].tolist()
+
                 detections.append({
                     "class_name": class_name,
                     "confidence": conf,

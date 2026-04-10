@@ -139,7 +139,7 @@ async def list_all_reports(
         q = (
             supabase_admin
             .table("reports")
-            .select("id, reporter_id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, flag_reason, estimated_waste_kg, description, created_at")
+            .select("id, reporter_id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, flag_reason, estimated_waste_kg, description, source_type, created_at, detections(class_name, confidence)")
             .order("created_at", desc=True)
         )
         if status:
@@ -148,13 +148,18 @@ async def list_all_reports(
         # Normalize to expected shape
         reports = []
         for r in (resp.data or []):
+            dets = r.pop("detections", None) or []
+            total_objects = len(dets)
+            avg_confidence = round(sum(d["confidence"] for d in dets) / total_objects, 4) if total_objects else None
+            classes = [d["class_name"] for d in dets]
+            primary_class = max(set(classes), key=classes.count) if classes else None
             reports.append({
                 **r,
                 "media_url": r.get("image_url"),
                 "thumbnail_url": r.get("image_url"),
-                "primary_class": None,
-                "avg_confidence": None,
-                "total_objects": 0,
+                "primary_class": primary_class,
+                "avg_confidence": avg_confidence,
+                "total_objects": total_objects,
             })
         return {"reports": reports, "count": len(reports)}
     except Exception as e:
@@ -373,13 +378,19 @@ async def admin_create_cleanup(
 ):
     """Create a new cleanup task."""
     try:
-        # cleanup_tasks columns: id, report_id, assigned_to, status, created_at, completed_at
-        row: dict = {"status": "pending"}
+        row: dict = {
+            "status": "pending",
+            "priority": body.priority or "medium",
+        }
         if body.report_id:
             row["report_id"] = body.report_id
         if body.assigned_to:
             row["assigned_to"] = body.assigned_to
             row["status"] = "assigned"
+        if body.notes:
+            row["notes"] = body.notes
+        if body.due_at:
+            row["due_at"] = body.due_at
 
         resp = supabase_admin.table("cleanup_tasks").insert(row).execute()
         _log_action(admin["id"], "create_cleanup", resp.data[0]["id"] if resp.data else None)

@@ -20,8 +20,8 @@ async def list_cleanup_tasks(
         resp = (
             supabase_admin
             .table("cleanup_tasks")
-            .select("*, reports(id, latitude, longitude, address, severity, image_url)")
-            .neq("status", "completed")
+            .select("id, report_id, assigned_to, status, priority, notes, due_at, created_at, completed_at, proof_image, reports(id, latitude, longitude, address, severity, image_url)")
+            .not_.in_("status", ["completed", "cancelled"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
             .execute()
@@ -44,8 +44,8 @@ async def my_cleanup_tasks(
         resp = (
             supabase_admin
             .table("cleanup_tasks")
-            .select("*, reports(id, latitude, longitude, address, severity, image_url)")
-            .eq("assigned_to", user["id"])
+            .select("id, report_id, assigned_to, status, priority, notes, due_at, created_at, completed_at, proof_image, reports(id, latitude, longitude, address, severity, image_url)")
+            .eq("assigned_to", user.id)
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
             .execute()
@@ -75,15 +75,15 @@ async def accept_task(task_id: str, user: dict = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="Cleanup task not found")
 
         task = task_resp.data
-        if task["status"] not in ("assigned",):
-            raise HTTPException(status_code=400, detail="Task is not in 'assigned' state")
-        if task["assigned_to"] and task["assigned_to"] != user["id"]:
+        if task["status"] not in ("pending", "assigned"):
+            raise HTTPException(status_code=400, detail="Task cannot be accepted in its current state")
+        if task["assigned_to"] and task["assigned_to"] != user.id:
             raise HTTPException(status_code=403, detail="This task is assigned to someone else")
 
         update_resp = (
             supabase_admin
             .table("cleanup_tasks")
-            .update({"status": "in_progress", "assigned_to": user["id"]})
+            .update({"status": "in_progress", "assigned_to": user.id})
             .eq("id", task_id)
             .execute()
         )
@@ -120,7 +120,7 @@ async def complete_task(
         task = task_resp.data
         if task["status"] != "in_progress":
             raise HTTPException(status_code=400, detail="Task must be in_progress to complete")
-        if task["assigned_to"] != user["id"]:
+        if task["assigned_to"] != user.id:
             raise HTTPException(status_code=403, detail="You are not assigned to this task")
 
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -145,7 +145,7 @@ async def complete_task(
                 supabase_admin
                 .table("analytics")
                 .select("cleanups_completed")
-                .eq("user_id", user["id"])
+                .eq("user_id", user.id)
                 .single()
                 .execute()
             )
@@ -153,7 +153,7 @@ async def complete_task(
                 current = analytics_resp.data.get("cleanups_completed", 0) or 0
                 supabase_admin.table("analytics").update(
                     {"cleanups_completed": current + 1}
-                ).eq("user_id", user["id"]).execute()
+                ).eq("user_id", user.id).execute()
         except Exception:
             pass
 

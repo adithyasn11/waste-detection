@@ -1,10 +1,889 @@
 'use client';
 
-export default function CampaignsPage() {
+import { useEffect, useState, useCallback } from 'react';
+import { getCsrfToken } from '@/lib/auth-utils';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface Campaign {
+  id: string;
+  name: string;
+  description: string | null;
+  banner_url: string | null;
+  area_name: string | null;
+  starts_at: string;
+  ends_at: string;
+  status: 'upcoming' | 'active' | 'completed' | 'cancelled';
+  total_participants: number;
+  total_reports: number;
+  total_waste_kg: number;
+  total_cleanups: number;
+  created_at: string;
+  created_by: string;
+  participant_count: number;
+  is_joined: boolean;
+  is_owner: boolean;
+}
+
+interface CreateForm {
+  name: string;
+  description: string;
+  area_name: string;
+  banner_url: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const SPIN = `@keyframes _cspin { to { transform: rotate(360deg); } }
+@keyframes _pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }`;
+
+const STATUS_CFG = {
+  upcoming:  { bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
+  active:    { bg: 'rgba(52,211,153,0.1)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
+  completed: { bg: 'rgba(148,163,184,0.1)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
+  cancelled: { bg: 'rgba(220,38,38,0.1)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
+} as const;
+
+const TABS = [
+  { value: 'all',      label: 'All Campaigns' },
+  { value: 'active',   label: 'Active' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'mine',     label: 'My Campaigns' },
+  { value: 'past',     label: 'Past' },
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtDate(d: string) {
+  return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function countdown(target: string): string {
+  const diff = new Date(target).getTime() - Date.now();
+  if (diff <= 0) return 'Now';
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  if (d > 0) return `${d}d ${h}h`;
+  const m = Math.floor((diff % 3600000) / 60000);
+  return `${h}h ${m}m`;
+}
+
+function toLocalDatetimeInput(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function localInputToISO(val: string) {
+  return new Date(val).toISOString();
+}
+
+// ─── Small components ─────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: Campaign['status'] }) {
+  const c = STATUS_CFG[status] ?? STATUS_CFG.upcoming;
   return (
-    <div style={{ padding: '36px' }}>
-      <h1 style={{ color: 'var(--col-text)', marginBottom: '8px', fontSize: '1.4rem', fontWeight: 700, letterSpacing: '-0.02em' }}>Campaigns</h1>
-      <p style={{ color: 'var(--col-text-muted)', fontSize: '0.85rem' }}>Campaign browser — coming in Phase 7.</p>
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 20, fontSize: '0.63rem', fontWeight: 700,
+      textTransform: 'uppercase', letterSpacing: '0.08em',
+      background: c.bg, color: c.text, border: `1px solid ${c.border}`,
+    }}>
+      <span style={{ width: 5, height: 5, borderRadius: '50%', background: c.text }} />
+      {c.label}
+    </span>
+  );
+}
+
+function Spinner({ color = '#c8a96e' }: { color?: string }) {
+  return (
+    <div style={{
+      width: 13, height: 13,
+      border: `2px solid ${color}33`,
+      borderTopColor: color,
+      borderRadius: '50%',
+      animation: '_cspin 0.7s linear infinite',
+    }} />
+  );
+}
+
+// ─── Create / Edit modal ──────────────────────────────────────────────────────
+
+function CampaignFormModal({
+  initial,
+  onClose,
+  onSave,
+}: {
+  initial?: Campaign;
+  onClose: () => void;
+  onSave: (campaign: Campaign) => void;
+}) {
+  const isEdit = !!initial;
+  const [form, setForm] = useState<CreateForm>({
+    name:        initial?.name ?? '',
+    description: initial?.description ?? '',
+    area_name:   initial?.area_name ?? '',
+    banner_url:  initial?.banner_url ?? '',
+    starts_at:   initial ? toLocalDatetimeInput(initial.starts_at) : '',
+    ends_at:     initial ? toLocalDatetimeInput(initial.ends_at)   : '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError]   = useState('');
+
+  const set = (key: keyof CreateForm, val: string) =>
+    setForm(prev => ({ ...prev, [key]: val }));
+
+  const handleSubmit = async () => {
+    if (!form.name.trim())      return setError('Campaign name is required');
+    if (!form.starts_at)        return setError('Start date is required');
+    if (!form.ends_at)          return setError('End date is required');
+    if (new Date(form.ends_at) <= new Date(form.starts_at))
+      return setError('End date must be after start date');
+
+    setSaving(true);
+    setError('');
+    try {
+      const csrf = getCsrfToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (csrf) headers['X-CSRF-Token'] = csrf;
+
+      const body = {
+        name:        form.name.trim(),
+        description: form.description.trim() || null,
+        area_name:   form.area_name.trim()   || null,
+        banner_url:  form.banner_url.trim()  || null,
+        starts_at:   localInputToISO(form.starts_at),
+        ends_at:     localInputToISO(form.ends_at),
+      };
+
+      const url    = isEdit ? `/api/campaigns/${initial!.id}` : '/api/campaigns';
+      const method = isEdit ? 'PUT' : 'POST';
+
+      const res = await fetch(url, { method, credentials: 'include', headers, body: JSON.stringify(body) });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({ detail: 'Save failed' }));
+        throw new Error(j.detail || 'Save failed');
+      }
+      const data = await res.json();
+      onSave(data.campaign);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%', boxSizing: 'border-box',
+    padding: '9px 12px', borderRadius: 7,
+    border: '1px solid var(--col-border)', background: 'var(--col-surface)',
+    color: 'var(--col-text)', fontSize: '0.83rem', outline: 'none',
+    fontFamily: 'Inter, sans-serif',
+  };
+  const labelStyle: React.CSSProperties = {
+    display: 'block', fontSize: '0.7rem', fontWeight: 700,
+    color: 'var(--col-text-muted)', marginBottom: 6,
+    textTransform: 'uppercase', letterSpacing: '0.06em',
+  };
+
+  return (
+    <div
+      onClick={() => !saving && onClose()}
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.72)',
+        backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center',
+        justifyContent: 'center', zIndex: 1000, padding: 20,
+      }}
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: 'var(--col-card)', border: '1px solid var(--col-border)',
+          borderRadius: 14, width: '100%', maxWidth: 520,
+          maxHeight: '90vh', overflowY: 'auto', padding: '28px 28px 24px',
+        }}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
+          <div>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--col-text)', marginBottom: 3 }}>
+              {isEdit ? 'Edit Campaign' : 'Create Campaign'}
+            </h3>
+            <p style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>
+              {isEdit ? 'Update your campaign details' : 'Organise a community cleanup event'}
+            </p>
+          </div>
+          <button onClick={onClose} disabled={saving}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--col-text-muted)', padding: 4 }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        {/* Fields */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div>
+            <label style={labelStyle}>Campaign Name *</label>
+            <input style={inputStyle} placeholder="e.g. River Cleanup Drive 2026"
+              value={form.name} onChange={e => set('name', e.target.value)} />
+          </div>
+
+          <div>
+            <label style={labelStyle}>Description</label>
+            <textarea
+              rows={3}
+              style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.5 }}
+              placeholder="What is this campaign about? What will participants do?"
+              value={form.description}
+              onChange={e => set('description', e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle}>Target Area / Location Name</label>
+            <input style={inputStyle} placeholder="e.g. Versova Beach, Mumbai"
+              value={form.area_name} onChange={e => set('area_name', e.target.value)} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label style={labelStyle}>Start Date & Time *</label>
+              <input type="datetime-local" style={inputStyle}
+                value={form.starts_at} onChange={e => set('starts_at', e.target.value)} />
+            </div>
+            <div>
+              <label style={labelStyle}>End Date & Time *</label>
+              <input type="datetime-local" style={inputStyle}
+                value={form.ends_at} onChange={e => set('ends_at', e.target.value)} />
+            </div>
+          </div>
+
+          <div>
+            <label style={labelStyle}>Banner Image URL <span style={{ fontWeight: 400, textTransform: 'none' }}>(optional)</span></label>
+            <input style={inputStyle} type="url" placeholder="https://…/banner.jpg"
+              value={form.banner_url} onChange={e => set('banner_url', e.target.value)} />
+            {form.banner_url.trim() && (
+              <img
+                src={form.banner_url.trim()} alt="Banner preview"
+                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                style={{ marginTop: 8, width: '100%', height: 100, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--col-border)' }}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <div style={{ marginTop: 16, padding: '10px 14px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.2)', borderRadius: 7, color: '#f87171', fontSize: '0.8rem' }}>
+            {error}
+          </div>
+        )}
+
+        {/* Actions */}
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 24 }}>
+          <button onClick={onClose} disabled={saving}
+            style={{
+              padding: '8px 20px', borderRadius: 7, border: '1px solid var(--col-border)',
+              background: 'transparent', color: 'var(--col-text-muted)',
+              fontSize: '0.82rem', fontWeight: 600, cursor: saving ? 'not-allowed' : 'pointer',
+            }}>
+            Cancel
+          </button>
+          <button onClick={handleSubmit} disabled={saving}
+            style={{
+              padding: '8px 22px', borderRadius: 7, border: 'none',
+              background: saving ? 'rgba(200,169,110,0.15)' : 'rgba(200,169,110,0.2)',
+              color: '#c8a96e', fontSize: '0.82rem', fontWeight: 700,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              display: 'flex', alignItems: 'center', gap: 8, opacity: saving ? 0.7 : 1,
+            }}>
+            {saving ? <Spinner /> : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            )}
+            {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Participants modal ────────────────────────────────────────────────────────
+
+function ParticipantsModal({ campaign, onClose }: { campaign: Campaign; onClose: () => void }) {
+  const [participants, setParticipants] = useState<{user_id:string;joined_at:string;reports_submitted:number;users:{full_name:string|null;email:string|null}}[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
+
+  useEffect(() => {
+    fetch(`/api/campaigns/${campaign.id}/participants`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : r.json().then(j => { throw new Error(j.detail); }))
+      .then(d => setParticipants(d.participants || []))
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [campaign.id]);
+
+  return (
+    <div onClick={onClose}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
+      <div onClick={e => e.stopPropagation()}
+        style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 14, width: '100%', maxWidth: 480, maxHeight: '80vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ padding: '20px 24px 16px', borderBottom: '1px solid var(--col-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontWeight: 700, color: 'var(--col-text)', fontSize: '0.95rem' }}>Participants</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', marginTop: 2 }}>{campaign.name}</div>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--col-text-muted)' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div style={{ overflowY: 'auto', flex: 1, padding: '12px 24px 20px' }}>
+          {loading && <div style={{ textAlign: 'center', padding: '24px', color: 'var(--col-text-muted)', fontSize: '0.83rem' }}>Loading…</div>}
+          {error   && <div style={{ color: '#f87171', fontSize: '0.8rem', padding: '12px 0' }}>{error}</div>}
+          {!loading && !error && participants.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--col-text-muted)', fontSize: '0.83rem' }}>No participants yet.</div>
+          )}
+          {participants.map((p, i) => (
+            <div key={p.user_id} style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              padding: '10px 0', borderBottom: i < participants.length - 1 ? '1px solid var(--col-border)' : 'none',
+            }}>
+              <div>
+                <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--col-text)' }}>
+                  {p.users?.full_name || 'Anonymous'}
+                </div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--col-text-muted)' }}>
+                  Joined {fmtDate(p.joined_at)}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#c8a96e' }}>{p.reports_submitted}</div>
+                <div style={{ fontSize: '0.63rem', color: 'var(--col-text-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>reports</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Campaign Card ────────────────────────────────────────────────────────────
+
+function CampaignCard({
+  campaign,
+  onJoin,
+  onLeave,
+  onEdit,
+  onClose: onCloseCampaign,
+  onViewParticipants,
+  actionLoading,
+}: {
+  campaign: Campaign;
+  onJoin: (id: string) => void;
+  onLeave: (id: string) => void;
+  onEdit: (c: Campaign) => void;
+  onClose: (id: string) => void;
+  onViewParticipants: (c: Campaign) => void;
+  actionLoading: string | null;
+}) {
+  const isLoading   = actionLoading === campaign.id;
+  const isOwner     = campaign.is_owner;
+  const isActive    = campaign.status === 'active';
+  const isCompleted = campaign.status === 'completed';
+  const isCancelled = campaign.status === 'cancelled';
+  const canJoin     = !campaign.is_joined && !isOwner && !isCompleted && !isCancelled;
+  const canLeave    = campaign.is_joined && campaign.status === 'upcoming';
+  const canEdit     = isOwner && !isCompleted && !isCancelled;
+  const canClose    = isOwner && (campaign.status === 'upcoming' || isActive);
+
+  return (
+    <div style={{
+      background: 'var(--col-card)',
+      border: `1px solid ${isActive && campaign.is_joined ? 'rgba(52,211,153,0.3)' : isOwner ? 'rgba(200,169,110,0.2)' : 'var(--col-border)'}`,
+      borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+    }}>
+      {/* Banner */}
+      {campaign.banner_url ? (
+        <div style={{ height: 100, overflow: 'hidden', position: 'relative' }}>
+          <img src={campaign.banner_url} alt={campaign.name}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            onError={e => { (e.target as HTMLImageElement).parentElement!.style.display = 'none'; }} />
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom,transparent 40%,rgba(0,0,0,0.55))' }} />
+          {isOwner && (
+            <span style={{
+              position: 'absolute', top: 8, right: 8,
+              padding: '2px 8px', borderRadius: 12,
+              background: 'rgba(200,169,110,0.9)', color: '#000',
+              fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
+            }}>Your Campaign</span>
+          )}
+        </div>
+      ) : (
+        <div style={{
+          height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '0 16px',
+          background: isOwner
+            ? 'linear-gradient(135deg,rgba(200,169,110,0.08),rgba(200,169,110,0.03))'
+            : isActive
+              ? 'linear-gradient(135deg,rgba(52,211,153,0.06),rgba(16,185,129,0.02))'
+              : 'linear-gradient(135deg,rgba(255,255,255,0.03),transparent)',
+        }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2}
+            strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.15 }}>
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+          </svg>
+          {isOwner && (
+            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#c8a96e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Your Campaign
+            </span>
+          )}
+        </div>
+      )}
+
+      <div style={{ padding: '14px 16px', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Title row */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, justifyContent: 'space-between' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--col-text)', lineHeight: 1.3, marginBottom: 3 }}>
+              {campaign.name}
+            </div>
+            {campaign.area_name && (
+              <div style={{ fontSize: '0.7rem', color: 'var(--col-text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
+                </svg>
+                {campaign.area_name}
+              </div>
+            )}
+          </div>
+          <StatusBadge status={campaign.status} />
+        </div>
+
+        {/* Description */}
+        {campaign.description && (
+          <p style={{
+            fontSize: '0.76rem', color: 'var(--col-text-muted)', lineHeight: 1.55, margin: 0,
+            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          }}>
+            {campaign.description}
+          </p>
+        )}
+
+        {/* Dates */}
+        <div style={{ display: 'flex', gap: 14, fontSize: '0.7rem', flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Start</div>
+            <div style={{ color: 'var(--col-text)', fontWeight: 500, marginTop: 1 }}>{fmtDate(campaign.starts_at)}</div>
+          </div>
+          <div>
+            <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>End</div>
+            <div style={{ color: 'var(--col-text)', fontWeight: 500, marginTop: 1 }}>{fmtDate(campaign.ends_at)}</div>
+          </div>
+          {campaign.status === 'upcoming' && (
+            <div style={{ marginLeft: 'auto' }}>
+              <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Starts in</div>
+              <div style={{ color: '#60a5fa', fontWeight: 700, marginTop: 1 }}>{countdown(campaign.starts_at)}</div>
+            </div>
+          )}
+          {isActive && (
+            <div style={{ marginLeft: 'auto' }}>
+              <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ends in</div>
+              <div style={{ color: '#34d399', fontWeight: 700, marginTop: 1 }}>{countdown(campaign.ends_at)}</div>
+            </div>
+          )}
+        </div>
+
+        {/* Stats */}
+        <div style={{
+          display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6,
+          padding: '9px 10px', background: 'var(--col-surface)',
+          borderRadius: 8, border: '1px solid var(--col-border)',
+        }}>
+          {[
+            { label: 'Joined',    value: campaign.participant_count },
+            { label: 'Reports',   value: campaign.total_reports },
+            { label: 'Cleanups',  value: campaign.total_cleanups },
+          ].map(s => (
+            <div key={s.label} style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--col-text)', lineHeight: 1 }}>{s.value}</div>
+              <div style={{ fontSize: '0.58rem', color: 'var(--col-text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginTop: 2 }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* You're registered */}
+        {campaign.is_joined && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px',
+            background: 'rgba(200,169,110,0.07)', border: '1px solid rgba(200,169,110,0.18)',
+            borderRadius: 6, fontSize: '0.7rem', color: '#c8a96e', fontWeight: 600,
+          }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            You&apos;re registered
+          </div>
+        )}
+
+        {/* Actions */}
+        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 2 }}>
+          {/* Join */}
+          {canJoin && (
+            <button disabled={isLoading} onClick={() => onJoin(campaign.id)} style={{
+              flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7, border: 'none',
+              background: isActive ? 'rgba(52,211,153,0.15)' : 'rgba(200,169,110,0.15)',
+              color: isActive ? '#34d399' : '#c8a96e',
+              fontSize: '0.78rem', fontWeight: 700, cursor: isLoading ? 'not-allowed' : 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              opacity: isLoading ? 0.6 : 1,
+            }}>
+              {isLoading ? <Spinner color={isActive ? '#34d399' : '#c8a96e'} /> : (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
+                  <line x1="19" y1="8" x2="19" y2="14" /><line x1="16" y1="11" x2="22" y2="11" />
+                </svg>
+              )}
+              {isActive ? 'Join Now' : 'Register'}
+            </button>
+          )}
+
+          {/* Participating badge */}
+          {campaign.is_joined && isActive && (
+            <div style={{
+              flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7,
+              background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)',
+              color: '#34d399', fontSize: '0.75rem', fontWeight: 600,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34d399', animation: '_pulse 2s infinite' }} />
+              Participating
+            </div>
+          )}
+
+          {/* Leave */}
+          {canLeave && (
+            <button disabled={isLoading} onClick={() => onLeave(campaign.id)} style={{
+              padding: '7px 12px', borderRadius: 7,
+              border: '1px solid rgba(148,163,184,0.2)', background: 'transparent',
+              color: 'var(--col-text-muted)', fontSize: '0.75rem', fontWeight: 600,
+              cursor: isLoading ? 'not-allowed' : 'pointer', opacity: isLoading ? 0.6 : 1,
+            }}>
+              Leave
+            </button>
+          )}
+
+          {/* Owner actions */}
+          {isOwner && (
+            <>
+              <button onClick={() => onViewParticipants(campaign)} style={{
+                padding: '7px 12px', borderRadius: 7,
+                border: '1px solid rgba(96,165,250,0.2)', background: 'rgba(96,165,250,0.07)',
+                color: '#60a5fa', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                display: 'flex', alignItems: 'center', gap: 5,
+              }}>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
+                </svg>
+                {campaign.participant_count}
+              </button>
+
+              {canEdit && (
+                <button onClick={() => onEdit(campaign)} style={{
+                  padding: '7px 12px', borderRadius: 7,
+                  border: '1px solid rgba(200,169,110,0.2)', background: 'rgba(200,169,110,0.07)',
+                  color: '#c8a96e', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                }}>
+                  Edit
+                </button>
+              )}
+
+              {canClose && (
+                <button disabled={isLoading} onClick={() => onCloseCampaign(campaign.id)} style={{
+                  padding: '7px 12px', borderRadius: 7,
+                  border: '1px solid rgba(148,163,184,0.2)', background: 'transparent',
+                  color: 'var(--col-text-muted)', fontSize: '0.75rem', fontWeight: 600,
+                  cursor: isLoading ? 'not-allowed' : 'pointer', opacity: isLoading ? 0.6 : 1,
+                }}>
+                  {isLoading ? <Spinner /> : 'Close'}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function CampaignsPage() {
+  const [campaigns, setCampaigns]         = useState<Campaign[]>([]);
+  const [tab, setTab]                     = useState('all');
+  const [loading, setLoading]             = useState(true);
+  const [error, setError]                 = useState('');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError]     = useState<Record<string, string>>({});
+  const [actionSuccess, setActionSuccess] = useState<Record<string, string>>({});
+  const [showCreate, setShowCreate]       = useState(false);
+  const [editTarget, setEditTarget]       = useState<Campaign | null>(null);
+  const [viewParticipants, setViewParticipants] = useState<Campaign | null>(null);
+
+  const fetchCampaigns = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      let url: string;
+      if (tab === 'mine') {
+        url = '/api/campaigns/mine';
+      } else if (tab === 'past') {
+        url = '/api/campaigns?status=completed&limit=50';
+      } else if (tab === 'all') {
+        url = '/api/campaigns?limit=50';
+      } else {
+        url = `/api/campaigns?status=${tab}&limit=50`;
+      }
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setCampaigns(data.campaigns || []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load campaigns');
+    } finally {
+      setLoading(false);
+    }
+  }, [tab]);
+
+  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+
+  // ── Action helpers ────────────────────────────────────────────────────────
+
+  const doAction = async (id: string, fn: () => Promise<void>) => {
+    setActionLoading(id);
+    setActionError(prev  => { const n = { ...prev }; delete n[id]; return n; });
+    setActionSuccess(prev => { const n = { ...prev }; delete n[id]; return n; });
+    try { await fn(); }
+    catch (e) { setActionError(prev => ({ ...prev, [id]: e instanceof Error ? e.message : 'Failed' })); }
+    finally   { setActionLoading(null); }
+  };
+
+  const handleJoin = (id: string) => doAction(id, async () => {
+    const csrf = getCsrfToken();
+    const res  = await fetch(`/api/campaigns/${id}/join`, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Failed to join');
+    setCampaigns(prev => prev.map(c => c.id === id ? { ...c, is_joined: true, participant_count: c.participant_count + 1 } : c));
+    setActionSuccess(prev => ({ ...prev, [id]: 'Joined successfully!' }));
+    setTimeout(() => setActionSuccess(prev => { const n = { ...prev }; delete n[id]; return n; }), 3000);
+  });
+
+  const handleLeave = (id: string) => doAction(id, async () => {
+    const csrf = getCsrfToken();
+    const res  = await fetch(`/api/campaigns/${id}/leave`, {
+      method: 'DELETE', credentials: 'include',
+      headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Failed to leave');
+    setCampaigns(prev => prev.map(c => c.id === id ? { ...c, is_joined: false, participant_count: Math.max(0, c.participant_count - 1) } : c));
+  });
+
+  const handleClose = (id: string) => {
+    if (!confirm('Mark this campaign as completed? This cannot be undone.')) return;
+    doAction(id, async () => {
+      const csrf = getCsrfToken();
+      const res  = await fetch(`/api/campaigns/${id}/close`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Failed to close');
+      const data = await res.json();
+      setCampaigns(prev => prev.map(c => c.id === id ? { ...c, ...data.campaign, is_owner: true } : c));
+    });
+  };
+
+  const handleSaved = (saved: Campaign) => {
+    setShowCreate(false);
+    setEditTarget(null);
+    // Reload to get enriched data
+    fetchCampaigns();
+  };
+
+  // Stats
+  const stats = {
+    active:   campaigns.filter(c => c.status === 'active').length,
+    upcoming: campaigns.filter(c => c.status === 'upcoming').length,
+    joined:   campaigns.filter(c => c.is_joined).length,
+    mine:     campaigns.filter(c => c.is_owner).length,
+  };
+
+  return (
+    <div style={{ padding: '32px 36px', maxWidth: 1100, fontFamily: 'Inter, sans-serif' }}>
+      <style>{SPIN}</style>
+
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+            Cleanup Campaigns
+          </h1>
+          <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>
+            Organise and join community cleanup events — track collective impact together
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCreate(true)}
+          style={{
+            padding: '9px 20px', borderRadius: 8, border: 'none',
+            background: 'rgba(200,169,110,0.18)', color: '#c8a96e',
+            fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          Create Campaign
+        </button>
+      </div>
+
+      {/* Stats */}
+      {!loading && campaigns.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 24 }}>
+          {[
+            { label: 'Active',    value: stats.active,   color: '#34d399' },
+            { label: 'Upcoming',  value: stats.upcoming, color: '#60a5fa' },
+            { label: 'Joined',    value: stats.joined,   color: '#c8a96e' },
+            { label: 'Created',   value: stats.mine,     color: '#a78bfa' },
+          ].map(s => (
+            <div key={s.label} style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 8, padding: '14px 18px' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: s.color, lineHeight: 1, marginBottom: 4 }}>{s.value}</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 600 }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div style={{ padding: '12px 16px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 6, color: '#f87171', fontSize: '0.82rem', marginBottom: 20 }}>
+          {error}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+        {TABS.map(t => (
+          <button key={t.value} onClick={() => setTab(t.value)} style={{
+            padding: '5px 16px', borderRadius: 6, border: '1px solid',
+            fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
+            borderColor: tab === t.value ? 'rgba(200,169,110,0.5)' : 'var(--col-border)',
+            background: tab === t.value ? 'rgba(200,169,110,0.1)' : 'transparent',
+            color: tab === t.value ? '#c8a96e' : 'var(--col-text-muted)',
+          }}>
+            {t.label}
+          </button>
+        ))}
+        <button onClick={fetchCampaigns} style={{
+          marginLeft: 'auto', padding: '5px 14px', borderRadius: 6,
+          border: '1px solid var(--col-border)', background: 'transparent',
+          color: 'var(--col-text-muted)', fontSize: '0.78rem', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', gap: 6,
+        }}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+            <polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      {/* Loading */}
+      {loading && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--col-text-muted)', fontSize: '0.85rem', padding: '40px 0' }}>
+          <Spinner /> Loading campaigns…
+        </div>
+      )}
+
+      {/* Empty */}
+      {!loading && !error && campaigns.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '60px 24px', color: 'var(--col-text-muted)' }}>
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2}
+            strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.18, margin: '0 auto 16px', display: 'block' }}>
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+          </svg>
+          <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--col-text)', marginBottom: 6 }}>
+            {tab === 'mine' ? 'No campaigns created yet' : 'No campaigns found'}
+          </p>
+          <p style={{ fontSize: '0.8rem', marginBottom: 20 }}>
+            {tab === 'mine'
+              ? 'Create your first campaign to organise a community cleanup.'
+              : tab === 'all'
+                ? 'No campaigns have been created yet.'
+                : `No ${tab} campaigns right now.`}
+          </p>
+          {(tab === 'mine' || tab === 'all') && (
+            <button onClick={() => setShowCreate(true)} style={{
+              padding: '8px 20px', borderRadius: 7, border: 'none',
+              background: 'rgba(200,169,110,0.18)', color: '#c8a96e',
+              fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
+            }}>
+              Create Campaign
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Campaign grid */}
+      {!loading && campaigns.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))', gap: 16 }}>
+          {campaigns.map(c => (
+            <div key={c.id}>
+              {(actionError[c.id] || actionSuccess[c.id]) && (
+                <div style={{
+                  marginBottom: 6, padding: '7px 12px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 600,
+                  background: actionError[c.id] ? 'rgba(220,38,38,0.08)' : 'rgba(52,211,153,0.08)',
+                  border: `1px solid ${actionError[c.id] ? 'rgba(220,38,38,0.2)' : 'rgba(52,211,153,0.2)'}`,
+                  color: actionError[c.id] ? '#f87171' : '#34d399',
+                }}>
+                  {actionError[c.id] || actionSuccess[c.id]}
+                </div>
+              )}
+              <CampaignCard
+                campaign={c}
+                onJoin={handleJoin}
+                onLeave={handleLeave}
+                onEdit={setEditTarget}
+                onClose={handleClose}
+                onViewParticipants={setViewParticipants}
+                actionLoading={actionLoading}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Create modal */}
+      {showCreate && (
+        <CampaignFormModal onClose={() => setShowCreate(false)} onSave={handleSaved} />
+      )}
+
+      {/* Edit modal */}
+      {editTarget && (
+        <CampaignFormModal initial={editTarget} onClose={() => setEditTarget(null)} onSave={handleSaved} />
+      )}
+
+      {/* Participants modal */}
+      {viewParticipants && (
+        <ParticipantsModal campaign={viewParticipants} onClose={() => setViewParticipants(null)} />
+      )}
     </div>
   );
 }

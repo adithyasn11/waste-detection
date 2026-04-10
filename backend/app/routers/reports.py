@@ -42,7 +42,7 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
         "description": report.description,
         "severity": report.severity,
         "estimated_waste_kg": None,
-        "status": "pending",
+        "status": "approved",
         "city": report.city,
         "state": report.state,
         "country": report.country,
@@ -84,9 +84,9 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
             "latitude": report.latitude,
             "longitude": report.longitude,
             "severity": report.severity,
-            "primary_class": None,
+            "primary_class": report.primary_class,
             "thumbnail_url": report.thumbnail_url or report.media_url,
-            "total_objects": 0,
+            "total_objects": report.total_objects,
         }).execute()
     except Exception:
         # Map pin failure is non-fatal
@@ -214,8 +214,8 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
         res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user["id"]).single().execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Report not found")
-        if res.data["status"] != "pending":
-            raise HTTPException(status_code=400, detail="Only pending reports can be edited")
+        if res.data["status"] == "rejected":
+            raise HTTPException(status_code=400, detail="Rejected reports cannot be edited")
     except HTTPException:
         raise
     except Exception as e:
@@ -245,8 +245,8 @@ async def delete_my_report(report_id: str, user=Depends(require_role("reporter",
         res = supabase.table("reports").select("id, status, reporter_id").eq("id", report_id).eq("reporter_id", user["id"]).single().execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Report not found")
-        if res.data["status"] not in ("pending", "rejected"):
-            raise HTTPException(status_code=400, detail="Only pending or rejected reports can be deleted")
+        if res.data["status"] == "flagged":
+            raise HTTPException(status_code=400, detail="Flagged reports cannot be deleted")
     except HTTPException:
         raise
     except Exception as e:

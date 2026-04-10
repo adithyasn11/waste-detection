@@ -144,5 +144,6 @@ export default function proxy(request: NextRequest) {
 }
 
 export const proxyConfig = {
-  matcher: ['/((?!api|_next|favicon\\.ico|.*\\..*).*)',],
+  // Exclude: api routes, Next.js internals, static files, uploads
+  matcher: ['/((?!api|_next|uploads|favicon\\.ico|.*\\..*).*)',],
 };

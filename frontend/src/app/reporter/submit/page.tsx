@@ -40,7 +40,73 @@ export default function SubmitPage() {
     image_url: string;
     summary: { total_objects: number; primary_class: string | null; avg_confidence: number };
   } | null>(null);
+  const [coords, setCoords]           = useState<{ lat: number; lng: number } | null>(null);
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [locationError, setLocationError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Acquire highest-accuracy location on mount using watchPosition.
+  // watchPosition keeps refining the position as the GPS locks in —
+  // we stop watching once accuracy is ≤ 20 m, or after 15 s take the best we have.
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by your browser. Cannot submit without a location.');
+      return;
+    }
+
+    let watchId: number | null = null;
+    let bestAccuracy = Infinity;
+    let settled = false;
+
+    const stopWatch = () => {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    };
+
+    // After 15 s, stop refining and keep whatever best position we have
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        stopWatch();
+      }
+    }, 15000);
+
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        // Keep updating with the most accurate fix
+        if (accuracy < bestAccuracy) {
+          bestAccuracy = accuracy;
+          setCoords({ lat: latitude, lng: longitude });
+          setLocationAccuracy(Math.round(accuracy));
+          setLocationError('');
+        }
+        // Stop once accuracy is within 20 m (good GPS fix)
+        if (accuracy <= 20 && !settled) {
+          settled = true;
+          clearTimeout(timeout);
+          stopWatch();
+        }
+      },
+      (err) => {
+        clearTimeout(timeout);
+        stopWatch();
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError('Location permission denied. Please allow location access in your browser settings to submit a report.');
+        } else {
+          setLocationError('Unable to determine your location. Please check device GPS or browser settings.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+
+    return () => {
+      clearTimeout(timeout);
+      stopWatch();
+    };
+  }, []);
 
   useEffect(() => {
     return () => { if (preview) URL.revokeObjectURL(preview); };
@@ -81,14 +147,12 @@ export default function SubmitPage() {
 
   const handleSubmit = async () => {
     if (!detectResult || !file) return;
+    if (!coords) {
+      setStatus('Cannot submit: your location could not be determined. Please allow location access and try again.');
+      return;
+    }
     setLoading(true); setStatus('Saving report…');
-    let latitude = 12.9716, longitude = 77.5946;
-    try {
-      const pos = await new Promise<GeolocationPosition>((res, rej) =>
-        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 4000 })
-      );
-      latitude = pos.coords.latitude; longitude = pos.coords.longitude;
-    } catch { /* use default */ }
+    const { lat: latitude, lng: longitude } = coords;
     try {
       const res = await fetch(`${API_URL}/reports/submit`, {
         method: 'POST',
@@ -137,6 +201,43 @@ export default function SubmitPage() {
         </p>
       </div>
 
+      {/* Location status banner */}
+      {locationError ? (
+        <div style={{
+          marginBottom: 20, padding: '10px 14px', borderRadius: 6,
+          background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.25)',
+          color: '#f87171', fontSize: '0.8rem', display: 'flex', gap: 8, alignItems: 'flex-start',
+        }}>
+          <span style={{ fontWeight: 700, lineHeight: 1.4 }}>✕</span>
+          <span>{locationError}</span>
+        </div>
+      ) : coords ? (
+        <div style={{
+          marginBottom: 20, padding: '8px 14px', borderRadius: 6,
+          background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)',
+          color: '#4ade80', fontSize: '0.78rem', display: 'flex', gap: 8, alignItems: 'center',
+        }}>
+          <span>✓</span>
+          <span>
+            Location locked — {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}
+            {locationAccuracy !== null && (
+              <span style={{ marginLeft: 8, opacity: 0.7, color: locationAccuracy <= 20 ? '#4ade80' : '#fbbf24' }}>
+                (±{locationAccuracy} m{locationAccuracy <= 20 ? ' · high accuracy' : ' · refining…'})
+              </span>
+            )}
+          </span>
+        </div>
+      ) : (
+        <div style={{
+          marginBottom: 20, padding: '8px 14px', borderRadius: 6,
+          background: 'rgba(255,255,255,0.03)', border: '1px solid var(--col-border)',
+          color: 'var(--col-text-muted)', fontSize: '0.78rem', display: 'flex', gap: 8, alignItems: 'center',
+        }}>
+          <span style={{ opacity: 0.6 }}>⏳</span>
+          <span>Acquiring your location…</span>
+        </div>
+      )}
+
       {/* Step indicator */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 28 }}>
         {(['upload','review','done'] as const).map((s, i) => (
@@ -171,6 +272,9 @@ export default function SubmitPage() {
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--col-text)', marginBottom: 4 }}>Click to upload an image</div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--col-text-dim)' }}>JPG, PNG, WEBP up to 20MB</div>
+                <div style={{ fontSize: '0.72rem', color: 'rgba(251,191,36,0.7)', marginTop: 6 }}>
+                  Use real field photos only — screenshots or web images give inaccurate results
+                </div>
               </div>
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} style={{ display: 'none' }} />
             </label>
@@ -182,8 +286,13 @@ export default function SubmitPage() {
               <div style={{ fontSize: '0.78rem', color: 'var(--col-text-dim)' }}>{file?.name}</div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={reset} style={btnGhost}>Clear</button>
-                <button onClick={handleDetect} disabled={loading} style={btnPrimary}>
-                  {loading ? 'Detecting…' : 'Run AI Detection →'}
+                <button
+                  onClick={handleDetect}
+                  disabled={loading || !!locationError || !coords}
+                  style={{ ...btnPrimary, opacity: (loading || !!locationError || !coords) ? 0.5 : 1 }}
+                  title={locationError || (!coords ? 'Waiting for location…' : undefined)}
+                >
+                  {loading ? 'Detecting…' : !coords && !locationError ? 'Getting location…' : 'Run AI Detection →'}
                 </button>
               </div>
             </>
@@ -209,19 +318,33 @@ export default function SubmitPage() {
             {detections.length === 0 ? (
               <p style={{ fontSize: '0.8rem', color: 'var(--col-text-dim)' }}>No waste detected in this image.</p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {detections.slice(0, 6).map((d, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--col-text)' }}>{CLASS_LABEL[d.class_name] || d.class_name.replace(/_/g, ' ')}</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 60, height: 4, borderRadius: 2, background: 'var(--col-border)', overflow: 'hidden' }}>
-                        <div style={{ width: `${Math.round(d.confidence * 100)}%`, height: '100%', background: 'var(--col-primary)', borderRadius: 2 }} />
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', minWidth: 30, textAlign: 'right' }}>{Math.round(d.confidence * 100)}%</span>
-                    </div>
+              <>
+                {detectResult.summary.avg_confidence < 0.6 && (
+                  <div style={{
+                    marginBottom: 10, padding: '8px 12px', borderRadius: 6,
+                    background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)',
+                    display: 'flex', gap: 8, alignItems: 'flex-start',
+                  }}>
+                    <span style={{ color: '#fbbf24', fontSize: '0.8rem', lineHeight: 1 }}>⚠</span>
+                    <span style={{ fontSize: '0.76rem', color: '#fbbf24', lineHeight: 1.5 }}>
+                      Low confidence detections. Make sure you are uploading a real photo of waste — screenshots, illustrations, or clean environments may trigger false results. Review detections carefully before submitting.
+                    </span>
                   </div>
-                ))}
-              </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {detections.slice(0, 6).map((d, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '0.8rem', color: 'var(--col-text)' }}>{CLASS_LABEL[d.class_name] || d.class_name.replace(/_/g, ' ')}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ width: 60, height: 4, borderRadius: 2, background: 'var(--col-border)', overflow: 'hidden' }}>
+                          <div style={{ width: `${Math.round(d.confidence * 100)}%`, height: '100%', background: d.confidence >= 0.6 ? 'var(--col-primary)' : '#f59e0b', borderRadius: 2 }} />
+                        </div>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', minWidth: 30, textAlign: 'right' }}>{Math.round(d.confidence * 100)}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
 

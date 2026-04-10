@@ -52,7 +52,7 @@ function HotspotsContent() {
       if (severity && severity !== 'all') params.set('severity', severity);
 
       const [hotspotsRes, summaryRes] = await Promise.all([
-        fetch(`${API_URL}/hotspots/?${params}`, { credentials: 'include' }),
+        fetch(`${API_URL}/hotspots?${params}`, { credentials: 'include' }),
         fetch(`${API_URL}/hotspots/summary`, { credentials: 'include' }),
       ]);
 

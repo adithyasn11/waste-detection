@@ -8,7 +8,6 @@ interface Report {
   address: string | null;
   city: string | null;
   severity: string;
-  status: string;
   description: string | null;
   created_at: string;
 }
@@ -16,9 +15,7 @@ interface Report {
 const SEVERITY_COLOR: Record<string, string> = {
   low: '#4ade80', medium: '#fbbf24', high: '#fb923c', critical: '#f87171',
 };
-const STATUS_COLOR: Record<string, string> = {
-  pending: '#fbbf24', approved: '#4ade80', rejected: '#f87171', flagged: '#c084fc',
-};
+
 
 export default function MyReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
@@ -70,8 +67,8 @@ export default function MyReportsPage() {
 
       {!loading && reports.length > 0 && (
         <div style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 8, overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '52px 1fr 110px 90px 150px', padding: '9px 16px', borderBottom: '1px solid var(--col-border)', background: 'rgba(255,255,255,0.02)' }}>
-            {['Image', 'Location', 'Severity', 'Status', 'Submitted'].map(h => (
+          <div style={{ display: 'grid', gridTemplateColumns: '52px 1fr 110px 150px', padding: '9px 16px', borderBottom: '1px solid var(--col-border)', background: 'rgba(255,255,255,0.02)' }}>
+            {['Image', 'Location', 'Severity', 'Submitted'].map(h => (
               <span key={h} style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-dim)' }}>{h}</span>
             ))}
           </div>
@@ -79,7 +76,7 @@ export default function MyReportsPage() {
             <div
               key={r.id}
               style={{
-                display: 'grid', gridTemplateColumns: '52px 1fr 110px 90px 150px',
+                display: 'grid', gridTemplateColumns: '52px 1fr 110px 150px',
                 padding: '11px 16px',
                 borderBottom: i < reports.length - 1 ? '1px solid var(--col-border)' : 'none',
                 alignItems: 'center',
@@ -112,13 +109,6 @@ export default function MyReportsPage() {
                 background: `${SEVERITY_COLOR[r.severity] || '#888'}22`,
                 color: SEVERITY_COLOR[r.severity] || '#888',
               }}>{r.severity}</span>
-              {/* Status badge */}
-              <span style={{
-                display: 'inline-flex', padding: '2px 10px', borderRadius: 20,
-                fontSize: '0.67rem', fontWeight: 700, textTransform: 'capitalize',
-                background: `${STATUS_COLOR[r.status] || '#888'}22`,
-                color: STATUS_COLOR[r.status] || '#888',
-              }}>{r.status}</span>
               {/* Date */}
               <span style={{ fontSize: '0.74rem', color: 'var(--col-text-dim)' }}>
                 {new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
