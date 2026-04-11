@@ -433,7 +433,7 @@ function VideoScanContent() {
                   </div>
                   <p className={styles.successText}>{submitSuccess}</p>
                   <p className={styles.successSub}>
-                    Your report is pending review. The location has been pinned on the map.
+                    Your report has been submitted. The location has been pinned on the map.
                   </p>
                   <button onClick={reset} className={styles.submitBtn}>
                     Scan Another Video

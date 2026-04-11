@@ -9,15 +9,22 @@ const LIMIT = 20;
 
 interface CleanupTask {
   id: string;
-  report_id: string | null;
-  assigned_to: string | null;
+  title: string;
+  description: string | null;
+  location_name: string | null;
+  address: string | null;
+  created_by: string | null;
+  submitted_by: string | null;
   status: string;
   priority: string;
   notes: string | null;
   due_at: string | null;
   created_at: string;
-  completed_at: string | null;
-  proof_image: string | null;
+  confirmed_at: string | null;
+  cancelled_at: string | null;
+  proof_photo_url: string | null;
+  proof_photo_urls: string[] | null;
+  garbage_photo_urls: string[] | null;
 }
 
 const STATUS_TABS = [
@@ -69,14 +76,6 @@ export default function AdminCleanupPage() {
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  // Create modal
-  const [showCreate, setShowCreate] = useState(false);
-  const [createReportId, setCreateReportId] = useState('');
-  const [createPriority, setCreatePriority] = useState('medium');
-  const [createNotes, setCreateNotes] = useState('');
-  const [createAssignedTo, setCreateAssignedTo] = useState('');
-  const [createDueAt, setCreateDueAt] = useState('');
-
   const load = useCallback(async () => {
     try {
       setLoading(true);
@@ -99,7 +98,7 @@ export default function AdminCleanupPage() {
   useEffect(() => { load(); }, [load]);
 
   const handleCancel = async (id: string) => {
-    setActionLoading(id);
+    setActionLoading(id + '_cancel');
     try {
       const csrf = getCsrfToken();
       const res = await fetch(`${API}/cleanup/${id}/cancel`, {
@@ -116,51 +115,31 @@ export default function AdminCleanupPage() {
     }
   };
 
-  const handleCreate = async () => {
+  const handleDelete = async (id: string) => {
+    if (!confirm('Permanently delete this cleanup task?')) return;
+    setActionLoading(id + '_delete');
     try {
-      setActionLoading('create');
       const csrf = getCsrfToken();
-      const body: Record<string, string> = { priority: createPriority };
-      if (createReportId.trim()) body.report_id = createReportId.trim();
-      if (createNotes.trim()) body.notes = createNotes.trim();
-      if (createAssignedTo.trim()) body.assigned_to = createAssignedTo.trim();
-      if (createDueAt.trim()) body.due_at = new Date(createDueAt.trim()).toISOString();
-      const res = await fetch(`${API}/cleanup`, {
-        method: 'POST',
+      const res = await fetch(`${API}/cleanup/${id}`, {
+        method: 'DELETE',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-        body: JSON.stringify(body),
+        headers: csrf ? { 'X-CSRF-Token': csrf } : {},
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Create failed');
-      }
-      setShowCreate(false);
-      setCreateReportId('');
-      setCreateNotes('');
-      setCreateAssignedTo('');
-      setCreatePriority('medium');
-      setCreateDueAt('');
-      load();
+      if (!res.ok) throw new Error('Delete failed');
+      setTasks(prev => prev.filter(t => t.id !== id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Create failed');
+      setError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
       setActionLoading(null);
     }
   };
 
+
   return (
     <div>
       <div className={styles.pageHeader}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div>
-            <h1 className={styles.pageTitle}>Cleanup Tasks</h1>
-            <p className={styles.pageSubtitle}>Assign and manage waste cleanup operations</p>
-          </div>
-          <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setShowCreate(true)}>
-            + New Task
-          </button>
-        </div>
+        <h1 className={styles.pageTitle}>Cleanup Tasks</h1>
+        <p className={styles.pageSubtitle}>Monitor and manage reporter-created cleanup operations</p>
       </div>
 
       {error && <div className={styles.error}>{error}</div>}
@@ -183,7 +162,7 @@ export default function AdminCleanupPage() {
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>&#128465;</div>
           <div className={styles.emptyTitle}>No cleanup tasks</div>
-          <div className={styles.emptyText}>Create a new task to get started</div>
+          <div className={styles.emptyText}>Cleanup tasks created by reporters will appear here</div>
         </div>
       ) : (
         <div className={styles.tableWrap}>
@@ -192,12 +171,11 @@ export default function AdminCleanupPage() {
               <tr>
                 <th>Status</th>
                 <th>Priority</th>
-                <th>Report ID</th>
-                <th>Assigned To</th>
-                <th>Notes</th>
-                <th>Due</th>
+                <th>Title</th>
+                <th>Location</th>
+                <th>Created By</th>
+                <th>Submitter</th>
                 <th>Created</th>
-                <th>Completed</th>
                 <th>Proof</th>
                 <th>Actions</th>
               </tr>
@@ -207,38 +185,46 @@ export default function AdminCleanupPage() {
                 <tr key={t.id}>
                   <td>{statusBadge(t.status)}</td>
                   <td>{priorityBadge(t.priority ?? 'medium')}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
-                    {t.report_id ? t.report_id.slice(0, 8) + '…' : '-'}
+                  <td style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.82rem', fontWeight: 600 }}>
+                    {t.title || '-'}
+                  </td>
+                  <td style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>
+                    {t.address || t.location_name || '-'}
                   </td>
                   <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
-                    {t.assigned_to ? t.assigned_to.slice(0, 8) + '…' : <span style={{ color: 'var(--col-text-dim)' }}>Unassigned</span>}
+                    {t.created_by ? t.created_by.slice(0, 8) + '…' : '-'}
                   </td>
-                  <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
-                    {t.notes || <span style={{ color: 'var(--col-text-dim)' }}>-</span>}
-                  </td>
-                  <td style={{ fontSize: '0.75rem', color: t.due_at && new Date(t.due_at) < new Date() ? '#f87171' : 'var(--col-text-muted)' }}>
-                    {t.due_at ? new Date(t.due_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '-'}
+                  <td style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
+                    {t.submitted_by ? t.submitted_by.slice(0, 8) + '…' : <span style={{ color: 'var(--col-text-dim)' }}>-</span>}
                   </td>
                   <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{timeAgo(t.created_at)}</td>
-                  <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{t.completed_at ? timeAgo(t.completed_at) : '-'}</td>
                   <td>
-                    {t.proof_image ? (
-                      <a href={t.proof_image} target="_blank" rel="noopener noreferrer"
+                    {(t.proof_photo_url || (t.proof_photo_urls && t.proof_photo_urls.length > 0)) ? (
+                      <a href={t.proof_photo_url || t.proof_photo_urls![0]} target="_blank" rel="noopener noreferrer"
                         style={{ fontSize: '0.72rem', color: '#60a5fa', textDecoration: 'underline' }}>
-                        View
+                        View ({t.proof_photo_urls?.length ?? 1})
                       </a>
                     ) : <span style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>-</span>}
                   </td>
                   <td>
-                    {!['completed', 'cancelled'].includes(t.status) && (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {!['completed', 'cancelled'].includes(t.status) && (
+                        <button
+                          className={`${styles.btn} ${styles.btnSmall} ${styles.btnWarning}`}
+                          disabled={!!actionLoading}
+                          onClick={() => handleCancel(t.id)}
+                        >
+                          {actionLoading === t.id + '_cancel' ? '…' : 'Cancel'}
+                        </button>
+                      )}
                       <button
                         className={`${styles.btn} ${styles.btnSmall} ${styles.btnDanger}`}
-                        disabled={actionLoading === t.id}
-                        onClick={() => handleCancel(t.id)}
+                        disabled={!!actionLoading}
+                        onClick={() => handleDelete(t.id)}
                       >
-                        {actionLoading === t.id ? '…' : 'Cancel'}
+                        {actionLoading === t.id + '_delete' ? '…' : 'Delete'}
                       </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -255,52 +241,6 @@ export default function AdminCleanupPage() {
         </div>
       )}
 
-      {/* Create Modal */}
-      {showCreate && (
-        <div className={styles.modalOverlay} onClick={() => setShowCreate(false)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>Create Cleanup Task</h3>
-              <button className={styles.btnIcon} onClick={() => setShowCreate(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Report ID <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
-                <input className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createReportId} onChange={(e) => setCreateReportId(e.target.value)} placeholder="UUID of related report" />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Priority</label>
-                <select className={styles.select} value={createPriority} onChange={(e) => setCreatePriority(e.target.value)}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="critical">Critical</option>
-                </select>
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Assign to User ID <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
-                <input className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createAssignedTo} onChange={(e) => setCreateAssignedTo(e.target.value)} placeholder="UUID of reporter to assign" />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Due Date <span style={{ fontWeight: 400, color: 'var(--col-text-dim)' }}>(optional)</span></label>
-                <input type="datetime-local" className={styles.searchInput} style={{ width: '100%', paddingLeft: 12 }} value={createDueAt} onChange={(e) => setCreateDueAt(e.target.value)} />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Notes / Instructions</label>
-                <textarea className={styles.textarea} value={createNotes} onChange={(e) => setCreateNotes(e.target.value)} placeholder="Instructions for the cleanup crew..." />
-              </div>
-            </div>
-            <div className={styles.modalFooter}>
-              <button className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setShowCreate(false)}>Cancel</button>
-              <button className={`${styles.btn} ${styles.btnPrimary}`} disabled={actionLoading === 'create'} onClick={handleCreate}>
-                {actionLoading === 'create' ? 'Creating...' : 'Create Task'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

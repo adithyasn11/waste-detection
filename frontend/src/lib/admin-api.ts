@@ -63,6 +63,7 @@ export interface AdminReport {
   estimated_waste_kg: number | null;
   description: string | null;
   created_at: string;
+  submitted_by_role: string;
 }
 
 export const getReports = (params: { limit?: number; offset?: number; status?: string } = {}) => {
@@ -76,6 +77,7 @@ export const getReports = (params: { limit?: number; offset?: number; status?: s
 export const approveReport = (id: string) => mutate('PUT', `/reports/${id}/approve`);
 export const rejectReport = (id: string, reason: string) => mutate('PUT', `/reports/${id}/reject`, { reason });
 export const flagReport = (id: string, flag_reason: string) => mutate('PUT', `/reports/${id}/flag`, { flag_reason });
+export const deleteReport = (id: string) => mutate('DELETE', `/reports/${id}`);
 
 // ── Users ──────────────────────────────────────────────────────────────────────
 export interface AdminUser {

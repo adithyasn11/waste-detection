@@ -1,10 +1,13 @@
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File
 from app.supabase_client import supabase_admin
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone
 from typing import Optional
 import logging
+import tempfile
+import os
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +17,9 @@ router = APIRouter(prefix="/campaigns", tags=["Campaigns"])
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _sync_status():
-    """Auto-activate / complete campaigns based on current time."""
+    """Auto-activate / complete campaigns based on current time.
+    NOTE: pending_approval campaigns are NOT touched — they must be explicitly approved.
+    """
     try:
         now = datetime.now(timezone.utc).isoformat()
         supabase_admin.table("cleanup_campaigns").update({"status": "active"}).eq("status", "upcoming").lte("starts_at", now).gt("ends_at", now).execute()
@@ -51,6 +56,10 @@ class CampaignCreate(BaseModel):
     area_name: Optional[str] = None
     starts_at: datetime
     ends_at: datetime
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    address: Optional[str] = None
+    location_photo_urls: Optional[list[str]] = None
 
 
 class CampaignUpdate(BaseModel):
@@ -60,6 +69,44 @@ class CampaignUpdate(BaseModel):
     area_name: Optional[str] = None
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    address: Optional[str] = None
+    location_photo_urls: Optional[list[str]] = None
+
+
+class RejectBody(BaseModel):
+    reason: Optional[str] = None
+
+
+# ── Location photo upload ─────────────────────────────────────────────────────
+
+@router.post("/upload-location-photos", dependencies=[Depends(validate_csrf)])
+async def upload_campaign_location_photos(
+    files: list[UploadFile] = File(...),
+    reporter=Depends(require_role("reporter", "admin")),
+):
+    """Upload up to 5 location/site photos for a campaign. Returns S3 URLs."""
+    from app.services.storage_service import upload_file, is_configured
+    if not is_configured():
+        raise HTTPException(status_code=503, detail="Image storage not configured")
+    if len(files) > 5:
+        raise HTTPException(status_code=400, detail="Maximum 5 images allowed")
+    urls = []
+    for f in files:
+        if f.content_type not in ("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"):
+            raise HTTPException(status_code=400, detail=f"Unsupported file type: {f.content_type}")
+        suffix = f.filename.rsplit(".", 1)[-1] if "." in (f.filename or "") else "jpg"
+        key = f"campaign-locations/{uuid.uuid4()}.{suffix}"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{suffix}") as tmp:
+            tmp.write(await f.read())
+            tmp_path = tmp.name
+        try:
+            url = upload_file(tmp_path, key, f.content_type)
+            urls.append(url)
+        finally:
+            os.unlink(tmp_path)
+    return {"urls": urls}
 
 
 # ── Public / browse endpoints ─────────────────────────────────────────────────
@@ -71,9 +118,17 @@ async def list_campaigns(
     offset: int = Query(default=0, ge=0),
     user=Depends(get_current_user),
 ):
-    """List campaigns visible to the caller (excludes cancelled unless admin)."""
+    """List campaigns visible to the caller.
+    - Admins see all non-cancelled campaigns (including pending_approval).
+    - Regular users/reporters only see upcoming, active, completed campaigns.
+    - pending_approval campaigns are hidden from non-admin users.
+    """
     _sync_status()
     try:
+        # Check if the caller is admin
+        user_info = supabase_admin.table("users").select("role").eq("id", user.id).single().execute()
+        is_admin = user_info.data.get("role") == "admin" if user_info.data else False
+
         q = (
             supabase_admin
             .table("cleanup_campaigns")
@@ -83,8 +138,13 @@ async def list_campaigns(
         )
         if status:
             q = q.eq("status", status)
-        else:
+        elif is_admin:
+            # Admins see everything except cancelled
             q = q.neq("status", "cancelled")
+        else:
+            # Regular users/reporters only see approved campaigns
+            q = q.in_("status", ["upcoming", "active", "completed"])
+
         resp = q.execute()
         campaigns = [_enrich(c, user.id) for c in (resp.data or [])]
         return {"campaigns": campaigns, "count": len(campaigns)}
@@ -95,7 +155,7 @@ async def list_campaigns(
 
 @router.get("/mine")
 async def my_campaigns(user=Depends(get_current_user)):
-    """Campaigns created by the current reporter."""
+    """Campaigns created by the current user — includes pending_approval so reporters can see their own pending campaigns."""
     _sync_status()
     try:
         resp = (
@@ -165,7 +225,7 @@ async def join_campaign(campaign_id: str, user=Depends(get_current_user)):
         camp = supabase_admin.table("cleanup_campaigns").select("id, status, created_by").eq("id", campaign_id).single().execute()
         if not camp.data:
             raise HTTPException(status_code=404, detail="Campaign not found")
-        if camp.data["status"] in ("completed", "cancelled"):
+        if camp.data["status"] in ("completed", "cancelled", "pending_approval"):
             raise HTTPException(status_code=400, detail="Campaign is no longer open for joining")
         if camp.data["created_by"] == user.id:
             raise HTTPException(status_code=400, detail="You cannot join your own campaign")
@@ -223,12 +283,18 @@ async def leave_campaign(campaign_id: str, user=Depends(get_current_user)):
 
 @router.post("", dependencies=[Depends(validate_csrf)])
 async def create_campaign(body: CampaignCreate, user=Depends(require_role("reporter", "admin"))):
-    """Reporters and admins can create campaigns."""
+    """Reporters and admins can create campaigns.
+    New campaigns always start as pending_approval and must be approved by an admin
+    before they become visible to other users.
+    """
     if body.ends_at <= body.starts_at:
         raise HTTPException(status_code=400, detail="ends_at must be after starts_at")
     try:
-        now = datetime.now(timezone.utc)
-        status = "active" if body.starts_at <= now <= body.ends_at else "upcoming"
+        from app.services import geocode_service
+        address = body.address
+        if not address and body.latitude is not None and body.longitude is not None:
+            address = await geocode_service.reverse_geocode(body.latitude, body.longitude)
+
         resp = supabase_admin.table("cleanup_campaigns").insert({
             "created_by": user["id"],
             "name": body.name,
@@ -237,7 +303,11 @@ async def create_campaign(body: CampaignCreate, user=Depends(require_role("repor
             "area_name": body.area_name,
             "starts_at": body.starts_at.isoformat(),
             "ends_at": body.ends_at.isoformat(),
-            "status": status,
+            "status": "pending_approval",
+            "latitude": body.latitude,
+            "longitude": body.longitude,
+            "address": address,
+            "location_photo_urls": body.location_photo_urls or [],
         }).execute()
         return {"status": "ok", "campaign": resp.data[0] if resp.data else {}}
     except HTTPException:
@@ -262,7 +332,15 @@ async def update_campaign(campaign_id: str, body: CampaignUpdate, user=Depends(g
     if camp.data["status"] == "completed":
         raise HTTPException(status_code=400, detail="Cannot edit a completed campaign")
 
-    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    # Use exclude_unset=False but filter None — except location_photo_urls which can be an empty list
+    raw = body.model_dump()
+    updates = {}
+    for k, v in raw.items():
+        if k == "location_photo_urls":
+            if v is not None:
+                updates[k] = v
+        elif v is not None:
+            updates[k] = v
     if not updates:
         raise HTTPException(status_code=400, detail="Nothing to update")
     if "starts_at" in updates:
@@ -310,6 +388,45 @@ async def close_campaign(campaign_id: str, user=Depends(get_current_user)):
 
 
 # ── Admin only ────────────────────────────────────────────────────────────────
+
+@router.put("/{campaign_id}/approve", dependencies=[Depends(validate_csrf)])
+async def approve_campaign(campaign_id: str, user=Depends(require_role("admin"))):
+    """Admin approves a pending campaign — sets it to upcoming or active based on dates."""
+    camp = supabase_admin.table("cleanup_campaigns").select("*").eq("id", campaign_id).single().execute()
+    if not camp.data:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    if camp.data["status"] != "pending_approval":
+        raise HTTPException(status_code=400, detail="Campaign is not pending approval")
+
+    now = datetime.now(timezone.utc)
+    starts = datetime.fromisoformat(camp.data["starts_at"].replace("Z", "+00:00"))
+    ends = datetime.fromisoformat(camp.data["ends_at"].replace("Z", "+00:00"))
+    new_status = "active" if starts <= now <= ends else ("completed" if now > ends else "upcoming")
+
+    resp = supabase_admin.table("cleanup_campaigns").update({
+        "status": new_status,
+        "approved_by": user["id"],
+        "approved_at": now.isoformat(),
+        "rejection_reason": None,
+    }).eq("id", campaign_id).execute()
+    return {"status": "ok", "campaign": resp.data[0] if resp.data else {}}
+
+
+@router.put("/{campaign_id}/reject", dependencies=[Depends(validate_csrf)])
+async def reject_campaign(campaign_id: str, body: RejectBody, user=Depends(require_role("admin"))):
+    """Admin rejects a pending campaign — sets it to cancelled with a reason."""
+    camp = supabase_admin.table("cleanup_campaigns").select("id, status").eq("id", campaign_id).single().execute()
+    if not camp.data:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    if camp.data["status"] != "pending_approval":
+        raise HTTPException(status_code=400, detail="Campaign is not pending approval")
+
+    resp = supabase_admin.table("cleanup_campaigns").update({
+        "status": "cancelled",
+        "rejection_reason": body.reason or "",
+    }).eq("id", campaign_id).execute()
+    return {"status": "ok", "campaign": resp.data[0] if resp.data else {}}
+
 
 @router.delete("/{campaign_id}", dependencies=[Depends(validate_csrf)])
 async def delete_campaign(campaign_id: str, user=Depends(require_role("admin"))):
@@ -363,7 +480,7 @@ async def admin_list_all(
     offset: int = Query(default=0, ge=0),
     user=Depends(require_role("admin")),
 ):
-    """Admin: list every campaign including cancelled."""
+    """Admin: list every campaign including cancelled and pending_approval."""
     _sync_status()
     try:
         q = supabase_admin.table("cleanup_campaigns").select("*").order("created_at", desc=True).range(offset, offset + limit - 1)

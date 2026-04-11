@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
+import ImageViewer from '@/components/ImageViewer';
+import dynamic from 'next/dynamic';
+const MapPicker = dynamic(() => import('@/components/MapPicker'), { ssr: false });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -13,7 +16,7 @@ interface Campaign {
   area_name: string | null;
   starts_at: string;
   ends_at: string;
-  status: 'upcoming' | 'active' | 'completed' | 'cancelled';
+  status: 'upcoming' | 'active' | 'completed' | 'cancelled' | 'pending_approval';
   total_participants: number;
   total_reports: number;
   total_waste_kg: number;
@@ -23,6 +26,11 @@ interface Campaign {
   participant_count: number;
   is_joined: boolean;
   is_owner: boolean;
+  rejection_reason?: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
+  location_photo_urls: string[] | null;
 }
 
 interface CreateForm {
@@ -32,6 +40,10 @@ interface CreateForm {
   banner_url: string;
   starts_at: string;
   ends_at: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  location_photo_urls: string[];
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -40,10 +52,11 @@ const SPIN = `@keyframes _cspin { to { transform: rotate(360deg); } }
 @keyframes _pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }`;
 
 const STATUS_CFG = {
-  upcoming:  { bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
-  active:    { bg: 'rgba(52,211,153,0.1)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
-  completed: { bg: 'rgba(148,163,184,0.1)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
-  cancelled: { bg: 'rgba(220,38,38,0.1)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
+  upcoming:         { bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
+  active:           { bg: 'rgba(52,211,153,0.1)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
+  completed:        { bg: 'rgba(148,163,184,0.1)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
+  cancelled:        { bg: 'rgba(220,38,38,0.1)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
+  pending_approval: { bg: 'rgba(251,191,36,0.1)',  text: '#fbbf24', border: 'rgba(251,191,36,0.25)',  label: 'Pending Approval' },
 } as const;
 
 const TABS = [
@@ -52,6 +65,7 @@ const TABS = [
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'mine',     label: 'My Campaigns' },
   { value: 'past',     label: 'Past' },
+  { value: 'pending',  label: 'Pending Approval' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -122,18 +136,73 @@ function CampaignFormModal({
 }) {
   const isEdit = !!initial;
   const [form, setForm] = useState<CreateForm>({
-    name:        initial?.name ?? '',
-    description: initial?.description ?? '',
-    area_name:   initial?.area_name ?? '',
-    banner_url:  initial?.banner_url ?? '',
-    starts_at:   initial ? toLocalDatetimeInput(initial.starts_at) : '',
-    ends_at:     initial ? toLocalDatetimeInput(initial.ends_at)   : '',
+    name:               initial?.name ?? '',
+    description:        initial?.description ?? '',
+    area_name:          initial?.area_name ?? '',
+    banner_url:         initial?.banner_url ?? '',
+    starts_at:          initial ? toLocalDatetimeInput(initial.starts_at) : '',
+    ends_at:            initial ? toLocalDatetimeInput(initial.ends_at)   : '',
+    address:            initial?.address ?? '',
+    latitude:           initial?.latitude ?? null,
+    longitude:          initial?.longitude ?? null,
+    location_photo_urls: initial?.location_photo_urls ?? [],
   });
-  const [saving, setSaving] = useState(false);
-  const [error, setError]   = useState('');
+  const [saving, setSaving]         = useState(false);
+  const [error, setError]           = useState('');
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>(initial?.location_photo_urls ?? []);
+  const [locating, setLocating]     = useState(false);
+  const [uploading, setUploading]   = useState(false);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string>(initial?.banner_url ?? '');
 
   const set = (key: keyof CreateForm, val: string) =>
     setForm(prev => ({ ...prev, [key]: val }));
+
+  async function reverseGeocode(lat: number, lng: number) {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
+        { headers: { 'Accept-Language': 'en' } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.display_name) setForm(f => ({ ...f, address: data.display_name }));
+      }
+    } catch { /* silent */ }
+  }
+
+  function useMyLocation() {
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setForm(f => ({ ...f, latitude: lat, longitude: lng }));
+        reverseGeocode(lat, lng);
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  function handlePhotoFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    const combined = [...photoFiles, ...files].slice(0, 5);
+    setPhotoFiles(combined);
+    const previews = combined.map(f => URL.createObjectURL(f));
+    setPhotoPreviews(previews);
+    e.target.value = '';
+  }
+
+  function removePhoto(idx: number) {
+    const newFiles    = photoFiles.filter((_, i) => i !== idx);
+    const newPreviews = photoPreviews.filter((_, i) => i !== idx);
+    setPhotoFiles(newFiles);
+    setPhotoPreviews(newPreviews);
+    setForm(f => ({ ...f, location_photo_urls: f.location_photo_urls.filter((_, i) => i !== idx) }));
+  }
 
   const handleSubmit = async () => {
     if (!form.name.trim())      return setError('Campaign name is required');
@@ -146,16 +215,63 @@ function CampaignFormModal({
     setError('');
     try {
       const csrf = getCsrfToken();
+
+      let uploadedPhotoUrls: string[] = form.location_photo_urls;
+      if (photoFiles.length > 0) {
+        setUploading(true);
+        const fd = new FormData();
+        photoFiles.forEach(f => fd.append('files', f));
+        const uploadHeaders: Record<string, string> = {};
+        if (csrf) uploadHeaders['X-CSRF-Token'] = csrf;
+        const upRes = await fetch('/api/campaigns/upload-location-photos', {
+          method: 'POST', credentials: 'include',
+          headers: uploadHeaders,
+          body: fd,
+        });
+        setUploading(false);
+        if (!upRes.ok) {
+          const j = await upRes.json().catch(() => ({ detail: 'Photo upload failed' }));
+          throw new Error(j.detail || 'Photo upload failed');
+        }
+        const upData = await upRes.json();
+        uploadedPhotoUrls = upData.urls || [];
+      }
+
+      let finalBannerUrl: string | null = form.banner_url.trim() || null;
+      if (bannerFile) {
+        setUploading(true);
+        const fd = new FormData();
+        fd.append('files', bannerFile);
+        const uploadHeaders: Record<string, string> = {};
+        if (csrf) uploadHeaders['X-CSRF-Token'] = csrf;
+        const upRes = await fetch('/api/campaigns/upload-location-photos', {
+          method: 'POST', credentials: 'include',
+          headers: uploadHeaders,
+          body: fd,
+        });
+        setUploading(false);
+        if (!upRes.ok) {
+          const j = await upRes.json().catch(() => ({ detail: 'Banner upload failed' }));
+          throw new Error(j.detail || 'Banner upload failed');
+        }
+        const upData = await upRes.json();
+        finalBannerUrl = upData.urls?.[0] ?? null;
+      }
+
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (csrf) headers['X-CSRF-Token'] = csrf;
 
       const body = {
-        name:        form.name.trim(),
-        description: form.description.trim() || null,
-        area_name:   form.area_name.trim()   || null,
-        banner_url:  form.banner_url.trim()  || null,
-        starts_at:   localInputToISO(form.starts_at),
-        ends_at:     localInputToISO(form.ends_at),
+        name:               form.name.trim(),
+        description:        form.description.trim() || null,
+        area_name:          form.area_name.trim()   || null,
+        banner_url:         finalBannerUrl,
+        starts_at:          localInputToISO(form.starts_at),
+        ends_at:            localInputToISO(form.ends_at),
+        latitude:           form.latitude,
+        longitude:          form.longitude,
+        address:            form.address.trim() || null,
+        location_photo_urls: uploadedPhotoUrls,
       };
 
       const url    = isEdit ? `/api/campaigns/${initial!.id}` : '/api/campaigns';
@@ -172,6 +288,7 @@ function CampaignFormModal({
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
       setSaving(false);
+      setUploading(false);
     }
   };
 
@@ -201,8 +318,8 @@ function CampaignFormModal({
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--col-card)', border: '1px solid var(--col-border)',
-          borderRadius: 14, width: '100%', maxWidth: 520,
-          maxHeight: '90vh', overflowY: 'auto', padding: '28px 28px 24px',
+          borderRadius: 14, width: '100%', maxWidth: 600,
+          maxHeight: '92vh', overflowY: 'auto', padding: '28px 28px 24px',
         }}
       >
         {/* Header */}
@@ -240,8 +357,49 @@ function CampaignFormModal({
             />
           </div>
 
+          {/* Campaign Location */}
           <div>
-            <label style={labelStyle}>Target Area / Location Name</label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <label style={labelStyle}>Campaign Location</label>
+              <button
+                type="button"
+                onClick={useMyLocation}
+                disabled={locating}
+                style={{
+                  padding: '4px 12px', borderRadius: 6, border: '1px solid rgba(200,169,110,0.3)',
+                  background: 'rgba(200,169,110,0.08)', color: '#c8a96e',
+                  fontSize: '0.72rem', fontWeight: 600, cursor: locating ? 'not-allowed' : 'pointer',
+                  display: 'flex', alignItems: 'center', gap: 5, opacity: locating ? 0.6 : 1,
+                }}
+              >
+                {locating ? <Spinner color="#c8a96e" /> : (
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                    <circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  </svg>
+                )}
+                {locating ? 'Locating…' : 'Use My Location'}
+              </button>
+            </div>
+            <div style={{ height: 220, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--col-border)', marginBottom: 8 }}>
+              <MapPicker
+                lat={form.latitude ?? undefined}
+                lng={form.longitude ?? undefined}
+                onChange={(lat, lng) => {
+                  setForm(f => ({ ...f, latitude: lat, longitude: lng }));
+                  reverseGeocode(lat, lng);
+                }}
+              />
+            </div>
+            <input
+              style={{ ...inputStyle, color: 'var(--col-text-muted)', cursor: 'default' }}
+              readOnly
+              placeholder="Address auto-filled when you pick a location"
+              value={form.address}
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle}>Location Label <span style={{ fontWeight: 400, textTransform: 'none' }}>(optional short name)</span></label>
             <input style={inputStyle} placeholder="e.g. Versova Beach, Mumbai"
               value={form.area_name} onChange={e => set('area_name', e.target.value)} />
           </div>
@@ -260,15 +418,90 @@ function CampaignFormModal({
           </div>
 
           <div>
-            <label style={labelStyle}>Banner Image URL <span style={{ fontWeight: 400, textTransform: 'none' }}>(optional)</span></label>
-            <input style={inputStyle} type="url" placeholder="https://…/banner.jpg"
-              value={form.banner_url} onChange={e => set('banner_url', e.target.value)} />
-            {form.banner_url.trim() && (
-              <img
-                src={form.banner_url.trim()} alt="Banner preview"
-                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                style={{ marginTop: 8, width: '100%', height: 100, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--col-border)' }}
-              />
+            <label style={labelStyle}>Banner Image <span style={{ fontWeight: 400, textTransform: 'none' }}>(optional)</span></label>
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
+              padding: '9px 14px', borderRadius: 8,
+              border: '1px dashed var(--col-border)',
+              background: 'var(--col-input)',
+              fontSize: '0.82rem', color: 'var(--col-text-muted)',
+            }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              {bannerFile ? bannerFile.name : 'Choose banner image'}
+              <input type="file" accept="image/*" style={{ display: 'none' }}
+                onChange={e => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setBannerFile(f);
+                  setBannerPreview(URL.createObjectURL(f));
+                  set('banner_url', '');
+                }} />
+            </label>
+            {bannerPreview && (
+              <div style={{ marginTop: 8, position: 'relative', display: 'inline-block', width: '100%' }}>
+                <img
+                  src={bannerPreview} alt="Banner preview"
+                  style={{ width: '100%', height: 100, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--col-border)', display: 'block' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => { setBannerFile(null); setBannerPreview(''); set('banner_url', ''); }}
+                  style={{
+                    position: 'absolute', top: 5, right: 5,
+                    background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%',
+                    width: 22, height: 22, cursor: 'pointer', color: '#fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}
+                >
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Site Photos */}
+          <div>
+            <label style={labelStyle}>Site Photos <span style={{ fontWeight: 400, textTransform: 'none' }}>(up to 5)</span></label>
+            {photoPreviews.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                {photoPreviews.map((src, i) => (
+                  <div key={i} style={{ position: 'relative', width: 72, height: 72 }}>
+                    <img src={src} alt={`photo ${i + 1}`}
+                      style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--col-border)' }} />
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(i)}
+                      style={{
+                        position: 'absolute', top: -6, right: -6, width: 18, height: 18,
+                        borderRadius: '50%', border: 'none', background: '#ef4444',
+                        color: '#fff', fontSize: '0.65rem', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
+                      }}
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {photoPreviews.length < 5 && (
+              <label style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px',
+                borderRadius: 7, border: '1px dashed var(--col-border)',
+                color: 'var(--col-text-muted)', fontSize: '0.78rem', cursor: 'pointer',
+                background: 'var(--col-surface)',
+              }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                Add site photos
+                <input type="file" multiple accept="image/*" style={{ display: 'none' }} onChange={handlePhotoFilesChange} />
+              </label>
             )}
           </div>
         </div>
@@ -303,7 +536,7 @@ function CampaignFormModal({
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             )}
-            {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}
+            {uploading ? 'Uploading photos…' : saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}
           </button>
         </div>
       </div>
@@ -390,6 +623,7 @@ function CampaignCard({
   onViewParticipants: (c: Campaign) => void;
   actionLoading: string | null;
 }) {
+  const [viewerState, setViewerState] = useState<{ images: string[]; idx: number } | null>(null);
   const isLoading   = actionLoading === campaign.id;
   const isOwner     = campaign.is_owner;
   const isActive    = campaign.status === 'active';
@@ -401,68 +635,114 @@ function CampaignCard({
   const canClose    = isOwner && (campaign.status === 'upcoming' || isActive);
 
   return (
+    <>
+    {viewerState && (
+      <ImageViewer
+        images={viewerState.images}
+        index={viewerState.idx}
+        title={campaign.name}
+        onClose={() => setViewerState(null)}
+        onPrev={() => setViewerState(v => v && v.idx > 0 ? { ...v, idx: v.idx - 1 } : v)}
+        onNext={() => setViewerState(v => v && v.idx < v.images.length - 1 ? { ...v, idx: v.idx + 1 } : v)}
+      />
+    )}
     <div style={{
       background: 'var(--col-card)',
       border: `1px solid ${isActive && campaign.is_joined ? 'rgba(52,211,153,0.3)' : isOwner ? 'rgba(200,169,110,0.2)' : 'var(--col-border)'}`,
-      borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+      borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 420,
     }}>
       {/* Banner */}
       {campaign.banner_url ? (
-        <div style={{ height: 100, overflow: 'hidden', position: 'relative' }}>
+        <div
+          onClick={() => setViewerState({ images: [campaign.banner_url!], idx: 0 })}
+          style={{ height: 200, overflow: 'hidden', position: 'relative', flexShrink: 0, cursor: 'zoom-in' }}
+        >
           <img src={campaign.banner_url} alt={campaign.name}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.2s' }}
+            onMouseEnter={e => { (e.target as HTMLImageElement).style.transform = 'scale(1.03)'; }}
+            onMouseLeave={e => { (e.target as HTMLImageElement).style.transform = 'scale(1)'; }}
             onError={e => { (e.target as HTMLImageElement).parentElement!.style.display = 'none'; }} />
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom,transparent 40%,rgba(0,0,0,0.55))' }} />
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom,transparent 40%,rgba(0,0,0,0.6))', pointerEvents: 'none' }} />
           {isOwner && (
             <span style={{
-              position: 'absolute', top: 8, right: 8,
-              padding: '2px 8px', borderRadius: 12,
-              background: 'rgba(200,169,110,0.9)', color: '#000',
+              position: 'absolute', top: 10, right: 10,
+              padding: '3px 10px', borderRadius: 12,
+              background: 'rgba(200,169,110,0.92)', color: '#000',
               fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
             }}>Your Campaign</span>
           )}
         </div>
       ) : (
         <div style={{
-          height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 16px',
+          height: 90, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '0 20px', flexShrink: 0,
           background: isOwner
-            ? 'linear-gradient(135deg,rgba(200,169,110,0.08),rgba(200,169,110,0.03))'
+            ? 'linear-gradient(135deg,rgba(200,169,110,0.12),rgba(200,169,110,0.04))'
             : isActive
-              ? 'linear-gradient(135deg,rgba(52,211,153,0.06),rgba(16,185,129,0.02))'
-              : 'linear-gradient(135deg,rgba(255,255,255,0.03),transparent)',
+              ? 'linear-gradient(135deg,rgba(52,211,153,0.09),rgba(16,185,129,0.03))'
+              : 'linear-gradient(135deg,rgba(255,255,255,0.04),transparent)',
         }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2}
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2}
             strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.15 }}>
             <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
             <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
           </svg>
           {isOwner && (
-            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#c8a96e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            <span style={{ fontSize: '0.63rem', fontWeight: 700, color: '#c8a96e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               Your Campaign
             </span>
           )}
         </div>
       )}
 
-      <div style={{ padding: '14px 16px', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ padding: '16px 18px', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Title row */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, justifyContent: 'space-between' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--col-text)', lineHeight: 1.3, marginBottom: 3 }}>
               {campaign.name}
             </div>
-            {campaign.area_name && (
-              <div style={{ fontSize: '0.7rem', color: 'var(--col-text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            {(campaign.address || campaign.area_name) && (
+              <div style={{ fontSize: '0.7rem', color: 'var(--col-text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
                   <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
                 </svg>
-                {campaign.area_name}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
+                  {campaign.address || campaign.area_name}
+                </span>
               </div>
+            )}
+            {campaign.latitude != null && campaign.longitude != null && (
+              <a
+                href={`https://www.google.com/maps?q=${campaign.latitude},${campaign.longitude}`}
+                target="_blank" rel="noopener noreferrer"
+                style={{ fontSize: '0.68rem', color: '#60a5fa', display: 'inline-flex', alignItems: 'center', gap: 3, marginTop: 2 }}
+                onClick={e => e.stopPropagation()}
+              >
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3" />
+                </svg>
+                View on Map
+              </a>
             )}
           </div>
           <StatusBadge status={campaign.status} />
         </div>
+
+        {/* Location photos strip */}
+        {campaign.location_photo_urls && campaign.location_photo_urls.length > 0 && (
+          <div style={{ display: 'flex', gap: 6 }}>
+            {campaign.location_photo_urls.slice(0, 3).map((url, i) => (
+              <img
+                key={i}
+                src={url}
+                alt={`site photo ${i + 1}`}
+                onClick={() => setViewerState({ images: campaign.location_photo_urls!, idx: i })}
+                style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--col-border)', cursor: 'zoom-in', flexShrink: 0 }}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Description */}
         {campaign.description && (
@@ -472,6 +752,30 @@ function CampaignCard({
           }}>
             {campaign.description}
           </p>
+        )}
+
+        {/* Pending approval banner */}
+        {campaign.status === 'pending_approval' && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 7, padding: '7px 10px',
+            background: 'rgba(251,191,36,0.07)', border: '1px solid rgba(251,191,36,0.2)',
+            borderRadius: 6, fontSize: '0.7rem', color: '#fbbf24', fontWeight: 600,
+          }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            Awaiting admin approval — not yet visible to users
+          </div>
+        )}
+
+        {/* Rejection reason */}
+        {campaign.status === 'cancelled' && campaign.rejection_reason && (
+          <div style={{
+            padding: '7px 10px', background: 'rgba(220,38,38,0.07)', border: '1px solid rgba(220,38,38,0.2)',
+            borderRadius: 6, fontSize: '0.7rem', color: '#f87171',
+          }}>
+            <span style={{ fontWeight: 700 }}>Rejected: </span>{campaign.rejection_reason}
+          </div>
         )}
 
         {/* Dates */}
@@ -531,7 +835,7 @@ function CampaignCard({
         )}
 
         {/* Actions */}
-        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 2 }}>
+        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--col-border)' }}>
           {/* Join */}
           {canJoin && (
             <button disabled={isLoading} onClick={() => onJoin(campaign.id)} style={{
@@ -617,6 +921,7 @@ function CampaignCard({
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -645,6 +950,8 @@ export default function CampaignsPage() {
         url = '/api/campaigns?status=completed&limit=50';
       } else if (tab === 'all') {
         url = '/api/campaigns?limit=50';
+      } else if (tab === 'pending') {
+        url = '/api/campaigns?status=pending_approval&limit=50';
       } else {
         url = `/api/campaigns?status=${tab}&limit=50`;
       }

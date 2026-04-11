@@ -8,8 +8,10 @@ import styles from './Navbar.module.css';
 
 // Links visible to ALL authenticated users (user + reporter + admin)
 const commonLinks = [
-  { href: '/map',    label: 'Map' },
-  { href: '/detect', label: 'AI Detect' },
+  { href: '/map',       label: 'Map' },
+  { href: '/detect',    label: 'AI Detect' },
+  { href: '/cleanup',   label: 'Cleanups' },
+  { href: '/campaigns', label: 'Campaigns' },
 ];
 
 // Additional links visible only to reporters (and admin)

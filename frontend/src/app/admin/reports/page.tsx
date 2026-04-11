@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getReports, approveReport, rejectReport, flagReport, type AdminReport } from '@/lib/admin-api';
+import { getReports, approveReport, rejectReport, flagReport, deleteReport, type AdminReport } from '@/lib/admin-api';
 import styles from '../admin.module.css';
 
 const LIMIT = 20;
@@ -105,6 +105,20 @@ function AdminReportsContent() {
     }
   };
 
+  const handleDelete = async (id: string) => {
+    if (!confirm('Permanently delete this report? This cannot be undone.')) return;
+    setActionLoading(id);
+    try {
+      await deleteReport(id);
+      setReports(prev => prev.filter(r => r.id !== id));
+      if (selectedReport?.id === id) setSelectedReport(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delete failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleFlagSubmit = async () => {
     if (!modalReportId || !modalReason.trim()) return;
     setActionLoading(modalReportId);
@@ -199,7 +213,7 @@ function AdminReportsContent() {
                     <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{timeAgo(r.created_at)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 4 }}>
-                        {r.status === 'pending' && (
+                        {r.status === 'pending' && r.submitted_by_role === 'user' && (
                           <>
                             <button
                               className={`${styles.btn} ${styles.btnSmall} ${styles.btnSuccess}`}
@@ -231,6 +245,13 @@ function AdminReportsContent() {
                           onClick={() => setSelectedReport(r)}
                         >
                           View
+                        </button>
+                        <button
+                          className={`${styles.btn} ${styles.btnSmall} ${styles.btnDanger}`}
+                          disabled={actionLoading === r.id}
+                          onClick={() => handleDelete(r.id)}
+                        >
+                          Delete
                         </button>
                       </div>
                     </td>
@@ -376,7 +397,7 @@ function AdminReportsContent() {
               </div>
             </div>
             <div className={styles.modalFooter}>
-              {selectedReport.status === 'pending' && (
+              {selectedReport.status === 'pending' && selectedReport.submitted_by_role === 'user' && (
                 <>
                   <button
                     className={`${styles.btn} ${styles.btnSuccess}`}
@@ -396,6 +417,13 @@ function AdminReportsContent() {
                   </button>
                 </>
               )}
+              <button
+                className={`${styles.btn} ${styles.btnDanger}`}
+                disabled={!!actionLoading}
+                onClick={() => handleDelete(selectedReport.id)}
+              >
+                Delete
+              </button>
               <button className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setSelectedReport(null)}>Close</button>
             </div>
           </div>

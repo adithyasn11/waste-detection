@@ -5,6 +5,7 @@ from app.supabase_client import supabase, supabase_admin
 from app.models.schemas import ReportCreateSchema
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from app.services import geocode_service
+from app.services.trust_service import award_points
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -91,6 +92,9 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
     except Exception:
         # Map pin failure is non-fatal
         pass
+
+    # Award trust points — best effort, never blocks the response
+    award_points(verified_reporter_id, "report_submitted")
 
     return {
         "status": "success",

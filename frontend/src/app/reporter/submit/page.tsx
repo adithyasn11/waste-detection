@@ -414,7 +414,7 @@ export default function SubmitPage() {
           <p style={{ fontSize: '1rem', fontWeight: 600, color: '#4ade80', marginBottom: 8 }}>Report Submitted</p>
           <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)', lineHeight: 1.6, marginBottom: 8 }}>{success}</p>
           <p style={{ fontSize: '0.8rem', color: 'var(--col-text-dim)', marginBottom: 28 }}>
-            Pending admin review. Thank you for helping keep the environment clean.
+            Thank you for helping keep the environment clean.
           </p>
           <button onClick={reset} style={btnPrimary}>Submit Another Report</button>
         </div>

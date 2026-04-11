@@ -14,7 +14,8 @@ interface Campaign {
   area_name: string | null;
   starts_at: string;
   ends_at: string;
-  status: 'upcoming' | 'active' | 'completed' | 'cancelled';
+  status: 'upcoming' | 'active' | 'completed' | 'cancelled' | 'pending_approval';
+  rejection_reason?: string | null;
   total_participants: number;
   total_reports: number;
   total_waste_kg: number;
@@ -35,10 +36,11 @@ function fmtDateTime(d: string) {
 }
 
 const STATUS_CFG = {
-  upcoming:  { bg: 'rgba(96,165,250,0.12)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
-  active:    { bg: 'rgba(52,211,153,0.12)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
-  completed: { bg: 'rgba(148,163,184,0.12)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
-  cancelled: { bg: 'rgba(220,38,38,0.12)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
+  upcoming:         { bg: 'rgba(96,165,250,0.12)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
+  active:           { bg: 'rgba(52,211,153,0.12)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
+  completed:        { bg: 'rgba(148,163,184,0.12)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
+  cancelled:        { bg: 'rgba(220,38,38,0.12)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
+  pending_approval: { bg: 'rgba(251,191,36,0.12)',  text: '#fbbf24', border: 'rgba(251,191,36,0.25)',  label: 'Pending Approval' },
 } as const;
 
 function StatusBadge({ status }: { status: Campaign['status'] }) {
@@ -120,11 +122,12 @@ function ParticipantsModal({ campaign, onClose }: { campaign: Campaign; onClose:
 // ─── Status tabs ──────────────────────────────────────────────────────────────
 
 const STATUS_TABS = [
-  { value: '',          label: 'All' },
-  { value: 'active',    label: 'Active' },
-  { value: 'upcoming',  label: 'Upcoming' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' },
+  { value: '',                 label: 'All' },
+  { value: 'pending_approval', label: 'Pending Approval' },
+  { value: 'active',           label: 'Active' },
+  { value: 'upcoming',         label: 'Upcoming' },
+  { value: 'completed',        label: 'Completed' },
+  { value: 'cancelled',        label: 'Cancelled' },
 ];
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -137,6 +140,11 @@ export default function AdminCampaignsPage() {
   const [deletingId, setDeletingId]       = useState<string | null>(null);
   const [deleteError, setDeleteError]     = useState<Record<string, string>>({});
   const [viewParticipants, setViewParticipants] = useState<Campaign | null>(null);
+  const [approvingId, setApprovingId]     = useState<string | null>(null);
+  const [rejectingId, setRejectingId]     = useState<string | null>(null);
+  const [rejectReason, setRejectReason]   = useState<Record<string, string>>({});
+  const [showRejectInput, setShowRejectInput] = useState<Record<string, boolean>>({});
+  const [approveError, setApproveError]   = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -188,13 +196,56 @@ export default function AdminCampaignsPage() {
     }
   };
 
+  const handleApprove = async (campaign: Campaign) => {
+    setApprovingId(campaign.id);
+    setApproveError(prev => { const n = { ...prev }; delete n[campaign.id]; return n; });
+    try {
+      const csrf = getCsrfToken();
+      const res  = await fetch(`/api/campaigns/${campaign.id}/approve`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) { const j = await res.json().catch(() => ({ detail: 'Failed' })); throw new Error(j.detail); }
+      await load();
+    } catch (e) {
+      setApproveError(prev => ({ ...prev, [campaign.id]: e instanceof Error ? e.message : 'Failed' }));
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleReject = async (campaign: Campaign) => {
+    const reason = rejectReason[campaign.id]?.trim();
+    if (!reason) return;
+    setRejectingId(campaign.id);
+    setApproveError(prev => { const n = { ...prev }; delete n[campaign.id]; return n; });
+    try {
+      const csrf = getCsrfToken();
+      const res  = await fetch(`/api/campaigns/${campaign.id}/reject`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) { const j = await res.json().catch(() => ({ detail: 'Failed' })); throw new Error(j.detail); }
+      setShowRejectInput(prev => { const n = { ...prev }; delete n[campaign.id]; return n; });
+      setRejectReason(prev => { const n = { ...prev }; delete n[campaign.id]; return n; });
+      await load();
+    } catch (e) {
+      setApproveError(prev => ({ ...prev, [campaign.id]: e instanceof Error ? e.message : 'Failed' }));
+    } finally {
+      setRejectingId(null);
+    }
+  };
+
   // Summary counts
   const counts = {
-    total:     campaigns.length,
-    active:    campaigns.filter(c => c.status === 'active').length,
-    upcoming:  campaigns.filter(c => c.status === 'upcoming').length,
-    completed: campaigns.filter(c => c.status === 'completed').length,
-    cancelled: campaigns.filter(c => c.status === 'cancelled').length,
+    total:    campaigns.length,
+    active:   campaigns.filter(c => c.status === 'active').length,
+    upcoming: campaigns.filter(c => c.status === 'upcoming').length,
+    completed:campaigns.filter(c => c.status === 'completed').length,
+    cancelled:campaigns.filter(c => c.status === 'cancelled').length,
+    pending:  campaigns.filter(c => c.status === 'pending_approval').length,
   };
 
   const totalParticipants = campaigns.reduce((s, c) => s + (c.participant_count || c.total_participants || 0), 0);
@@ -209,9 +260,10 @@ export default function AdminCampaignsPage() {
 
       {/* Summary stats */}
       {!loading && campaigns.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 10, marginBottom: 24 }}>
           {[
             { label: 'Total',        value: counts.total,        color: 'var(--col-text-muted)' },
+            { label: 'Pending',      value: counts.pending,      color: '#fbbf24' },
             { label: 'Active',       value: counts.active,       color: '#34d399' },
             { label: 'Upcoming',     value: counts.upcoming,     color: '#60a5fa' },
             { label: 'Completed',    value: counts.completed,    color: '#94a3b8' },
@@ -356,38 +408,108 @@ export default function AdminCampaignsPage() {
 
                     {/* Actions */}
                     <td style={{ padding: '12px 14px' }}>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        {deleteError[c.id] && (
-                          <span style={{ fontSize: '0.7rem', color: '#f87171' }}>{deleteError[c.id]}</span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {(deleteError[c.id] || approveError[c.id]) && (
+                          <span style={{ fontSize: '0.7rem', color: '#f87171' }}>{deleteError[c.id] || approveError[c.id]}</span>
                         )}
-                        {!isCancelled && (
-                          <button
-                            disabled={isDeleting}
-                            onClick={() => handleDelete(c)}
-                            style={{
-                              padding: '5px 12px', borderRadius: 6,
-                              border: '1px solid rgba(220,38,38,0.25)',
-                              background: 'rgba(220,38,38,0.08)',
-                              color: '#f87171', fontSize: '0.75rem', fontWeight: 600,
-                              cursor: isDeleting ? 'not-allowed' : 'pointer',
-                              opacity: isDeleting ? 0.6 : 1,
-                              display: 'flex', alignItems: 'center', gap: 5,
-                            }}
-                          >
-                            {isDeleting ? (
-                              <div style={{ width: 11, height: 11, border: '2px solid rgba(248,113,113,0.3)', borderTopColor: '#f87171', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />
-                            ) : (
-                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                                <polyline points="3 6 5 6 21 6" />
-                                <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
-                                <path d="M10 11v6M14 11v6" />
-                              </svg>
-                            )}
-                            Cancel
-                          </button>
-                        )}
-                        {isCancelled && (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--col-text-dim)', fontStyle: 'italic' }}>Cancelled</span>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                          {/* Approve/Reject for pending_approval */}
+                          {c.status === 'pending_approval' && (
+                            <>
+                              <button
+                                disabled={approvingId === c.id}
+                                onClick={() => handleApprove(c)}
+                                style={{
+                                  padding: '5px 12px', borderRadius: 6,
+                                  border: '1px solid rgba(52,211,153,0.25)',
+                                  background: 'rgba(52,211,153,0.08)',
+                                  color: '#34d399', fontSize: '0.75rem', fontWeight: 600,
+                                  cursor: approvingId === c.id ? 'not-allowed' : 'pointer',
+                                  opacity: approvingId === c.id ? 0.6 : 1,
+                                  display: 'flex', alignItems: 'center', gap: 5,
+                                }}
+                              >
+                                {approvingId === c.id ? (
+                                  <div style={{ width: 11, height: 11, border: '2px solid rgba(52,211,153,0.3)', borderTopColor: '#34d399', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />
+                                ) : (
+                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><polyline points="20 6 9 17 4 12" /></svg>
+                                )}
+                                Approve
+                              </button>
+                              <button
+                                disabled={rejectingId === c.id}
+                                onClick={() => setShowRejectInput(prev => ({ ...prev, [c.id]: !prev[c.id] }))}
+                                style={{
+                                  padding: '5px 12px', borderRadius: 6,
+                                  border: '1px solid rgba(220,38,38,0.25)',
+                                  background: 'rgba(220,38,38,0.08)',
+                                  color: '#f87171', fontSize: '0.75rem', fontWeight: 600,
+                                  cursor: 'pointer',
+                                  display: 'flex', alignItems: 'center', gap: 5,
+                                }}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+
+                          {!isCancelled && c.status !== 'pending_approval' && (
+                            <button
+                              disabled={isDeleting}
+                              onClick={() => handleDelete(c)}
+                              style={{
+                                padding: '5px 12px', borderRadius: 6,
+                                border: '1px solid rgba(220,38,38,0.25)',
+                                background: 'rgba(220,38,38,0.08)',
+                                color: '#f87171', fontSize: '0.75rem', fontWeight: 600,
+                                cursor: isDeleting ? 'not-allowed' : 'pointer',
+                                opacity: isDeleting ? 0.6 : 1,
+                                display: 'flex', alignItems: 'center', gap: 5,
+                              }}
+                            >
+                              {isDeleting ? (
+                                <div style={{ width: 11, height: 11, border: '2px solid rgba(248,113,113,0.3)', borderTopColor: '#f87171', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />
+                              ) : (
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+                                  <path d="M10 11v6M14 11v6" />
+                                </svg>
+                              )}
+                              Cancel
+                            </button>
+                          )}
+                          {isCancelled && (
+                            <span style={{ fontSize: '0.72rem', color: 'var(--col-text-dim)', fontStyle: 'italic' }}>Cancelled</span>
+                          )}
+                        </div>
+
+                        {/* Reject reason input */}
+                        {showRejectInput[c.id] && (
+                          <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                            <input
+                              value={rejectReason[c.id] || ''}
+                              onChange={e => setRejectReason(prev => ({ ...prev, [c.id]: e.target.value }))}
+                              placeholder="Reason for rejection…"
+                              style={{
+                                flex: 1, padding: '4px 8px', borderRadius: 5, fontSize: '0.72rem',
+                                border: '1px solid rgba(220,38,38,0.3)', background: 'var(--col-surface)',
+                                color: 'var(--col-text)', outline: 'none', minWidth: 0,
+                              }}
+                            />
+                            <button
+                              disabled={rejectingId === c.id || !rejectReason[c.id]?.trim()}
+                              onClick={() => handleReject(c)}
+                              style={{
+                                padding: '4px 10px', borderRadius: 5, border: '1px solid rgba(220,38,38,0.3)',
+                                background: 'rgba(220,38,38,0.12)', color: '#f87171',
+                                fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                opacity: (!rejectReason[c.id]?.trim() || rejectingId === c.id) ? 0.5 : 1,
+                              }}
+                            >
+                              {rejectingId === c.id ? '…' : 'Send'}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </td>
