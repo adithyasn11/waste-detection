@@ -224,11 +224,20 @@ export default function ReporterLayout({ children }: { children: React.ReactNode
 
         {/* Footer */}
         <div className={styles.sidebarFooter}>
-          <div className={styles.userRow}>
-            <div className={styles.userAvatar}>{initials}</div>
+          <Link href="/profile" className={`${styles.profileLink} ${pathname === '/profile' ? styles.profileLinkActive : ''}`}>
+            {user?.avatar_url ? (
+              <img src={user.avatar_url} alt="Profile" className={styles.profileLinkImg} />
+            ) : (
+              <div className={styles.userAvatar}>{initials}</div>
+            )}
             <div className={styles.userInfo}>
               <div className={styles.userName}>{user?.full_name || user?.email?.split('@')[0]}</div>
-              <div className={styles.userEmail}>{user?.email}</div>
+              <div className={styles.userEmail}>View Profile</div>
+            </div>
+          </Link>
+          <div className={styles.userRow}>
+            <div className={styles.userRowInner}>
+              <div className={styles.userEmail} style={{ flex: 1, minWidth: 0 }}>{user?.email}</div>
             </div>
             <button
               className={styles.logoutBtn}

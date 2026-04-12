@@ -300,9 +300,54 @@ export default function AdminUsersPage() {
             </div>
             <div className={styles.modalBody}>
               <div style={{ marginBottom: 16, padding: '12px 14px', background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--r-md)', border: '1px solid var(--col-border)' }}>
-                <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{editUser.full_name || 'Unnamed'}</div>
-                <div style={{ color: 'var(--col-text-muted)', fontSize: '0.78rem' }}>{editUser.email}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {editUser.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={editUser.avatar_url} alt="Avatar" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                  ) : (
+                    <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--col-primary-dim)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.9rem', fontWeight: 700, color: 'var(--col-primary)', flexShrink: 0 }}>
+                      {(editUser.full_name || editUser.email)[0]?.toUpperCase()}
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{editUser.full_name || 'Unnamed'}</div>
+                    <div style={{ color: 'var(--col-text-muted)', fontSize: '0.78rem' }}>{editUser.email}</div>
+                    {editUser.organisation && <div style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>{editUser.organisation}</div>}
+                    {editUser.phone && <div style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>{editUser.phone}</div>}
+                  </div>
+                </div>
               </div>
+
+              {/* Reporter ID Verification Section */}
+              {editUser.role === 'reporter' && editUser.verification_requested && !editUser.reporter_verified && (
+                <div style={{ marginBottom: 16, padding: '14px', background: 'rgba(234, 179, 8, 0.06)', borderRadius: 'var(--r-md)', border: '1px solid rgba(234, 179, 8, 0.25)' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#eab308', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: 10 }}>
+                    Reporter Verification Details
+                  </div>
+                  {editUser.id_number && (
+                    <div style={{ marginBottom: 8 }}>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', fontWeight: 600 }}>ID / Badge Number: </span>
+                      <span style={{ fontSize: '0.82rem', color: 'var(--col-text)', fontWeight: 600, fontFamily: 'monospace' }}>{editUser.id_number}</span>
+                    </div>
+                  )}
+                  {editUser.id_image_url ? (
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', fontWeight: 600, marginBottom: 6 }}>ID Document:</div>
+                      <a href={editUser.id_image_url} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={editUser.id_image_url}
+                          alt="ID document"
+                          style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 'var(--r-sm)', border: '1px solid var(--col-border)', cursor: 'pointer' }}
+                        />
+                        <div style={{ fontSize: '0.7rem', color: 'var(--col-text-dim)', marginTop: 4 }}>Click to open full size</div>
+                      </a>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--col-text-dim)' }}>No ID document uploaded</div>
+                  )}
+                </div>
+              )}
 
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>Role</label>

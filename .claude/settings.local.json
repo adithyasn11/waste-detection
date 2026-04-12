@@ -25,7 +25,25 @@
       "Bash(rm -f graphify-out/.graphify_chunk_*.json)",
       "Bash(rm -f .graphify_cached.json .graphify_uncached.txt .graphify_semantic_new.json)",
       "Bash(mkdir -p graphify-out)",
-      "Bash(rm -f .graphify_detect.json .graphify_extract.json .graphify_ast.json .graphify_semantic.json .graphify_analysis.json .graphify_labels.json .graphify_python)"
+      "Bash(rm -f .graphify_detect.json .graphify_extract.json .graphify_ast.json .graphify_semantic.json .graphify_analysis.json .graphify_labels.json .graphify_python)",
+      "Bash(./venv/Scripts/python add_id_verification_fields.py)",
+      "Bash(npx next:*)",
+      "Bash(./venv/Scripts/python -c \"from app.routers.auth import router; print\\('OK'\\)\")",
+      "Bash(./venv/Scripts/python -c ':*)",
+      "Bash(curl:*)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); [print\\(k\\) for k in d['paths'].keys\\(\\) if 'upload' in k or 'asset' in k]\")",
+      "Bash(./venv/Scripts/python -m py_compile app/routers/auth.py)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill:*)",
+      "Bash(awk '{print $5}')",
+      "Bash(cmd:*)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\([p for p in d['paths'] if 'auth' in p]\\)\")",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d['paths'].get\\('/auth/complete-profile', {}\\), indent=2\\)\\)\")",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); spec=d['paths'].get\\('/auth/complete-profile',{}\\).get\\('post',{}\\); body=spec.get\\('requestBody',{}\\).get\\('content',{}\\); print\\(list\\(body.keys\\(\\)\\)\\)\")",
+      "Bash(grep -n \"���\\\\|\\\\\\\\\\\\\\\\x\" \"D:/waste management/backend/app/routers/auth.py\")",
+      "Bash(python:*)",
+      "Bash(./venv/Scripts/python create_storage_buckets.py)",
+      "Bash(npm list:*)"
     ]
   }
 }

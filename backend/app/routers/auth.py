@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException, Depends, Security, Request, Response
+from fastapi import APIRouter, HTTPException, Depends, Security, Request, Response, UploadFile, File, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, field_validator
 from typing import Literal, Optional
 from app.supabase_client import supabase, supabase_admin
 from app.middleware.auth import validate_csrf
+from app.services import storage_service
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 import logging
@@ -47,6 +48,19 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
         )
 
 
+def set_profile_complete_cookie(response: Response, profile_complete: bool):
+    """Set a readable cookie so Next.js middleware can gate incomplete-profile users."""
+    response.set_cookie(
+        key="wv_profile_complete",
+        value="1" if profile_complete else "0",
+        httponly=False,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_MAX_AGE,
+        path="/"
+    )
+
+
 def set_role_cookie(response: Response, role: str, reporter_verified: bool, verification_requested: bool):
     """
     Set a readable (non-HttpOnly) cookie that the Next.js middleware can inspect
@@ -71,6 +85,7 @@ def clear_auth_cookies(response: Response):
     response.delete_cookie(key="wv_refresh_token", path="/")
     response.delete_cookie(key="wv_csrf_token", path="/")
     response.delete_cookie(key="wv_role", path="/")
+    response.delete_cookie(key="wv_profile_complete", path="/")
 
 
 def set_csrf_cookie(response: Response):
@@ -223,6 +238,8 @@ class CompleteProfileRequest(BaseModel):
     # Reporter-specific
     organisation: Optional[str] = None
     phone: Optional[str] = None
+    id_number: Optional[str] = None
+    id_image_url: Optional[str] = None
 
     @field_validator("full_name", "bio", "location", "organisation")
     @classmethod
@@ -299,6 +316,7 @@ async def signup(request: Request, response: Response, body: SignupRequest):
         set_csrf_cookie(response)
         # Set role cookie for consistency with login (new users are never pending reporters)
         set_role_cookie(response, role=body.role, reporter_verified=False, verification_requested=False)
+        set_profile_complete_cookie(response, profile_complete=False)  # New users always start incomplete
     
     return {
         "success": True,
@@ -313,6 +331,11 @@ async def signup(request: Request, response: Response, body: SignupRequest):
             "trust_points": 0,
             "reporter_verified": False,
             "verification_requested": False,
+            "avatar_url": "",
+            "bio": "",
+            "location": "",
+            "organisation": "",
+            "phone": "",
         },
     }
 
@@ -345,7 +368,7 @@ async def login(request: Request, response: Response, body: LoginRequest):
 
     # Fetch role and profile from users table
     try:
-        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete, reporter_verified, verification_requested").eq("id", auth_user.id).execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete, reporter_verified, verification_requested, avatar_url, bio, location, organisation, phone").eq("id", auth_user.id).execute()
         row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
     except Exception:
         row = {}
@@ -362,6 +385,7 @@ async def login(request: Request, response: Response, body: LoginRequest):
         reporter_verified=row.get("reporter_verified", False),
         verification_requested=row.get("verification_requested", False),
     )
+    set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
 
     return {
         "success": True,
@@ -375,6 +399,11 @@ async def login(request: Request, response: Response, body: LoginRequest):
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
             "verification_requested": row.get("verification_requested", False),
+            "avatar_url": row.get("avatar_url", ""),
+            "bio": row.get("bio", ""),
+            "location": row.get("location", ""),
+            "organisation": row.get("organisation", ""),
+            "phone": row.get("phone", ""),
         },
     }
 
@@ -473,7 +502,7 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
         user_id = session.user.id if session.user else None
         if user_id:
             row_resp = supabase_admin.table("users").select(
-                "role, reporter_verified, verification_requested"
+                "role, reporter_verified, verification_requested, profile_complete"
             ).eq("id", user_id).single().execute()
             if row_resp.data:
                 set_role_cookie(
@@ -482,6 +511,7 @@ async def refresh_token(request: Request, response: Response, body: RefreshReque
                     reporter_verified=row_resp.data.get("reporter_verified", False),
                     verification_requested=row_resp.data.get("verification_requested", False),
                 )
+                set_profile_complete_cookie(response, profile_complete=row_resp.data.get("profile_complete", False))
     except Exception:
         pass  # Best effort - don't fail refresh if role lookup fails
     
@@ -557,9 +587,8 @@ async def google_provision(request: Request, response: Response, body: GooglePro
         except Exception as e:
             logger.warning(f"User provision warning: {e}")
 
-    # Fetch the actual stored role and other info
     try:
-        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete, reporter_verified, verification_requested").eq("id", user_id_to_use).single().execute()
+        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete, reporter_verified, verification_requested, avatar_url, bio, location, organisation, phone").eq("id", user_id_to_use).single().execute()
         row = row_resp.data or {}
     except Exception:
         row = {}
@@ -576,6 +605,7 @@ async def google_provision(request: Request, response: Response, body: GooglePro
         reporter_verified=row.get("reporter_verified", False),
         verification_requested=row.get("verification_requested", False),
     )
+    set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
 
     return {
         "success": True,
@@ -589,54 +619,69 @@ async def google_provision(request: Request, response: Response, body: GooglePro
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
             "verification_requested": row.get("verification_requested", False),
+            "avatar_url": row.get("avatar_url", ""),
+            "bio": row.get("bio", ""),
+            "location": row.get("location", ""),
+            "organisation": row.get("organisation", ""),
+            "phone": row.get("phone", ""),
         },
     }
 
 
 @router.post("/complete-profile", dependencies=[Depends(validate_csrf)])
 @limiter.limit("5/minute")
-async def complete_profile(request: Request, response: Response, body: CompleteProfileRequest, user: dict = Depends(_get_verified_user)):
+async def complete_profile(
+    request: Request,
+    response: Response,
+    body: CompleteProfileRequest,
+    user: dict = Depends(_get_verified_user),
+):
     """
-    Called once after first login (email/password or Google) to set role,
-    display name, and other profile fields.
-    Sets profile_complete = True so this page is never shown again.
+    Called once after first login to set role, display name, and other profile fields.
+    Accepts JSON body. Files should be uploaded directly to S3 first by the client.
+    Sets profile_complete = True (users) or keeps False (reporters until admin verifies).
     """
     if not supabase_admin:
         raise HTTPException(status_code=500, detail="Database not configured")
 
-    # Reporters need admin verification before they can use the platform
     is_reporter = body.role == "reporter"
-
+    user_id = user["id"]
+    print("DEBUG body received:", body.dict())
+    
+    # ── Build DB update ────────────────────────────────────────────────────────
     update_data: dict = {
         "role": body.role,
-        "profile_complete": not is_reporter,  # reporters stay incomplete until admin verifies
+        "profile_complete": not is_reporter,
     }
     if is_reporter:
         update_data["verification_requested"] = True
         update_data["reporter_verified"] = False
+    
     if body.full_name is not None:
-        update_data["full_name"] = body.full_name
+        update_data["full_name"] = body.full_name[:500]
     if body.bio is not None:
-        update_data["bio"] = body.bio
+        update_data["bio"] = body.bio[:500]
     if body.location is not None:
-        update_data["location"] = body.location
-    if body.organisation is not None:
-        update_data["organisation"] = body.organisation
-    if body.phone is not None:
-        update_data["phone"] = body.phone
+        update_data["location"] = body.location[:500]
+    if body.organisation is not None and is_reporter:
+        update_data["organisation"] = body.organisation[:500]
+    if body.phone is not None and is_reporter:
+        update_data["phone"] = body.phone[:50]
+    if body.avatar_url is not None:
+        update_data["avatar_url"] = body.avatar_url
+    if is_reporter:
+        if body.id_number is not None:
+            update_data["id_number"] = body.id_number[:100]
+        if body.id_image_url is not None:
+            update_data["id_image_url"] = body.id_image_url
 
     try:
-        supabase_admin.table("users").update(update_data).eq("id", user["id"]).execute()
+        supabase_admin.table("users").update(update_data).eq("id", user_id).execute()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
 
-    # Update role cookie so middleware knows immediately about pending reporter state
-    set_role_cookie(
-        response,
-        role=body.role,
-        reporter_verified=False,
-        verification_requested=is_reporter,
-    )
+    set_role_cookie(response, role=body.role, reporter_verified=False, verification_requested=is_reporter)
+    set_profile_complete_cookie(response, profile_complete=not is_reporter)
 
     return {
         "status": "ok",
@@ -666,7 +711,7 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
     # profile_complete: True once the user has visited /complete-profile and set their role
     profile_complete = row.get("profile_complete", False)
 
-    # Refresh the readable role cookie so middleware stays in sync
+    # Refresh the readable cookies so middleware stays in sync
     # (e.g. when admin verifies a pending reporter and they hit "Check Status")
     set_role_cookie(
         response,
@@ -674,6 +719,7 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
         reporter_verified=row.get("reporter_verified", False),
         verification_requested=row.get("verification_requested", False),
     )
+    set_profile_complete_cookie(response, profile_complete=profile_complete)
 
     return {
         "id": user["id"],
@@ -693,3 +739,64 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
         "phone": row.get("phone", ""),
         "created_at": row.get("created_at"),
     }
+
+
+ALLOWED_ASSET_FOLDERS = {"avatars", "id-documents"}
+ASSET_MAX_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+@router.post("/upload-asset", dependencies=[Depends(validate_csrf)])
+@limiter.limit("10/minute")
+async def upload_asset(
+    request: Request,
+    folder: str,
+    file: UploadFile = File(...),
+    user: dict = Depends(_get_verified_user),
+):
+    """
+    Upload a profile image (avatar) or ID document image to S3.
+    Returns the public S3 URL.
+
+    Query param `folder`: must be one of 'avatars' or 'id-documents'.
+    """
+    if folder not in ALLOWED_ASSET_FOLDERS:
+        raise HTTPException(status_code=400, detail="Invalid folder. Must be 'avatars' or 'id-documents'.")
+
+    if not file.content_type or not (
+        file.content_type.startswith("image/") or file.content_type == "application/pdf"
+    ):
+        raise HTTPException(status_code=400, detail="File must be an image or PDF.")
+
+    contents = await file.read()
+    if len(contents) > ASSET_MAX_SIZE:
+        raise HTTPException(status_code=413, detail="File too large. Maximum size is 10 MB.")
+
+    import uuid as _uuid
+    import tempfile
+
+    ext_parts = (file.filename or "file.jpg").split(".")
+    ext = ext_parts[-1].lower() if len(ext_parts) > 1 else "jpg"
+    user_id = user["id"]
+    s3_key = f"{folder}/{user_id}/{_uuid.uuid4()}.{ext}"
+
+    # Write to temp file then upload
+    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+        tmp.write(contents)
+        tmp_path = tmp.name
+
+    try:
+        if not storage_service.is_configured():
+            raise HTTPException(status_code=500, detail="Storage not configured on the server.")
+        url = storage_service.upload_file(tmp_path, s3_key, content_type=file.content_type)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+    finally:
+        import os as _os
+        try:
+            _os.remove(tmp_path)
+        except Exception:
+            pass
+
+    return {"url": url, "key": s3_key}

@@ -137,6 +137,15 @@ export default function Navbar() {
                   <span className={styles.userSep}>·</span>
                   <span className={styles.userName}>{user.full_name || user.email.split('@')[0]}</span>
                 </span>
+                <Link href="/profile" className={styles.avatarBtn} title="View profile">
+                  {user.avatar_url ? (
+                    <img src={user.avatar_url} alt="Profile" className={styles.avatarBtnImg} />
+                  ) : (
+                    <span className={styles.avatarBtnInitials}>
+                      {user.full_name ? user.full_name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() : user.email[0].toUpperCase()}
+                    </span>
+                  )}
+                </Link>
                 <button onClick={handleLogout} className={styles.logoutBtn}>Logout</button>
                 {!isPendingReporter && (
                   <div className={styles.status}>
@@ -176,17 +185,31 @@ export default function Navbar() {
             <>
               {/* User badge */}
               <div className={styles.drawerUser}>
-                <span className={isPendingReporter ? styles.pendingRole : styles.userRole}>
-                  {isPendingReporter ? 'PENDING' : user.role.toUpperCase()}
-                </span>
-                <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
+                <Link href="/profile" className={styles.drawerAvatarBtn} onClick={() => setMenuOpen(false)}>
+                  {user.avatar_url ? (
+                    <img src={user.avatar_url} alt="Profile" className={styles.drawerAvatarImg} />
+                  ) : (
+                    <span className={styles.drawerAvatarInitials}>
+                      {user.full_name ? user.full_name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() : user.email[0].toUpperCase()}
+                    </span>
+                  )}
+                </Link>
+                <div className={styles.drawerUserMeta}>
+                  <span className={isPendingReporter ? styles.pendingRole : styles.userRole}>
+                    {isPendingReporter ? 'PENDING' : user.role.toUpperCase()}
+                  </span>
+                  <span className={styles.drawerUserName}>{user.full_name || user.email.split('@')[0]}</span>
+                </div>
                 {!isPendingReporter && (
                   <div className={styles.drawerStatus}>
                     <span className={styles.dot} />
-                    <span className={styles.statusText}>API Live</span>
+                    <span className={styles.statusText}>Live</span>
                   </div>
                 )}
               </div>
+              <Link href="/profile" className={`${styles.drawerLink} ${isActive('/profile') ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>
+                Profile
+              </Link>
 
               {/* Nav links — shown for all authenticated users, disabled for pending reporters */}
               {commonLinks.map(({ href, label }) => (

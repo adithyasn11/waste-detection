@@ -96,6 +96,10 @@ export interface AdminUser {
   profile_complete: boolean;
   created_at: string;
   last_seen_at: string | null;
+  id_number: string | null;
+  id_image_url: string | null;
+  organisation: string | null;
+  phone: string | null;
 }
 
 export const getUsers = (params: { limit?: number; offset?: number; role?: string } = {}) => {

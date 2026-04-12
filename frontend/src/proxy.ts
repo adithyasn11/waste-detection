@@ -72,8 +72,15 @@ function redirect(request: NextRequest, to: string) {
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Safety guard: always pass through Next.js internals and static assets
+  // (the matcher should handle this, but this is defense-in-depth)
+  if (pathname.startsWith('/_next') || pathname.startsWith('/favicon') || /\.[a-z0-9]+$/i.test(pathname)) {
+    return NextResponse.next();
+  }
+
   const roleCookie = request.cookies.get('wv_role')?.value;
   const hasToken = request.cookies.has('wv_access_token');
+  const profileComplete = request.cookies.get('wv_profile_complete')?.value;
   const isAuthenticated = !!(hasToken && roleCookie);
   const role = roleCookie ?? null;
 
@@ -99,6 +106,14 @@ export default function proxy(request: NextRequest) {
   }
 
   if (!isAuthenticated) return NextResponse.next();
+
+  // ── Profile incomplete — lock to /complete-profile ─────────────
+  // wv_profile_complete=0 means the user signed up but hasn't submitted
+  // the complete-profile form yet. Block all other pages.
+  if (profileComplete === '0' && role !== 'pending_reporter') {
+    if (pathname !== '/complete-profile') return redirect(request, '/complete-profile');
+    return NextResponse.next();
+  }
 
   // ── pending_reporter ───────────────────────────────────────────
   if (role === 'pending_reporter') {
@@ -143,7 +158,7 @@ export default function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const proxyConfig = {
+export const config = {
   // Exclude: api routes, Next.js internals, static files, uploads
   matcher: ['/((?!api|_next|uploads|favicon\\.ico|.*\\..*).*)',],
 };

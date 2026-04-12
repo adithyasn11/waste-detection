@@ -1,0 +1,327 @@
+/* ═══════════════════════════════════════════════════════════════
+   Profile Page — user & reporter profile view
+   ═══════════════════════════════════════════════════════════════ */
+
+.page {
+  min-height: 100vh;
+  background: var(--col-bg);
+  padding: 80px 24px 60px;
+}
+
+.inner {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ── Header card ─────────────────────────────────────────────── */
+
+.headerCard {
+  background: var(--col-surface);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-lg);
+  padding: 32px 32px 28px;
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.avatarWrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.avatarImg {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--col-border-mid);
+  display: block;
+}
+
+.avatarInitials {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--col-primary-dim);
+  border: 2px solid rgba(26, 86, 219, 0.3);
+  color: var(--col-primary);
+  font-size: 1.6rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.verifiedBadge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #16a34a;
+  border: 2px solid var(--col-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.verifiedBadge svg {
+  width: 11px;
+  height: 11px;
+  color: #fff;
+}
+
+.headerInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.displayName {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--col-text);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+
+.emailRow {
+  font-size: 0.82rem;
+  color: var(--col-text-dim);
+  margin-bottom: 12px;
+}
+
+.badgeRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roleBadge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+}
+
+.roleBadgeUser {
+  color: var(--col-primary);
+  background: var(--col-primary-dim);
+  border: 1px solid rgba(26, 86, 219, 0.2);
+}
+
+.roleBadgeReporter {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.roleBadgeAdmin {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.pendingBadge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.tierBadge {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  color: var(--col-text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--col-border);
+}
+
+.tierBronze { color: #cd7f32; border-color: rgba(205,127,50,0.25); background: rgba(205,127,50,0.06); }
+.tierSilver { color: #a8a9ad; border-color: rgba(168,169,173,0.25); background: rgba(168,169,173,0.06); }
+.tierGold   { color: #f59e0b; border-color: rgba(245,158,11,0.25);  background: rgba(245,158,11,0.06); }
+
+/* ── Section cards ───────────────────────────────────────────── */
+
+.card {
+  background: var(--col-surface);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-lg);
+  padding: 24px 28px;
+}
+
+.cardTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--col-text-dim);
+  margin-bottom: 18px;
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldFull {
+  grid-column: 1 / -1;
+}
+
+.fieldLabel {
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--col-text-dim);
+}
+
+.fieldValue {
+  font-size: 0.85rem;
+  color: var(--col-text);
+  line-height: 1.55;
+}
+
+.fieldEmpty {
+  font-size: 0.82rem;
+  color: var(--col-text-dim);
+  font-style: italic;
+}
+
+/* ── Trust / Stats ───────────────────────────────────────────── */
+
+.statsRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.statBox {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.statValue {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--col-text);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.statLabel {
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--col-text-dim);
+}
+
+/* ── Verification status ─────────────────────────────────────── */
+
+.verificationCard {
+  background: rgba(217, 119, 6, 0.06);
+  border: 1px solid rgba(217, 119, 6, 0.2);
+  border-radius: var(--r-lg);
+  padding: 18px 22px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.verificationCardVerified {
+  background: rgba(16, 185, 129, 0.06);
+  border-color: rgba(16, 185, 129, 0.2);
+}
+
+.verificationIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.verificationIcon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.verificationTitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f59e0b;
+  margin-bottom: 3px;
+}
+
+.verificationTitleVerified {
+  color: #10b981;
+}
+
+.verificationDesc {
+  font-size: 0.77rem;
+  color: var(--col-text-dim);
+  line-height: 1.5;
+}
+
+/* ── Loading / error ─────────────────────────────────────────── */
+
+.loadingWrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 80px 24px;
+  justify-content: center;
+  color: var(--col-text-dim);
+  font-size: 0.82rem;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--col-border-mid);
+  border-top-color: var(--col-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Responsive ──────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  .headerCard { flex-direction: column; align-items: center; text-align: center; padding: 24px 20px; }
+  .badgeRow { justify-content: center; }
+  .fieldGrid { grid-template-columns: 1fr; }
+  .statsRow { grid-template-columns: 1fr 1fr; }
+  .card { padding: 18px 18px; }
+}

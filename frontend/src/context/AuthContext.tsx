@@ -30,9 +30,14 @@ export interface CompleteProfilePayload {
   full_name?: string;
   bio?: string;
   location?: string;
-  avatar_url?: string;
   organisation?: string;
   phone?: string;
+  id_number?: string;
+  avatar_url?: string;
+  id_image_url?: string;
+  // Raw files — backend will upload to S3 if provided
+  avatarFile?: File;
+  idImageFile?: File;
 }
 
 interface AuthState {
@@ -119,11 +124,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // ── attemptRefresh: cookie-based first, then Supabase JS fallback ──────
+  // ── attemptRefresh: Supabase JS first (Google OAuth), then cookie-based ─
   async function attemptRefresh(): Promise<boolean> {
-    // 1) Try backend cookie-based refresh.
-    // wv_refresh_token is HttpOnly so JS can't read it — the browser will send it
-    // automatically via credentials:'include', let the backend decide.
+    // 1) Check if Supabase JS already has a live session (Google OAuth users).
+    //    If so, re-provision HttpOnly cookies from it and skip the backend
+    //    /auth/refresh call — which would 401 because wv_refresh_token was never
+    //    set when Google OAuth was the only auth path used.
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const existing = sessionData?.session;
+      if (existing) {
+        const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            access_token: existing.access_token,
+            refresh_token: existing.refresh_token,
+            user_id: existing.user.id,
+            email: existing.user.email || '',
+            full_name: (existing.user.user_metadata?.full_name as string) ||
+                       (existing.user.user_metadata?.name as string) || '',
+          }),
+        });
+        if (provisionRes.ok) {
+          const d = await provisionRes.json();
+          safeSetState({ user: toAuthUser(d.user), isLoading: false });
+          return true;
+        }
+      }
+    } catch { /* fall through */ }
+
+    // 2) Try backend cookie-based refresh (email/password users whose
+    //    wv_access_token expired but wv_refresh_token is still valid).
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
@@ -139,18 +172,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch { /* fall through */ }
 
-    // 2) Fallback: Supabase JS client session (Google OAuth stores tokens in localStorage)
+    // 3) Force-refresh the Supabase JS session (rotates tokens in localStorage)
+    //    then re-provision. Handles the case where the stored access_token was
+    //    stale but the refresh_token is still valid.
     try {
-      // refreshSession() forces Supabase to use the refresh token from localStorage,
-      // giving us a fresh access_token even if the old one expired.
       const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
       const session = refreshData?.session;
-      if (refreshError || !session) {
-        // No valid Supabase session at all — user is truly logged out
-        return false;
-      }
+      if (refreshError || !session) return false;
 
-      // Re-provision HttpOnly cookies via backend
       const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -331,19 +360,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function completeProfile(payload: CompleteProfilePayload): Promise<void> {
     if (!state.user) throw new Error('Not authenticated');
 
+    const csrf = getCsrfToken() || '';
+    let avatarUrl = payload.avatar_url;
+    let idImageUrl = payload.id_image_url;
+
+    // ── Upload files to S3 via Next.js API route (/api/upload-asset) ─────────
+    // The Next.js API route holds the secret AWS keys server-side, so they are
+    // never exposed to the browser. This is independent of the FastAPI backend.
+    async function uploadFile(file: File, folder: string): Promise<string> {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/upload-asset?folder=${folder}`, {
+        method: 'POST',
+        body: form,
+      });
+      if (!res.ok) {
+        // Try to parse JSON error, fall back to status text
+        let errMsg = `Upload failed (${res.status})`;
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const err = await res.json().catch(() => ({}));
+          errMsg = err.error || errMsg;
+        }
+        throw new Error(errMsg);
+      }
+      const data = await res.json();
+      return data.url as string;
+    }
+
+    // Avatar upload is optional — don't block profile save if it fails
+    if (payload.avatarFile) {
+      try {
+        avatarUrl = await uploadFile(payload.avatarFile, 'avatars');
+      } catch (e) {
+        console.warn('[completeProfile] Avatar upload failed (non-fatal):', e);
+        // Continue without avatar — user can update it later from profile page
+      }
+    }
+
+    // ID document is required for reporters — this IS blocking
+    if (payload.idImageFile) {
+      idImageUrl = await uploadFile(payload.idImageFile, 'id-documents');
+    }
+
+    // ── Send profile data as JSON to the backend ──────────────────────────────
     const res = await fetch(`${API_URL}/auth/complete-profile`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': getCsrfToken() || '',
-      },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
       credentials: 'include',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        role: payload.role,
+        full_name: payload.full_name,
+        bio: payload.bio,
+        location: payload.location,
+        organisation: payload.organisation,
+        phone: payload.phone,
+        id_number: payload.id_number,
+        avatar_url: avatarUrl,
+        id_image_url: idImageUrl,
+      }),
     });
     if (!res.ok) {
-      const text = await res.text();
+      const contentType = res.headers.get('content-type') || '';
       let detail = 'Profile completion failed';
-      try { detail = JSON.parse(text).detail || detail; } catch {}
+      if (contentType.includes('application/json')) {
+        const body = await res.json().catch(() => ({}));
+        detail = body.detail || detail;
+      }
       throw new Error(detail);
     }
     const isReporter = payload.role === 'reporter';
@@ -355,6 +438,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       location: payload.location,
       organisation: payload.organisation,
       phone: payload.phone,
+      avatar_url: avatarUrl || state.user?.avatar_url,
       profile_complete: !isReporter,
       verification_requested: isReporter,
       reporter_verified: false,
