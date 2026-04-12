@@ -213,7 +213,7 @@ function AdminReportsContent() {
                     <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{timeAgo(r.created_at)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 4 }}>
-                        {r.status === 'pending' && r.submitted_by_role === 'user' && (
+                        {r.status === 'pending' && (
                           <>
                             <button
                               className={`${styles.btn} ${styles.btnSmall} ${styles.btnSuccess}`}
@@ -397,7 +397,7 @@ function AdminReportsContent() {
               </div>
             </div>
             <div className={styles.modalFooter}>
-              {selectedReport.status === 'pending' && selectedReport.submitted_by_role === 'user' && (
+              {selectedReport.status === 'pending' && (
                 <>
                   <button
                     className={`${styles.btn} ${styles.btnSuccess}`}

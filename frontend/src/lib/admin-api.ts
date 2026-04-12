@@ -36,7 +36,8 @@ export interface AdminStats {
   flagged_reports: number;
   total_users: number;
   total_cleanups: number;
-  active_cleanups: number;
+  open_cleanups: number;
+  proof_pending_cleanups: number;
 }
 
 export const getStats = () => request<AdminStats>('/stats');

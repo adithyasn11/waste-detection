@@ -123,3 +123,5 @@ desktop.ini
 *.tmp
 *.temp
 *.old
+graphify-out/
+.graphify*

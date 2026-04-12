@@ -323,7 +323,7 @@ async def admin_list_cleanup(
                 "id, title, description, location_name, address, latitude, longitude, "
                 "priority, status, created_by, submitted_by, confirmed_by, "
                 "proof_photo_url, proof_photo_urls, garbage_photo_urls, "
-                "submitted_at, confirmed_at, cancelled_at, created_at, rejected_reason"
+                "submitted_at, confirmed_at, completed_at, created_at, rejected_reason"
             )
             .order("created_at", desc=True)
         )

@@ -21,7 +21,7 @@ interface CleanupTask {
   due_at: string | null;
   created_at: string;
   confirmed_at: string | null;
-  cancelled_at: string | null;
+  completed_at: string | null;
   proof_photo_url: string | null;
   proof_photo_urls: string[] | null;
   garbage_photo_urls: string[] | null;

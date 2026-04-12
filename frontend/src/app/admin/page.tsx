@@ -80,7 +80,7 @@ export default function AdminDashboardPage() {
     { label: 'Rejected', value: stats.rejected_reports, color: '#ef4444' },
     { label: 'Flagged', value: stats.flagged_reports, color: '#a855f7' },
     { label: 'Total Users', value: stats.total_users, color: '#6366f1' },
-    { label: 'Active Cleanups', value: stats.active_cleanups, color: '#06b6d4' },
+    { label: 'Open Cleanups', value: stats.open_cleanups, color: '#06b6d4' },
     { label: 'Completed Cleanups', value: stats.total_cleanups, color: '#22c55e' },
   ] : [];
 
