@@ -17,10 +17,13 @@ function timeAgo(dateStr: string): string {
 }
 
 function actionColor(action: string): string {
-  if (action.includes('approve')) return '#22c55e';
+  if (action.includes('approve') || action.includes('completed_cleanup')) return '#22c55e';
   if (action.includes('reject')) return '#ef4444';
   if (action.includes('flag')) return '#a855f7';
   if (action.includes('suspend')) return '#f97316';
+  if (action.includes('signup')) return '#06b6d4';
+  if (action.includes('report')) return '#ec4899';
+  if (action.includes('cleanup')) return '#14b8a6';
   return '#3b82f6';
 }
 
@@ -29,6 +32,11 @@ function actionLabel(action: string): string {
   if (action.startsWith('reject_report')) return 'Rejected a report';
   if (action.startsWith('flag_report')) return 'Flagged a report';
   if (action.startsWith('update_user')) return 'Updated a user';
+  if (action === 'created_report') return 'Submitted a new report';
+  if (action === 'user_signup') return 'New user registered';
+  if (action === 'reporter_signup') return 'New reporter registered';
+  if (action === 'created_cleanup') return 'Created a cleanup task';
+  if (action === 'completed_cleanup') return 'Completed a cleanup task';
   return action.replace(/_/g, ' ');
 }
 
@@ -45,7 +53,7 @@ export default function AdminDashboardPage() {
       setError('');
       const [s, r, l] = await Promise.all([
         getStats(),
-        getReports({ limit: 5, status: 'pending' }),
+        getReports({ limit: 5, status: 'pending', submitted_by_role: 'user' }),
         getLogs({ limit: 10 }),
       ]);
       setStats(s);

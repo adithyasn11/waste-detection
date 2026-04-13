@@ -111,8 +111,11 @@ async def detect_image(
             # Determine severity from detection count + confidence
             severity = _infer_severity(total_objects, avg_confidence)
 
+            # Estimate waste from detections
+            estimated_waste_kg = _estimate_waste_kg(detections) if detections else None
+
             report_data = {
-                "reporter_id": user_id,  # FK accepts any user ID
+                "reporter_id": user_id,
                 "image_url": image_url,
                 "latitude": latitude,
                 "longitude": longitude,
@@ -121,23 +124,25 @@ async def detect_image(
                 "severity": severity,
                 "status": "pending",
                 "source_type": "user_detect",
+                "estimated_waste_kg": estimated_waste_kg,
             }
 
             res = supabase_admin.table("reports").insert(report_data).execute()
             if res.data:
                 report_id = res.data[0]["id"]
 
-                # Save detections
+                # Save detections — bbox columns are corners (x1,y1,x2,y2)
                 if detections:
                     det_rows = [
                         {
                             "report_id": report_id,
                             "class_name": d["class_name"],
-                            "confidence": d["confidence"],
-                            "bbox_x": d.get("bbox_x"),
-                            "bbox_y": d.get("bbox_y"),
-                            "bbox_w": d.get("bbox_w"),
-                            "bbox_h": d.get("bbox_h"),
+                            "confidence": round(d["confidence"], 6),
+                            # Convert center+size to corners
+                            "bbox_x1": round(d.get("bbox_x", 0) - d.get("bbox_w", 0) / 2, 6),
+                            "bbox_y1": round(d.get("bbox_y", 0) - d.get("bbox_h", 0) / 2, 6),
+                            "bbox_x2": round(d.get("bbox_x", 0) + d.get("bbox_w", 0) / 2, 6),
+                            "bbox_y2": round(d.get("bbox_y", 0) + d.get("bbox_h", 0) / 2, 6),
                         }
                         for d in detections
                     ]
@@ -157,6 +162,7 @@ async def detect_image(
         except Exception as e:
             logger.error(f"Failed to auto-save user detection report: {e}")
             # Non-fatal — detection result still returns to the user
+
 
     return {
         "status": "success",
@@ -183,6 +189,31 @@ def _infer_severity(total_objects: int, avg_confidence: float) -> str:
     if total_objects >= 5 or avg_confidence >= 0.65:
         return "medium"
     return "low"
+
+
+# Average kg per detected object by class
+_WASTE_KG_PER_OBJECT: dict = {
+    "plastic_bottle": 0.025,
+    "plastic_bag":    0.008,
+    "glass_bottle":   0.35,
+    "can":            0.015,
+    "cardboard":      0.20,
+    "paper":          0.05,
+    "styrofoam":      0.03,
+    "tyre":           4.5,
+    "battery":        0.20,
+    "e_waste":        0.50,
+    "general_waste":  0.15,  # fallback
+}
+
+
+def _estimate_waste_kg(detections: list) -> float:
+    """Estimate total waste in kg from a list of YOLO detection dicts."""
+    total = 0.0
+    for d in detections:
+        cls = d.get("class_name", "").lower()
+        total += _WASTE_KG_PER_OBJECT.get(cls, _WASTE_KG_PER_OBJECT["general_waste"])
+    return round(total, 3)
 
 
 def _remove(path: str) -> None:

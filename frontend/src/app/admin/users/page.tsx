@@ -299,52 +299,91 @@ export default function AdminUsersPage() {
               </button>
             </div>
             <div className={styles.modalBody}>
-              <div style={{ marginBottom: 16, padding: '12px 14px', background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--r-md)', border: '1px solid var(--col-border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {/* User Profile Info */}
+              <div style={{ marginBottom: 16, padding: '14px', background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--r-md)', border: '1px solid var(--col-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                   {editUser.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={editUser.avatar_url} alt="Avatar" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                    <img src={editUser.avatar_url} alt="Avatar" style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '2px solid var(--col-border)' }} />
                   ) : (
-                    <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--col-primary-dim)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.9rem', fontWeight: 700, color: 'var(--col-primary)', flexShrink: 0 }}>
+                    <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--col-primary-dim)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem', fontWeight: 700, color: 'var(--col-primary)', flexShrink: 0, border: '2px solid var(--col-border)' }}>
                       {(editUser.full_name || editUser.email)[0]?.toUpperCase()}
                     </div>
                   )}
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{editUser.full_name || 'Unnamed'}</div>
-                    <div style={{ color: 'var(--col-text-muted)', fontSize: '0.78rem' }}>{editUser.email}</div>
-                    {editUser.organisation && <div style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>{editUser.organisation}</div>}
-                    {editUser.phone && <div style={{ color: 'var(--col-text-dim)', fontSize: '0.72rem' }}>{editUser.phone}</div>}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: 2 }}>{editUser.full_name || 'Unnamed'}</div>
+                    <div style={{ color: 'var(--col-text-muted)', fontSize: '0.8rem', marginBottom: 8 }}>{editUser.email}</div>
+                    
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                      {editUser.organisation && (
+                        <div>
+                          <div style={{ fontSize: '0.65rem', color: 'var(--col-text-dim)', textTransform: 'uppercase' }}>Organisation</div>
+                          <div style={{ fontSize: '0.8rem' }}>{editUser.organisation}</div>
+                        </div>
+                      )}
+                      {editUser.phone && (
+                        <div>
+                          <div style={{ fontSize: '0.65rem', color: 'var(--col-text-dim)', textTransform: 'uppercase' }}>Phone</div>
+                          <div style={{ fontSize: '0.8rem' }}>{editUser.phone}</div>
+                        </div>
+                      )}
+                      {editUser.location && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <div style={{ fontSize: '0.65rem', color: 'var(--col-text-dim)', textTransform: 'uppercase' }}>Location</div>
+                          <div style={{ fontSize: '0.8rem' }}>{editUser.location}</div>
+                        </div>
+                      )}
+                      {editUser.bio && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <div style={{ fontSize: '0.65rem', color: 'var(--col-text-dim)', textTransform: 'uppercase' }}>Bio</div>
+                          <div style={{ fontSize: '0.8rem', fontStyle: 'italic', color: 'var(--col-text-muted)' }}>"{editUser.bio}"</div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Reporter ID Verification Section */}
-              {editUser.role === 'reporter' && editUser.verification_requested && !editUser.reporter_verified && (
-                <div style={{ marginBottom: 16, padding: '14px', background: 'rgba(234, 179, 8, 0.06)', borderRadius: 'var(--r-md)', border: '1px solid rgba(234, 179, 8, 0.25)' }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#eab308', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: 10 }}>
-                    Reporter Verification Details
+              {editUser.role === 'reporter' && (
+                <div style={{ marginBottom: 16, padding: '14px', background: editVerified ? 'rgba(34, 197, 94, 0.05)' : 'rgba(234, 179, 8, 0.06)', borderRadius: 'var(--r-md)', border: `1px solid ${editVerified ? 'rgba(34, 197, 94, 0.25)' : 'rgba(234, 179, 8, 0.25)'}` }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: editVerified ? '#22c55e' : '#eab308', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                      Reporter Verification {editVerified ? '(Verified)' : (editUser.verification_requested ? '(Pending Review)' : '(Not Requested)')}
+                    </div>
+                    {/* Quick action button inside modal config */}
+                    <button 
+                      className={`${styles.btn} ${styles.btnSmall} ${editVerified ? styles.btnDanger : styles.btnSuccess}`}
+                      onClick={() => setEditVerified(!editVerified)}
+                      type="button"
+                    >
+                      {editVerified ? 'Revoke Verification' : 'Verify Reporter'}
+                    </button>
                   </div>
+
                   {editUser.id_number && (
-                    <div style={{ marginBottom: 8 }}>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', fontWeight: 600 }}>ID / Badge Number: </span>
-                      <span style={{ fontSize: '0.82rem', color: 'var(--col-text)', fontWeight: 600, fontFamily: 'monospace' }}>{editUser.id_number}</span>
+                    <div style={{ marginBottom: 10 }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)', fontWeight: 600 }}>ID / Badge Number: </span>
+                      <span style={{ fontSize: '0.85rem', color: 'var(--col-text)', fontWeight: 600, fontFamily: 'monospace', padding: '2px 6px', background: 'rgba(255,255,255,0.1)', borderRadius: 4 }}>{editUser.id_number}</span>
                     </div>
                   )}
                   {editUser.id_image_url ? (
                     <div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', fontWeight: 600, marginBottom: 6 }}>ID Document:</div>
-                      <a href={editUser.id_image_url} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)', fontWeight: 600, marginBottom: 6 }}>ID Document:</div>
+                      <a href={editUser.id_image_url} target="_blank" rel="noopener noreferrer" style={{ display: 'block', borderRadius: 'var(--r-md)', overflow: 'hidden', border: '1px solid var(--col-border)' }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={editUser.id_image_url}
                           alt="ID document"
-                          style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 'var(--r-sm)', border: '1px solid var(--col-border)', cursor: 'pointer' }}
+                          style={{ width: '100%', maxHeight: 240, objectFit: 'contain', background: '#000', cursor: 'pointer', display: 'block' }}
                         />
-                        <div style={{ fontSize: '0.7rem', color: 'var(--col-text-dim)', marginTop: 4 }}>Click to open full size</div>
                       </a>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--col-text-dim)', marginTop: 6, textAlign: 'center' }}>Click image to open full size in new tab</div>
                     </div>
                   ) : (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--col-text-dim)' }}>No ID document uploaded</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--col-text-dim)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: 'var(--r-sm)', textAlign: 'center' }}>
+                      No ID document uploaded by this reporter.
+                    </div>
                   )}
                 </div>
               )}
@@ -368,12 +407,14 @@ export default function AdminUsersPage() {
                 </select>
               </div>
 
-              <div className={styles.formGroup}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={editVerified} onChange={(e) => setEditVerified(e.target.checked)} />
-                  <span className={styles.formLabel} style={{ margin: 0 }}>Reporter Verified</span>
-                </label>
-              </div>
+              {editUser.role !== 'reporter' && (
+                <div className={styles.formGroup}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={editVerified} onChange={(e) => setEditVerified(e.target.checked)} />
+                    <span className={styles.formLabel} style={{ margin: 0 }}>Reporter Verified</span>
+                  </label>
+                </div>
+              )}
 
               <div className={styles.formGroup}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

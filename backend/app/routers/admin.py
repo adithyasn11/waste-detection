@@ -67,6 +67,32 @@ def _log_action(admin_id: str, action: str, target_id: str = None):
         pass
 
 
+def _send_notification(
+    user_id: str,
+    notif_type: str,
+    title: str,
+    message: str,
+    entity_type: str = None,
+    entity_id: str = None,
+):
+    """Best-effort in-app notification via the notifications table."""
+    try:
+        payload = {
+            "user_id": user_id,
+            "type": notif_type,
+            "title": title,
+            "message": message,
+            "is_read": False,
+        }
+        if entity_type:
+            payload["entity_type"] = entity_type
+        if entity_id:
+            payload["entity_id"] = entity_id
+        supabase_admin.table("notifications").insert(payload).execute()
+    except Exception:
+        pass
+
+
 # ── Users ─────────────────────────────────────────────────────────────────────
 
 @router.get("/users")
@@ -133,29 +159,61 @@ async def list_all_reports(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     status: str = Query(default=None),
+    submitted_by_role: str = Query(default=None),
     admin: dict = Depends(require_admin),
 ):
-    """All reports regardless of status. Optional status filter."""
+    """All reports regardless of status. Optional status and role filter."""
     try:
+        role_filter = submitted_by_role  # avoid shadowing in loop below
+
+        user_fields = "id, role, full_name, email, avatar_url, bio, location, organisation, phone, trust_tier, trust_points, reporter_verified, created_at"
+        select_clause = (
+            "id, reporter_id, image_url, latitude, longitude, address, city, state, "
+            "country, severity, status, is_flagged, flag_reason, estimated_waste_kg, "
+            "description, source_type, created_at, detections(class_name, confidence, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
+        )
+        if role_filter:
+            select_clause += f", users!reporter_id!inner({user_fields})"
+        else:
+            select_clause += f", users!reporter_id({user_fields})"
+
         q = (
             supabase_admin
             .table("reports")
-            .select("id, reporter_id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, flag_reason, estimated_waste_kg, description, source_type, created_at, detections(class_name, confidence), users!reporter_id(role)")
+            .select(select_clause)
             .order("created_at", desc=True)
         )
         if status:
             q = q.eq("status", status)
+        if role_filter:
+            q = q.eq("users.role", role_filter)
+
         resp = q.range(offset, offset + limit - 1).execute()
-        # Normalize to expected shape
+
         reports = []
         for r in (resp.data or []):
             dets = r.pop("detections", None) or []
-            user_data = r.pop("users", None)
-            submitted_by_role = (user_data or {}).get("role", "user")
+            user_data = r.pop("users", None) or {}
+            row_role = user_data.get("role", "user")
             total_objects = len(dets)
-            avg_confidence = round(sum(d["confidence"] for d in dets) / total_objects, 4) if total_objects else None
+            avg_confidence = (
+                round(sum(d["confidence"] for d in dets) / total_objects, 4)
+                if total_objects else None
+            )
             classes = [d["class_name"] for d in dets]
             primary_class = max(set(classes), key=classes.count) if classes else None
+            # Build detections list for frontend
+            detections_list = [
+                {
+                    "class_name": d["class_name"],
+                    "confidence": d["confidence"],
+                    "bbox_x1": d.get("bbox_x1"),
+                    "bbox_y1": d.get("bbox_y1"),
+                    "bbox_x2": d.get("bbox_x2"),
+                    "bbox_y2": d.get("bbox_y2"),
+                }
+                for d in dets
+            ]
             reports.append({
                 **r,
                 "media_url": r.get("image_url"),
@@ -163,22 +221,39 @@ async def list_all_reports(
                 "primary_class": primary_class,
                 "avg_confidence": avg_confidence,
                 "total_objects": total_objects,
-                "submitted_by_role": submitted_by_role,
+                "submitted_by_role": row_role,
+                "detections": detections_list,
+                "reporter_profile": {
+                    "id": user_data.get("id", r.get("reporter_id")),
+                    "full_name": user_data.get("full_name") or "Unknown User",
+                    "email": user_data.get("email"),
+                    "avatar_url": user_data.get("avatar_url"),
+                    "role": row_role,
+                    "bio": user_data.get("bio"),
+                    "location": user_data.get("location"),
+                    "organisation": user_data.get("organisation"),
+                    "phone": user_data.get("phone"),
+                    "trust_tier": user_data.get("trust_tier"),
+                    "trust_points": user_data.get("trust_points"),
+                    "reporter_verified": user_data.get("reporter_verified", False),
+                    "member_since": user_data.get("created_at"),
+                },
             })
         return {"reports": reports, "count": len(reports)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
+
 @router.put("/reports/{report_id}/approve")
 async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
-    """Approve a report: set status=approved, log action, update analytics."""
+    """Approve a report: set status=approved, notify submitter, log action, update analytics."""
     now_iso = datetime.now(timezone.utc).isoformat()
     try:
-        # Fetch reporter_id for analytics update
+        # Fetch reporter_id + waste for analytics
         report_resp = (
             supabase_admin.table("reports")
-            .select("reporter_id, estimated_waste_kg")
+            .select("reporter_id, estimated_waste_kg, address, city")
             .eq("id", report_id)
             .single()
             .execute()
@@ -187,10 +262,9 @@ async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
             raise HTTPException(status_code=404, detail="Report not found")
         reporter_id = report_resp.data["reporter_id"]
         waste_kg = report_resp.data.get("estimated_waste_kg") or 0
+        location = report_resp.data.get("city") or report_resp.data.get("address") or "your location"
 
-        supabase_admin.table("reports").update({
-            "status": "approved",
-        }).eq("id", report_id).execute()
+        supabase_admin.table("reports").update({"status": "approved"}).eq("id", report_id).execute()
 
         supabase_admin.table("report_actions").insert({
             "report_id": report_id,
@@ -198,7 +272,17 @@ async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
             "performed_by": admin["id"],
         }).execute()
 
-        # Update analytics: last_report_at + total_waste_kg
+        # Notify submitter
+        _send_notification(
+            user_id=reporter_id,
+            notif_type="report_approved",
+            title="Report Approved ✅",
+            message=f"Your waste report for {location} has been approved by an admin.",
+            entity_type="report",
+            entity_id=report_id,
+        )
+
+        # Update analytics
         try:
             a_resp = (
                 supabase_admin.table("analytics")
@@ -230,16 +314,21 @@ async def reject_report(
     body: ReportReject,
     admin: dict = Depends(require_admin),
 ):
-    """Reject a report with a reason."""
-    now_iso = datetime.now(timezone.utc).isoformat()
+    """Reject a report with a reason and notify the submitter."""
     try:
-        resp = supabase_admin.table("reports").select("id").eq("id", report_id).single().execute()
-        if not resp.data:
+        report_resp = (
+            supabase_admin.table("reports")
+            .select("reporter_id, city, address")
+            .eq("id", report_id)
+            .single()
+            .execute()
+        )
+        if not report_resp.data:
             raise HTTPException(status_code=404, detail="Report not found")
+        reporter_id = report_resp.data["reporter_id"]
+        location = report_resp.data.get("city") or report_resp.data.get("address") or "your location"
 
-        supabase_admin.table("reports").update({
-            "status": "rejected",
-        }).eq("id", report_id).execute()
+        supabase_admin.table("reports").update({"status": "rejected"}).eq("id", report_id).execute()
 
         supabase_admin.table("report_actions").insert({
             "report_id": report_id,
@@ -247,6 +336,16 @@ async def reject_report(
             "performed_by": admin["id"],
             "notes": body.reason,
         }).execute()
+
+        # Notify submitter with the reason
+        _send_notification(
+            user_id=reporter_id,
+            notif_type="report_rejected",
+            title="Report Rejected ❌",
+            message=f"Your waste report for {location} was rejected. Reason: {body.reason}",
+            entity_type="report",
+            entity_id=report_id,
+        )
 
         _log_action(admin["id"], "reject_report", report_id)
         return {"status": "rejected", "report_id": report_id}
@@ -291,7 +390,7 @@ async def flag_report(
 
 @router.delete("/reports/{report_id}", dependencies=[Depends(validate_csrf)])
 async def delete_report(report_id: str, admin: dict = Depends(require_admin)):
-    """Permanently delete a report and its detections."""
+    """Permanently delete a report (user report). No notification sent."""
     try:
         supabase_admin.table("detections").delete().eq("report_id", report_id).execute()
         supabase_admin.table("report_actions").delete().eq("report_id", report_id).execute()
@@ -299,6 +398,53 @@ async def delete_report(report_id: str, admin: dict = Depends(require_admin)):
         if not resp.data:
             raise HTTPException(status_code=404, detail="Report not found")
         _log_action(admin["id"], "delete_report", report_id)
+        return {"deleted": True, "report_id": report_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class ReporterDeleteBody(BaseModel):
+    reason: str = "Admin found an issue with your report"
+
+
+@router.delete("/reports/{report_id}/reporter-delete", dependencies=[Depends(validate_csrf)])
+async def delete_reporter_report(
+    report_id: str,
+    body: ReporterDeleteBody,
+    admin: dict = Depends(require_admin),
+):
+    """Delete a reporter's report and notify them with the reason."""
+    try:
+        # Fetch reporter_id before deletion
+        report_resp = (
+            supabase_admin.table("reports")
+            .select("reporter_id, city, address")
+            .eq("id", report_id)
+            .single()
+            .execute()
+        )
+        if not report_resp.data:
+            raise HTTPException(status_code=404, detail="Report not found")
+        reporter_id = report_resp.data["reporter_id"]
+        location = report_resp.data.get("city") or report_resp.data.get("address") or "an unknown location"
+
+        supabase_admin.table("detections").delete().eq("report_id", report_id).execute()
+        supabase_admin.table("report_actions").delete().eq("report_id", report_id).execute()
+        supabase_admin.table("reports").delete().eq("id", report_id).execute()
+
+        # Notify reporter about the deletion
+        _send_notification(
+            user_id=reporter_id,
+            notif_type="report_deleted",
+            title="Report Removed by Admin ⚠️",
+            message=f"Your report for {location} was removed by an admin. Reason: {body.reason}",
+            entity_type="report",
+            entity_id=report_id,
+        )
+
+        _log_action(admin["id"], "delete_reporter_report", report_id)
         return {"deleted": True, "report_id": report_id}
     except HTTPException:
         raise
@@ -371,19 +517,24 @@ async def admin_cancel_cleanup(task_id: str, admin: dict = Depends(require_admin
 async def get_stats(admin: dict = Depends(require_admin)):
     """Aggregate dashboard statistics."""
     try:
-        def count(table, filters=None):
-            q = supabase_admin.table(table).select("id", count="exact")
+        def count(table, filters=None, user_role=None):
+            if table == "reports" and user_role:
+                q = supabase_admin.table(table).select("id, users!reporter_id!inner(role)", count="exact")
+                q = q.eq("users.role", user_role)
+            else:
+                q = supabase_admin.table(table).select("id", count="exact")
+            
             if filters:
                 for k, v in filters.items():
                     q = q.eq(k, v)
             return q.execute().count or 0
 
         return {
-            "total_reports":          count("reports"),
-            "pending_reports":        count("reports", {"status": "pending"}),
-            "approved_reports":       count("reports", {"status": "approved"}),
-            "rejected_reports":       count("reports", {"status": "rejected"}),
-            "flagged_reports":        count("reports", {"status": "flagged"}),
+            "total_reports":          count("reports", user_role="user"),
+            "pending_reports":        count("reports", {"status": "pending"}, user_role="user"),
+            "approved_reports":       count("reports", {"status": "approved"}, user_role="user"),
+            "rejected_reports":       count("reports", {"status": "rejected"}, user_role="user"),
+            "flagged_reports":        count("reports", {"status": "flagged"}, user_role="user"),
             "total_users":            count("users"),
             "total_cleanups":         count("cleanup_tasks", {"status": "completed"}),
             "open_cleanups":          count("cleanup_tasks", {"status": "open"}),
@@ -402,17 +553,67 @@ async def get_logs(
     offset: int = Query(default=0, ge=0),
     admin: dict = Depends(require_admin),
 ):
-    """Paginated admin activity log."""
+    """Comprehensive audit log combining multiple tables."""
     try:
-        resp = (
-            supabase_admin
-            .table("admin_logs")
-            .select("*")
-            .order("created_at", desc=True)
-            .range(offset, offset + limit - 1)
-            .execute()
-        )
-        return {"logs": resp.data or [], "count": len(resp.data or [])}
+        limit_fetch = offset + limit
+        all_logs = []
+
+        # 1. Admin logs
+        resp_admin = supabase_admin.table("admin_logs").select("*").order("created_at", desc=True).limit(limit_fetch).execute()
+        for row in (resp_admin.data or []):
+            all_logs.append(row)
+
+        # 2. Reports created
+        resp_reports = supabase_admin.table("reports").select("id, reporter_id, created_at").order("created_at", desc=True).limit(limit_fetch).execute()
+        for r in (resp_reports.data or []):
+            all_logs.append({
+                "id": f"report_{r['id']}",
+                "admin_id": r.get("reporter_id", ""),
+                "action": "created_report",
+                "target_id": r["id"],
+                "created_at": r.get("created_at")
+            })
+
+        # 3. Users signed up
+        resp_users = supabase_admin.table("users").select("id, role, created_at").order("created_at", desc=True).limit(limit_fetch).execute()
+        for u in (resp_users.data or []):
+            role = u.get("role") or "user"
+            all_logs.append({
+                "id": f"user_{u['id']}",
+                "admin_id": u["id"],
+                "action": f"{role}_signup",
+                "target_id": u["id"],
+                "created_at": u.get("created_at")
+            })
+
+        # 4. Cleanup tasks (created and completed)
+        resp_cleanup = supabase_admin.table("cleanup_tasks").select("id, created_by, created_at, completed_at").order("created_at", desc=True).limit(limit_fetch).execute()
+        for c in (resp_cleanup.data or []):
+            all_logs.append({
+                "id": f"cleanup_c_{c['id']}",
+                "admin_id": c.get("created_by", ""),
+                "action": "created_cleanup",
+                "target_id": c["id"],
+                "created_at": c.get("created_at")
+            })
+            if c.get("completed_at"):
+                all_logs.append({
+                    "id": f"cleanup_done_{c['id']}",
+                    "admin_id": c.get("created_by", ""),
+                    "action": "completed_cleanup",
+                    "target_id": c["id"],
+                    "created_at": c["completed_at"]
+                })
+
+        # Filter out records without valid created_at
+        all_logs = [log for log in all_logs if log.get("created_at")]
+        
+        # Sort descending by created_at
+        all_logs.sort(key=lambda x: x["created_at"], reverse=True)
+
+        sliced_logs = all_logs[offset:offset + limit]
+
+        return {"logs": sliced_logs, "count": len(all_logs)} # Using len(all_logs) as approx count for this window
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -508,11 +709,28 @@ async def analytics_overview(admin: dict = Depends(require_admin)):
     from collections import defaultdict
 
     try:
+        # ── Users ────────────────────────────────────────────────────────────────
+        users_resp = supabase_admin.table("users").select("id, role, created_at").execute()
+        users = users_resp.data or []
+        user_roles = {u["id"]: u.get("role", "user") for u in users}
+        
+        role_counts: dict = defaultdict(int)
+        monthly_users: dict = defaultdict(int)
+        for u in users:
+            role_counts[u.get("role") or "user"] += 1
+            month = (u.get("created_at") or "")[:7]
+            if month:
+                monthly_users[month] += 1
+
         # ── Reports ─────────────────────────────────────────────────────────────
         reports_resp = supabase_admin.table("reports").select(
             "id, status, severity, created_at, estimated_waste_kg, city, reporter_id"
         ).execute()
-        reports = reports_resp.data or []
+        all_reports = reports_resp.data or []
+        
+        # Only analyze reports from regular users
+        reports = [r for r in all_reports if user_roles.get(r.get("reporter_id")) == "user"]
+        valid_report_ids = {r["id"] for r in reports}
 
         severity_counts: dict = defaultdict(int)
         status_counts: dict = defaultdict(int)
@@ -537,26 +755,16 @@ async def analytics_overview(admin: dict = Depends(require_admin)):
         top_cities = sorted(cities.items(), key=lambda x: x[1], reverse=True)[:5]
 
         # Detection class breakdown
-        det_resp = supabase_admin.table("detections").select("class_name").execute()
+        det_resp = supabase_admin.table("detections").select("report_id, class_name").execute()
         class_counts: dict = defaultdict(int)
         for d in (det_resp.data or []):
-            cls = d.get("class_name") or "unknown"
-            class_counts[cls] += 1
-
-        # ── Users ────────────────────────────────────────────────────────────────
-        users_resp = supabase_admin.table("users").select("id, role, created_at").execute()
-        users = users_resp.data or []
-        role_counts: dict = defaultdict(int)
-        monthly_users: dict = defaultdict(int)
-        for u in users:
-            role_counts[u.get("role") or "user"] += 1
-            month = (u.get("created_at") or "")[:7]
-            if month:
-                monthly_users[month] += 1
+            if d.get("report_id") in valid_report_ids:
+                cls = d.get("class_name") or "unknown"
+                class_counts[cls] += 1
 
         # ── Cleanup tasks ─────────────────────────────────────────────────────
         cleanup_resp = supabase_admin.table("cleanup_tasks").select(
-            "id, status, priority, created_at, confirmed_at"
+            "id, status, priority, created_at, completed_at"
         ).execute()
         cleanups = cleanup_resp.data or []
 
@@ -570,7 +778,9 @@ async def analytics_overview(admin: dict = Depends(require_admin)):
             cleanup_status[st] += 1
             pri = c.get("priority") or "medium"
             cleanup_priority[pri] += 1
-            month = (c.get("created_at") or "")[:7]
+            # Use completed_at for monthly if available, else created_at
+            ts = c.get("completed_at") or c.get("created_at")
+            month = (ts or "")[:7]
             if month:
                 monthly_cleanups[month] += 1
             if st == "completed":
@@ -586,6 +796,21 @@ async def analytics_overview(admin: dict = Depends(require_admin)):
         except Exception:
             campaigns = []
             campaign_status = {}
+
+        # ── Waste from impact_log (source of truth for real waste removed) ──
+        try:
+            impact_resp = supabase_admin.table("impact_log").select("waste_kg").execute()
+            impact_waste_kg = sum(
+                float(e.get("waste_kg") or 0) for e in (impact_resp.data or [])
+            )
+        except Exception:
+            impact_waste_kg = 0.0
+
+        # Final waste: prefer impact_log, fall back to estimated_waste_kg from reports
+        final_waste_kg = impact_waste_kg if impact_waste_kg > 0 else total_waste_kg
+
+        # Total AI-detected waste objects (already scoped to user reports via valid_report_ids)
+        total_waste_objects = sum(class_counts.values())
 
         # ── Engagement rate ───────────────────────────────────────────────────
         approved = status_counts.get("approved", 0)
@@ -617,10 +842,11 @@ async def analytics_overview(admin: dict = Depends(require_admin)):
             "total_cleanups": len(cleanups),
             "total_campaigns": len(campaigns),
             "completed_cleanups": completed_cleanups,
-            "total_waste_kg": round(total_waste_kg, 2),
-            "plastic_bottles_equivalent": int(total_waste_kg / 0.025),
-            "co2_saved_kg": round(total_waste_kg * 2.5, 2),
+            "total_waste_kg": round(final_waste_kg, 2),
+            "plastic_bottles_equivalent": int(final_waste_kg / 0.025) if final_waste_kg > 0 else 0,
+            "co2_saved_kg": round(final_waste_kg * 2.5, 2),
             "approval_rate": approval_rate,
+            "total_waste_objects": total_waste_objects,
 
             # Breakdowns
             "severity_breakdown": dict(severity_counts),

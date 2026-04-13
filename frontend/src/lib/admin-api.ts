@@ -43,6 +43,27 @@ export interface AdminStats {
 export const getStats = () => request<AdminStats>('/stats');
 
 // ── Reports ────────────────────────────────────────────────────────────────────
+export interface ReporterProfile {
+  id: string;
+  full_name: string;
+  email: string | null;
+  avatar_url: string | null;
+  role: string;
+  bio: string | null;
+  location: string | null;
+  organisation: string | null;
+  phone: string | null;
+  trust_tier: string | null;
+  trust_points: number | null;
+  reporter_verified: boolean;
+  member_since: string | null;
+}
+
+export interface DetectionItem {
+  class_name: string;
+  confidence: number;
+}
+
 export interface AdminReport {
   id: string;
   reporter_id: string;
@@ -63,15 +84,19 @@ export interface AdminReport {
   flag_reason: string | null;
   estimated_waste_kg: number | null;
   description: string | null;
+  source_type: string | null;
   created_at: string;
   submitted_by_role: string;
+  detections: DetectionItem[];
+  reporter_profile: ReporterProfile | null;
 }
 
-export const getReports = (params: { limit?: number; offset?: number; status?: string } = {}) => {
+export const getReports = (params: { limit?: number; offset?: number; status?: string; submitted_by_role?: string } = {}) => {
   const qs = new URLSearchParams();
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
   if (params.status) qs.set('status', params.status);
+  if (params.submitted_by_role) qs.set('submitted_by_role', params.submitted_by_role);
   return request<{ reports: AdminReport[]; count: number }>(`/reports?${qs}`);
 };
 
@@ -79,6 +104,8 @@ export const approveReport = (id: string) => mutate('PUT', `/reports/${id}/appro
 export const rejectReport = (id: string, reason: string) => mutate('PUT', `/reports/${id}/reject`, { reason });
 export const flagReport = (id: string, flag_reason: string) => mutate('PUT', `/reports/${id}/flag`, { flag_reason });
 export const deleteReport = (id: string) => mutate('DELETE', `/reports/${id}`);
+export const deleteReporterReport = (id: string, reason: string) =>
+  mutate('DELETE', `/reports/${id}/reporter-delete`, { reason });
 
 // ── Users ──────────────────────────────────────────────────────────────────────
 export interface AdminUser {
@@ -100,6 +127,8 @@ export interface AdminUser {
   id_image_url: string | null;
   organisation: string | null;
   phone: string | null;
+  bio: string | null;
+  location: string | null;
 }
 
 export const getUsers = (params: { limit?: number; offset?: number; role?: string } = {}) => {

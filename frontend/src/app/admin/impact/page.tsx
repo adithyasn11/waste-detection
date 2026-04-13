@@ -27,6 +27,7 @@ interface AnalyticsData {
   plastic_bottles_equivalent: number;
   co2_saved_kg: number;
   approval_rate: number;
+  total_waste_objects: number;
   severity_breakdown: Record<string, number>;
   status_breakdown: Record<string, number>;
   class_breakdown: Record<string, number>;
@@ -260,7 +261,8 @@ export default function AdminImpactPage() {
 
   if (!data) return null;
 
-  const totalWasteObjects = Object.values(data.class_breakdown).reduce((a, b) => a + b, 0);
+  // Use backend-computed value (scoped to user reports only, via valid_report_ids filter)
+  const totalWasteObjects = data.total_waste_objects ?? Object.values(data.class_breakdown).reduce((a, b) => a + b, 0);
 
   const severityColors: Record<string, string> = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', low: '#22c55e' };
   const statusColors: Record<string, string> = { approved: '#22c55e', pending: '#f59e0b', rejected: '#ef4444', flagged: '#a855f7', archived: '#64748b' };

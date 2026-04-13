@@ -1,12 +1,14 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Literal, Optional
+import logging
 from app.supabase_client import supabase, supabase_admin
 from app.models.schemas import ReportCreateSchema
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from app.services import geocode_service
 from app.services.trust_service import award_points
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
 
@@ -33,6 +35,31 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
     location_point = f"POINT({report.longitude} {report.latitude})"
     verified_reporter_id = user["id"]
 
+    # Per-class estimated weight in kg (average per detected object)
+    WASTE_KG_PER_OBJECT: dict = {
+        "plastic_bottle": 0.025,
+        "plastic_bag": 0.008,
+        "glass_bottle": 0.35,
+        "can": 0.015,
+        "cardboard": 0.20,
+        "paper": 0.05,
+        "styrofoam": 0.03,
+        "tyre": 4.5,
+        "battery": 0.20,
+        "e_waste": 0.50,
+        "general_waste": 0.15,  # fallback
+    }
+
+    def _estimate_waste(detections_list) -> float:
+        total = 0.0
+        for d in detections_list:
+            cls = d.class_name.lower()
+            weight = WASTE_KG_PER_OBJECT.get(cls, WASTE_KG_PER_OBJECT["general_waste"])
+            total += weight
+        return round(total, 3)
+
+    estimated_waste = _estimate_waste(report.detections) if report.detections else None
+
     # Only include columns that exist in the current reports table schema
     report_data = {
         "reporter_id": verified_reporter_id,
@@ -42,7 +69,8 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
         "address": address,
         "description": report.description,
         "severity": report.severity,
-        "estimated_waste_kg": None,
+        "estimated_waste_kg": estimated_waste,
+        "source_type": report.source_type or "reporter_submit",
         "status": "approved",
         "city": report.city,
         "state": report.state,
@@ -64,19 +92,20 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
             {
                 "report_id": report_id,
                 "class_name": d.class_name,
-                "confidence": d.confidence,
-                "bbox_x": d.bbox_x,
-                "bbox_y": d.bbox_y,
-                "bbox_w": d.bbox_w,
-                "bbox_h": d.bbox_h,
+                "confidence": round(d.confidence, 6),
+                # Convert xywhn (center + size) to corner bbox expected by DB
+                "bbox_x1": round((d.bbox_x or 0) - (d.bbox_w or 0) / 2, 6) if d.bbox_x is not None else None,
+                "bbox_y1": round((d.bbox_y or 0) - (d.bbox_h or 0) / 2, 6) if d.bbox_y is not None else None,
+                "bbox_x2": round((d.bbox_x or 0) + (d.bbox_w or 0) / 2, 6) if d.bbox_x is not None else None,
+                "bbox_y2": round((d.bbox_y or 0) + (d.bbox_h or 0) / 2, 6) if d.bbox_y is not None else None,
             }
             for d in report.detections
         ]
         try:
             supabase_admin.table("detections").insert(detections_data).execute()
-        except Exception:
-            # Detections insert failure is non-fatal for MVP
-            pass
+        except Exception as det_err:
+            logger.error(f"Detection insert failed: {det_err}")
+            # Non-fatal — report still succeeds
 
     # Create a map pin so the report appears on the public map
     try:
