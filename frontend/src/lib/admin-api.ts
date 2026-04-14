@@ -151,16 +151,28 @@ export const updateUser = (id: string, data: {
 // ── Logs ───────────────────────────────────────────────────────────────────────
 export interface AdminLog {
   id: string;
-  admin_id: string;
+  source: string;
+  actor_id: string;
   action: string;
   target_id: string | null;
   created_at: string;
+  metadata: Record<string, unknown>;
+  actor: {
+    id: string;
+    full_name: string | null;
+    email: string | null;
+    role: string | null;
+    avatar_url: string | null;
+  } | null;
+  target_context: Record<string, unknown> | null;
 }
 
-export const getLogs = (params: { limit?: number; offset?: number } = {}) => {
+export const getLogs = (params: { limit?: number; offset?: number; action_filter?: string; search?: string } = {}) => {
   const qs = new URLSearchParams();
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
+  if (params.action_filter) qs.set('action_filter', params.action_filter);
+  if (params.search) qs.set('search', params.search);
   return request<{ logs: AdminLog[]; count: number }>(`/logs?${qs}`);
 };
 
@@ -216,25 +228,36 @@ export const getHotspots = (params: { limit?: number; offset?: number } = {}) =>
     .then(r => r.json()) as Promise<{ hotspots: Hotspot[]; count: number }>;
 };
 
-// ── Feedback (via /api/feedback) ───────────────────────────────────────────────
+// ── Admin feedback (report-level star ratings) ─────────────────────────────────
 export interface FeedbackItem {
   id: string;
   report_id: string;
-  detection_id: string | null;
   user_id: string;
-  is_correct: boolean;
-  corrected_label: string | null;
+  rating: number;
   comment: string | null;
-  admin_reviewed: boolean;
-  mark_for_retrain: boolean;
-  reviewed_by: string | null;
   created_at: string;
+  user_profile?: {
+    id: string;
+    full_name: string | null;
+    email: string | null;
+    role: string | null;
+    avatar_url: string | null;
+  } | null;
+  report_summary?: {
+    id: string;
+    status: string | null;
+    severity: string | null;
+    city: string | null;
+    address: string | null;
+    created_at: string | null;
+  } | null;
 }
 
-export const getFeedback = (params: { limit?: number; offset?: number } = {}) => {
+export const getFeedback = (params: { limit?: number; offset?: number; min_rating?: number } = {}) => {
   const qs = new URLSearchParams();
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
-  return fetch(`/api/feedback?${qs}`, { credentials: 'include' })
+  if (params.min_rating !== undefined) qs.set('min_rating', String(params.min_rating));
+  return fetch(`/api/admin/feedback?${qs}`, { credentials: 'include' })
     .then(r => r.json()) as Promise<{ feedback: FeedbackItem[]; count: number }>;
 };

@@ -2,8 +2,8 @@ from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File
 from app.supabase_client import supabase_admin
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from pydantic import BaseModel, Field
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, timezone, timedelta
+from typing import Optional, Any
 import logging
 import tempfile
 import os
@@ -44,7 +44,332 @@ def _enrich(campaign: dict, user_id: Optional[str] = None) -> dict:
         campaign["participant_count"] = 0
         campaign["is_joined"] = False
         campaign["is_owner"] = False
+
+    if not _clean_text(campaign.get("area_name")):
+        derived_area = _derive_area_name(
+            campaign.get("area_name"),
+            campaign.get("address"),
+            campaign.get("latitude"),
+            campaign.get("longitude"),
+        )
+        if derived_area:
+            campaign["area_name"] = derived_area
     return campaign
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return int(float(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _safe_float(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _clean_text(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if text.lower() in {"none", "null", "unknown", "n/a", "na"}:
+        return ""
+    return text
+
+
+def _derive_area_name(
+    area_name: Any,
+    address: Any,
+    latitude: Any = None,
+    longitude: Any = None,
+    *,
+    include_coordinates_fallback: bool = True,
+) -> str:
+    direct = _clean_text(area_name)
+    if direct:
+        return direct
+
+    addr = _clean_text(address)
+    if addr:
+        parts = [_clean_text(p) for p in addr.split(",")]
+        parts = [p for p in parts if p]
+        if parts:
+            street_markers = (
+                " road", " rd", " street", " st", " avenue", " ave",
+                " lane", " ln", " drive", " dr", " highway", " hwy",
+            )
+            first = parts[0]
+            first_l = f" {first.lower()} "
+            if len(parts) > 1 and any(m in first_l for m in street_markers):
+                return parts[1][:80]
+            if first.lower().startswith("lat ") and len(parts) > 1:
+                return parts[1][:80]
+            return first[:80]
+
+    if include_coordinates_fallback and latitude is not None and longitude is not None:
+        try:
+            return f"{float(latitude):.5f}, {float(longitude):.5f}"
+        except (TypeError, ValueError):
+            return ""
+
+    return ""
+
+
+def _parse_dt(value: Any) -> Optional[datetime]:
+    text = _clean_text(value)
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _in_campaign_window(value: Any, start: Optional[datetime], end: Optional[datetime], buffer_hours: int = 24) -> bool:
+    dt = _parse_dt(value)
+    if not dt:
+        return False
+    if not start or not end:
+        return True
+    buffer = timedelta(hours=buffer_hours)
+    return (start - buffer) <= dt <= (end + buffer)
+
+
+def _matches_campaign_location(campaign: dict, row: dict) -> bool:
+    c_lat = campaign.get("latitude")
+    c_lng = campaign.get("longitude")
+    r_lat = row.get("latitude")
+    r_lng = row.get("longitude")
+
+    if c_lat is not None and c_lng is not None and r_lat is not None and r_lng is not None:
+        try:
+            return abs(float(c_lat) - float(r_lat)) <= 0.12 and abs(float(c_lng) - float(r_lng)) <= 0.12
+        except (TypeError, ValueError):
+            pass
+
+    c_area = _derive_area_name(
+        campaign.get("area_name"),
+        campaign.get("address"),
+        include_coordinates_fallback=False,
+    ).lower()
+    r_area = _derive_area_name(
+        None,
+        row.get("address"),
+        include_coordinates_fallback=False,
+    ).lower()
+
+    if c_area and r_area:
+        return c_area in r_area or r_area in c_area
+    return True
+
+
+def _fetch_user_profiles(user_ids: list[str]) -> dict[str, dict]:
+    ids = [uid for uid in user_ids if uid]
+    if not ids:
+        return {}
+    try:
+        resp = (
+            supabase_admin
+            .table("users")
+            .select(
+                "id, full_name, email, avatar_url, role, bio, location, organisation, "
+                "phone, trust_tier, trust_points, reporter_verified, is_suspended, created_at"
+            )
+            .in_("id", list(set(ids)))
+            .execute()
+        )
+        rows = resp.data or []
+        return {r["id"]: r for r in rows if r.get("id")}
+    except Exception as e:
+        logger.warning(f"_fetch_user_profiles error: {e}")
+        return {}
+
+
+def _resolve_campaign_stats(
+    campaign_id: str,
+    campaign: dict,
+    participants: list[dict],
+) -> dict:
+    participant_count_from_rows = len(participants)
+    participant_reports_submitted = sum(_safe_int(p.get("reports_submitted")) for p in participants)
+
+    participant_count = participant_count_from_rows or _safe_int(campaign.get("total_participants")) or _safe_int(campaign.get("participant_count"))
+    total_reports = participant_reports_submitted
+    reports_source = "participant_reports_submitted"
+    reports_estimated_waste_kg = 0.0
+    inferred_reports_waste_kg = 0.0
+
+    campaign_start = _parse_dt(campaign.get("starts_at"))
+    campaign_end = _parse_dt(campaign.get("ends_at"))
+    team_user_ids = {p.get("user_id") for p in participants if p.get("user_id")}
+    if campaign.get("created_by"):
+        team_user_ids.add(campaign.get("created_by"))
+    team_user_ids = {uid for uid in team_user_ids if uid}
+
+    # Prefer report rows linked via campaign_id when available
+    try:
+        reports_resp = (
+            supabase_admin
+            .table("reports")
+            .select("id, estimated_waste_kg, reporter_id, created_at, address, latitude, longitude", count="exact")
+            .eq("campaign_id", campaign_id)
+            .execute()
+        )
+        linked_reports = reports_resp.count or 0
+        if linked_reports > 0:
+            total_reports = linked_reports
+            reports_source = "reports_campaign_id"
+        reports_estimated_waste_kg = sum(
+            _safe_float(r.get("estimated_waste_kg")) for r in (reports_resp.data or [])
+        )
+    except Exception:
+        pass
+
+    # Infer likely campaign cleanups by people + campaign window/location when direct links are absent
+    inferred_cleanup_ids = set()
+    cleanup_linked_report_ids = set()
+    if team_user_ids:
+        try:
+            cleanup_rows = (
+                supabase_admin
+                .table("cleanup_tasks")
+                .select(
+                    "id, report_id, created_by, submitted_by, confirmed_by, "
+                    "created_at, completed_at, address, latitude, longitude"
+                )
+                .execute()
+            ).data or []
+            for row in cleanup_rows:
+                actor_match = (
+                    row.get("created_by") in team_user_ids or
+                    row.get("submitted_by") in team_user_ids or
+                    row.get("confirmed_by") in team_user_ids
+                )
+                if not actor_match:
+                    continue
+                ts = row.get("completed_at") or row.get("created_at")
+                if not _in_campaign_window(ts, campaign_start, campaign_end):
+                    continue
+                if not _matches_campaign_location(campaign, row):
+                    continue
+                task_id = row.get("id")
+                if task_id:
+                    inferred_cleanup_ids.add(task_id)
+                report_id = row.get("report_id")
+                if report_id:
+                    cleanup_linked_report_ids.add(report_id)
+        except Exception:
+            pass
+
+    if total_reports <= 0:
+        total_reports = _safe_int(campaign.get("total_reports"))
+        if total_reports > 0:
+            reports_source = "campaign_totals"
+
+    total_cleanups = 0
+    cleanups_source = "campaign_totals"
+    try:
+        cleanups_resp = (
+            supabase_admin
+            .table("cleanup_tasks")
+            .select("id", count="exact")
+            .eq("campaign_id", campaign_id)
+            .execute()
+        )
+        total_cleanups = cleanups_resp.count or 0
+        if total_cleanups > 0:
+            cleanups_source = "cleanup_tasks_campaign_id"
+    except Exception:
+        pass
+    if total_cleanups <= 0:
+        if inferred_cleanup_ids:
+            total_cleanups = len(inferred_cleanup_ids)
+            cleanups_source = "cleanup_tasks_people_window"
+        else:
+            total_cleanups = _safe_int(campaign.get("total_cleanups"))
+
+    # Use cleanup-linked report IDs when present
+    if total_reports <= 0 and cleanup_linked_report_ids:
+        total_reports = len(cleanup_linked_report_ids)
+        reports_source = "cleanup_report_links"
+        try:
+            linked_report_rows = (
+                supabase_admin
+                .table("reports")
+                .select("id, estimated_waste_kg")
+                .in_("id", list(cleanup_linked_report_ids))
+                .execute()
+            ).data or []
+            inferred_reports_waste_kg += sum(_safe_float(r.get("estimated_waste_kg")) for r in linked_report_rows)
+        except Exception:
+            pass
+
+    # Final report fallback: reports created by campaign team in campaign window/location
+    if total_reports <= 0 and team_user_ids:
+        inferred_report_ids = set()
+        try:
+            team_reports = (
+                supabase_admin
+                .table("reports")
+                .select("id, reporter_id, created_at, estimated_waste_kg, address, latitude, longitude")
+                .in_("reporter_id", list(team_user_ids))
+                .execute()
+            ).data or []
+            for row in team_reports:
+                if not _in_campaign_window(row.get("created_at"), campaign_start, campaign_end):
+                    continue
+                if not _matches_campaign_location(campaign, row):
+                    continue
+                report_id = row.get("id")
+                if report_id:
+                    inferred_report_ids.add(report_id)
+                    inferred_reports_waste_kg += _safe_float(row.get("estimated_waste_kg"))
+            if inferred_report_ids:
+                total_reports = len(inferred_report_ids)
+                reports_source = "reports_people_window"
+        except Exception:
+            pass
+
+    impact_waste_kg = 0.0
+    try:
+        impact_resp = (
+            supabase_admin
+            .table("impact_log")
+            .select("waste_kg")
+            .eq("campaign_id", campaign_id)
+            .execute()
+        )
+        impact_waste_kg = sum(_safe_float(r.get("waste_kg")) for r in (impact_resp.data or []))
+    except Exception:
+        pass
+
+    if impact_waste_kg > 0:
+        total_waste_kg = impact_waste_kg
+        waste_source = "impact_log"
+    elif reports_estimated_waste_kg > 0:
+        total_waste_kg = reports_estimated_waste_kg
+        waste_source = "reports_estimated_waste"
+    elif inferred_reports_waste_kg > 0:
+        total_waste_kg = inferred_reports_waste_kg
+        waste_source = "inferred_report_estimates"
+    else:
+        total_waste_kg = _safe_float(campaign.get("total_waste_kg"))
+        waste_source = "campaign_totals" if total_waste_kg > 0 else "none"
+
+    return {
+        "participant_count": participant_count,
+        "total_reports": total_reports,
+        "total_cleanups": total_cleanups,
+        "total_waste_kg": round(total_waste_kg, 3),
+        "data_sources": {
+            "reports": reports_source,
+            "cleanups": cleanups_source,
+            "waste_kg": waste_source,
+        },
+    }
 
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
@@ -443,6 +768,70 @@ async def delete_campaign(campaign_id: str, user=Depends(require_role("admin")))
         raise HTTPException(status_code=500, detail="Failed to cancel campaign")
 
 
+@router.get("/admin/{campaign_id}/detail")
+async def admin_campaign_detail(campaign_id: str, user=Depends(require_role("admin"))):
+    """Admin-only comprehensive campaign detail with people and source-backed stats."""
+    _sync_status()
+    try:
+        camp_resp = (
+            supabase_admin
+            .table("cleanup_campaigns")
+            .select("*")
+            .eq("id", campaign_id)
+            .single()
+            .execute()
+        )
+        if not camp_resp.data:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+
+        campaign = _enrich(camp_resp.data)
+
+        participants_resp = (
+            supabase_admin
+            .table("campaign_participants")
+            .select("id, user_id, joined_at, reports_submitted")
+            .eq("campaign_id", campaign_id)
+            .order("joined_at", desc=False)
+            .execute()
+        )
+        participants = participants_resp.data or []
+
+        profile_ids = [campaign.get("created_by"), campaign.get("approved_by")]
+        profile_ids.extend(p.get("user_id") for p in participants if p.get("user_id"))
+        profiles_by_id = _fetch_user_profiles([pid for pid in profile_ids if pid])
+
+        participant_rows = []
+        for p in participants:
+            uid = p.get("user_id")
+            participant_rows.append({
+                "id": p.get("id"),
+                "user_id": uid,
+                "joined_at": p.get("joined_at"),
+                "reports_submitted": _safe_int(p.get("reports_submitted")),
+                "user": profiles_by_id.get(uid),
+            })
+
+        stats = _resolve_campaign_stats(campaign_id, campaign, participants)
+        campaign["participant_count"] = stats["participant_count"]
+        campaign["total_participants"] = stats["participant_count"]
+        campaign["total_reports"] = stats["total_reports"]
+        campaign["total_cleanups"] = stats["total_cleanups"]
+        campaign["total_waste_kg"] = stats["total_waste_kg"]
+
+        return {
+            "campaign": campaign,
+            "creator_profile": profiles_by_id.get(campaign.get("created_by")),
+            "approved_by_profile": profiles_by_id.get(campaign.get("approved_by")),
+            "participants": participant_rows,
+            "data_sources": stats["data_sources"],
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"admin_campaign_detail error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch campaign detail")
+
+
 @router.get("/{campaign_id}/participants")
 async def list_participants(campaign_id: str, user=Depends(get_current_user)):
     """Campaign owner or admin can see full participant list."""
@@ -488,6 +877,19 @@ async def admin_list_all(
             q = q.eq("status", status)
         resp = q.execute()
         campaigns = [_enrich(c) for c in (resp.data or [])]
+
+        profile_ids: list[str] = []
+        for c in campaigns:
+            if c.get("created_by"):
+                profile_ids.append(c["created_by"])
+            if c.get("approved_by"):
+                profile_ids.append(c["approved_by"])
+        profiles_by_id = _fetch_user_profiles(profile_ids)
+
+        for c in campaigns:
+            c["creator_profile"] = profiles_by_id.get(c.get("created_by"))
+            c["approved_by_profile"] = profiles_by_id.get(c.get("approved_by"))
+
         return {"campaigns": campaigns, "count": len(campaigns)}
     except Exception as e:
         logger.error(f"admin_list_all error: {e}")

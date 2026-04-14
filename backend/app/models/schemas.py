@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Literal, Optional
 
 
@@ -35,6 +35,8 @@ class ReportCreateSchema(BaseModel):
     avg_confidence: Optional[float] = None
 
     detections: List[DetectionSchema] = []
+    detection_rating: Optional[int] = Field(default=None, ge=1, le=5)
+    detection_feedback: Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("latitude")
     @classmethod

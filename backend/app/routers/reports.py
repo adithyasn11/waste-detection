@@ -61,9 +61,12 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
     estimated_waste = _estimate_waste(report.detections) if report.detections else None
 
     # Only include columns that exist in the current reports table schema
+    is_video = report.media_type == "video"
     report_data = {
         "reporter_id": verified_reporter_id,
-        "image_url": report.media_url or report.thumbnail_url,
+        "image_url": report.thumbnail_url or report.media_url,
+        "video_url": report.media_url if is_video else None,
+        "media_type": report.media_type,
         "latitude": report.latitude,
         "longitude": report.longitude,
         "address": address,
@@ -75,6 +78,8 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
         "city": report.city,
         "state": report.state,
         "country": report.country,
+        "detection_rating": report.detection_rating,
+        "detection_feedback": report.detection_feedback,
     }
 
     try:
@@ -192,13 +197,19 @@ async def my_reports(user=Depends(require_role("reporter", "admin")), limit: int
     try:
         res = (
             supabase.table("reports")
-            .select("id, image_url, latitude, longitude, address, city, state, country, severity, status, is_flagged, estimated_waste_kg, description, created_at")
+            .select("id, image_url, video_url, media_type, source_type, latitude, longitude, address, city, state, country, severity, status, is_flagged, estimated_waste_kg, description, detection_rating, created_at")
             .eq("reporter_id", user["id"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
             .execute()
         )
-        return {"reports": res.data or [], "count": len(res.data or [])}
+        total_res = (
+            supabase.table("reports")
+            .select("id", count="exact")
+            .eq("reporter_id", user["id"])
+            .execute()
+        )
+        return {"reports": res.data or [], "count": total_res.count or len(res.data or [])}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -19,7 +19,6 @@ from app.routers import admin
 from app.routers import hotspots
 from app.routers import cleanup
 from app.routers import notifications
-from app.routers import feedback
 from app.routers import model_versions
 from app.routers import comments
 from app.routers import watch_zones
@@ -88,7 +87,6 @@ app.include_router(admin.router)
 app.include_router(hotspots.router)
 app.include_router(cleanup.router)
 app.include_router(notifications.router)
-app.include_router(feedback.router)
 app.include_router(model_versions.router)
 app.include_router(comments.router)
 app.include_router(watch_zones.router)

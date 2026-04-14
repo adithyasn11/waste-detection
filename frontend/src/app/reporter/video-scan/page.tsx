@@ -56,8 +56,12 @@ function VideoScanContent() {
   // Submit report state
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState('medium');
+  const [detectionRating, setDetectionRating] = useState(0);
+  const [hoveredRating, setHoveredRating] = useState(0);
+  const [detectionFeedback, setDetectionFeedback] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState('');
+  const [submittedReportId, setSubmittedReportId] = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -110,7 +114,12 @@ function VideoScanContent() {
 
   const submitReport = async () => {
     if (!result || !file) return;
+    if (detectionRating < 1) {
+      setError('Please rate the AI detection accuracy (1–5 stars) before submitting.');
+      return;
+    }
     setSubmitting(true);
+    setError(null);
 
     let latitude = 12.9716;
     let longitude = 77.5946;
@@ -120,12 +129,9 @@ function VideoScanContent() {
       );
       latitude = pos.coords.latitude;
       longitude = pos.coords.longitude;
-    } catch {
-      // GPS not available
-    }
+    } catch { /* GPS not available */ }
 
     const payload = {
-      reporter_id: '00000000-0000-0000-0000-000000000000',
       media_url: result.video_url,
       thumbnail_url: result.thumbnail_url,
       media_type: 'video',
@@ -138,6 +144,8 @@ function VideoScanContent() {
       total_objects: result.analysis.total_objects_across_frames,
       primary_class: result.analysis.primary_class,
       avg_confidence: result.analysis.avg_confidence,
+      detection_rating: detectionRating,
+      detection_feedback: detectionFeedback || null,
       detections: result.detections.map((d) => ({
         class_name: d.class_name,
         confidence: d.confidence,
@@ -155,8 +163,15 @@ function VideoScanContent() {
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Submit failed');
-      setSubmitSuccess(`Report submitted. ID: ${data.report_id}`);
+      if (!res.ok) {
+        // Pydantic 422 returns detail as array — serialize it properly
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((e: { loc?: string[]; msg?: string }) => `${(e.loc || []).slice(-1)[0] || 'field'}: ${e.msg}`).join(', ')
+          : (data.detail || 'Submit failed');
+        throw new Error(detail);
+      }
+      setSubmittedReportId(data.report_id ?? null);
+      setSubmitSuccess('Report submitted successfully!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Report submission failed');
     } finally {
@@ -178,7 +193,11 @@ function VideoScanContent() {
     setFile(null);
     setDescription('');
     setSeverity('medium');
+    setDetectionRating(0);
+    setHoveredRating(0);
+    setDetectionFeedback('');
     setSubmitSuccess('');
+    setSubmittedReportId(null);
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -388,6 +407,37 @@ function VideoScanContent() {
                 <div className={styles.submitSection}>
                   <p className={styles.submitTitle}>Submit as Field Report</p>
 
+                  {/* Star rating */}
+                  <div style={{ marginBottom: 14 }}>
+                    <p className={styles.settingLabel} style={{ marginBottom: 6 }}>
+                      How accurate was the AI detection? <span style={{ color: '#ef4444' }}>*</span>
+                    </p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {[1, 2, 3, 4, 5].map((value) => {
+                        const active = value <= (hoveredRating || detectionRating);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onMouseEnter={() => setHoveredRating(value)}
+                            onMouseLeave={() => setHoveredRating(0)}
+                            onClick={() => setDetectionRating(value)}
+                            style={{
+                              border: 'none', background: 'transparent', cursor: 'pointer',
+                              fontSize: '1.6rem', lineHeight: 1, padding: 0,
+                              color: active ? '#fbbf24' : 'var(--col-text-dim)',
+                              transition: 'color 0.1s',
+                            }}
+                            aria-label={`Rate ${value} star${value > 1 ? 's' : ''}`}
+                          >★</button>
+                        );
+                      })}
+                      <span style={{ fontSize: '0.78rem', color: 'var(--col-text-muted)', marginLeft: 4 }}>
+                        {detectionRating > 0 ? `${detectionRating}/5` : 'Required'}
+                      </span>
+                    </div>
+                  </div>
+
                   <textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
@@ -396,7 +446,19 @@ function VideoScanContent() {
                     className={styles.textArea}
                   />
 
-                  <div>
+                  <div style={{ marginTop: 10 }}>
+                    <p className={styles.settingLabel} style={{ marginBottom: 6 }}>Detection feedback (optional)</p>
+                    <textarea
+                      value={detectionFeedback}
+                      onChange={(e) => setDetectionFeedback(e.target.value)}
+                      placeholder="Any comments on detection quality?"
+                      rows={2}
+                      className={styles.textArea}
+                      maxLength={1000}
+                    />
+                  </div>
+
+                  <div style={{ marginTop: 10 }}>
                     <p className={styles.settingLabel} style={{ marginBottom: '6px' }}>Severity</p>
                     <div className={styles.severityRow}>
                       {['low', 'medium', 'high', 'critical'].map((s) => (
@@ -413,10 +475,11 @@ function VideoScanContent() {
 
                   <button
                     onClick={submitReport}
-                    disabled={submitting}
+                    disabled={submitting || detectionRating < 1}
                     className={styles.submitBtn}
+                    style={{ marginTop: 14, opacity: detectionRating < 1 ? 0.5 : 1 }}
                   >
-                    {submitting ? 'Submitting...' : 'Submit Report'}
+                    {submitting ? 'Submitting…' : 'Submit Report'}
                   </button>
                 </div>
               ) : (
@@ -433,9 +496,21 @@ function VideoScanContent() {
                   </div>
                   <p className={styles.successText}>{submitSuccess}</p>
                   <p className={styles.successSub}>
-                    Your report has been submitted. The location has been pinned on the map.
+                    Your report has been submitted and pinned on the map.
                   </p>
-                  <button onClick={reset} className={styles.submitBtn}>
+                  {submittedReportId && (
+                    <a
+                      href={`/my-reports/${submittedReportId}`}
+                      style={{
+                        display: 'inline-block', marginBottom: 10, padding: '9px 22px',
+                        background: 'var(--col-accent)', color: '#fff', borderRadius: 8,
+                        fontWeight: 700, fontSize: '0.88rem', textDecoration: 'none',
+                      }}
+                    >
+                      View Report & Rate Detections →
+                    </a>
+                  )}
+                  <button onClick={reset} className={styles.submitBtn} style={{ background: 'transparent', border: '1px solid var(--col-border)', color: 'var(--col-text-muted)' }}>
                     Scan Another Video
                   </button>
                 </div>

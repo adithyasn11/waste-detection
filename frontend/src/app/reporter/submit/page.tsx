@@ -35,6 +35,9 @@ export default function SubmitPage() {
   const [detections, setDetections]   = useState<Detection[]>([]);
   const [severity, setSeverity]       = useState('medium');
   const [description, setDescription] = useState('');
+  const [detectionRating, setDetectionRating] = useState<number>(0);
+  const [hoveredRating, setHoveredRating] = useState<number>(0);
+  const [detectionFeedback, setDetectionFeedback] = useState('');
   const [step, setStep]               = useState<'upload'|'review'|'done'>('upload');
   const [detectResult, setDetectResult] = useState<{
     image_url: string;
@@ -147,6 +150,10 @@ export default function SubmitPage() {
 
   const handleSubmit = async () => {
     if (!detectResult || !file) return;
+    if (detectionRating < 1 || detectionRating > 5) {
+      setStatus('Please rate AI detection from 1 to 5 stars before submitting.');
+      return;
+    }
     if (!coords) {
       setStatus('Cannot submit: your location could not be determined. Please allow location access and try again.');
       return;
@@ -168,6 +175,8 @@ export default function SubmitPage() {
           primary_class: detectResult.summary.primary_class,
           avg_confidence: detectResult.summary.avg_confidence,
           detections,
+          detection_rating: detectionRating,
+          detection_feedback: detectionFeedback || null,
         }),
       });
       const data = await res.json();
@@ -183,7 +192,9 @@ export default function SubmitPage() {
     setFile(null);
     if (preview) URL.revokeObjectURL(preview);
     setPreview(null); setDetections([]); setDetectResult(null);
-    setStatus(''); setSuccess(''); setDescription(''); setSeverity('medium'); setStep('upload');
+    setStatus(''); setSuccess(''); setDescription(''); setSeverity('medium');
+    setDetectionRating(0); setHoveredRating(0); setDetectionFeedback('');
+    setStep('upload');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -348,6 +359,42 @@ export default function SubmitPage() {
             )}
           </div>
 
+          <div>
+            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 8 }}>
+              Detection Quality (Required)
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {[1, 2, 3, 4, 5].map((value) => {
+                const active = value <= (hoveredRating || detectionRating);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onMouseEnter={() => setHoveredRating(value)}
+                    onMouseLeave={() => setHoveredRating(0)}
+                    onClick={() => setDetectionRating(value)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      fontSize: '1.6rem',
+                      lineHeight: 1,
+                      color: active ? '#fbbf24' : 'var(--col-text-dim)',
+                      padding: 0,
+                    }}
+                    aria-label={`Rate ${value} star${value > 1 ? 's' : ''}`}
+                    title={`${value} star${value > 1 ? 's' : ''}`}
+                  >
+                    ★
+                  </button>
+                );
+              })}
+              <span style={{ fontSize: '0.8rem', color: 'var(--col-text-muted)' }}>
+                {detectionRating > 0 ? `${detectionRating}/5` : 'Select rating'}
+              </span>
+            </div>
+          </div>
+
           {/* Description */}
           <div>
             <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
@@ -358,6 +405,25 @@ export default function SubmitPage() {
               onChange={e => setDescription(e.target.value)}
               placeholder="Describe the waste area…"
               rows={3}
+              style={{
+                width: '100%', padding: '10px 12px', borderRadius: 6,
+                background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
+                color: 'var(--col-text)', fontSize: '0.83rem', fontFamily: 'inherit',
+                resize: 'vertical', outline: 'none', boxSizing: 'border-box',
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
+              Detection Feedback (optional)
+            </label>
+            <textarea
+              value={detectionFeedback}
+              onChange={e => setDetectionFeedback(e.target.value)}
+              placeholder="How was the AI detection?"
+              rows={3}
+              maxLength={1000}
               style={{
                 width: '100%', padding: '10px 12px', borderRadius: 6,
                 background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
@@ -392,7 +458,7 @@ export default function SubmitPage() {
 
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={reset} style={btnGhost}>Start Over</button>
-            <button onClick={handleSubmit} disabled={loading} style={btnPrimary}>
+            <button onClick={handleSubmit} disabled={loading || detectionRating < 1} style={{ ...btnPrimary, opacity: (loading || detectionRating < 1) ? 0.6 : 1 }}>
               {loading ? 'Submitting…' : 'Submit Report →'}
             </button>
           </div>

@@ -523,6 +523,31 @@ async def admin_list_cleanup(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/cleanup/{task_id}")
+async def admin_get_cleanup(task_id: str, admin: dict = Depends(require_admin)):
+    """Fetch a single cleanup task by ID."""
+    try:
+        resp = (
+            supabase_admin.table("cleanup_tasks")
+            .select(
+                "id, title, description, location_name, address, latitude, longitude, "
+                "priority, status, created_by, submitted_by, confirmed_by, "
+                "proof_photo_url, proof_photo_urls, garbage_photo_urls, "
+                "submitted_at, confirmed_at, completed_at, created_at, rejected_reason, notes"
+            )
+            .eq("id", task_id)
+            .single()
+            .execute()
+        )
+        if not resp.data:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return resp.data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.delete("/cleanup/{task_id}", dependencies=[Depends(validate_csrf)])
 async def admin_delete_cleanup(task_id: str, admin: dict = Depends(require_admin)):
     """Admin deletes a cleanup task."""
@@ -585,74 +610,273 @@ async def get_stats(admin: dict = Depends(require_admin)):
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
 
+LOG_FETCH_CAP = 2000  # max rows pulled from each source table per request
+
 @router.get("/logs")
 async def get_logs(
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    action_filter: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
     admin: dict = Depends(require_admin),
 ):
-    """Comprehensive audit log combining multiple tables."""
+    """
+    Comprehensive audit log — combines admin_logs, report events, user signups,
+    and cleanup events. Enriches every entry with actor name/email and full
+    target context so the UI can display meaningful information.
+    """
     try:
-        limit_fetch = offset + limit
-        all_logs = []
+        all_logs: List[dict] = []
 
-        # 1. Admin logs
-        resp_admin = supabase_admin.table("admin_logs").select("*").order("created_at", desc=True).limit(limit_fetch).execute()
-        for row in (resp_admin.data or []):
-            all_logs.append(row)
+        def safe_fetch(label: str, query_fn):
+            """Run a Supabase query; log and return [] on any error."""
+            try:
+                return query_fn()
+            except Exception as exc:
+                logger.warning(f"get_logs: skipping {label} source — {exc}")
+                return []
 
-        # 2. Reports created
-        resp_reports = supabase_admin.table("reports").select("id, reporter_id, created_at").order("created_at", desc=True).limit(limit_fetch).execute()
-        for r in (resp_reports.data or []):
+        # ── 1. Admin action logs ─────────────────────────────────────────────
+        for row in safe_fetch("admin_logs", lambda: (
+            supabase_admin.table("admin_logs")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(LOG_FETCH_CAP)
+            .execute()
+        ).data or []):
             all_logs.append({
-                "id": f"report_{r['id']}",
-                "admin_id": r.get("reporter_id", ""),
-                "action": "created_report",
-                "target_id": r["id"],
-                "created_at": r.get("created_at")
+                "id": row["id"],
+                "source": "admin_action",
+                "actor_id": row.get("admin_id") or "",
+                "action": row.get("action") or "unknown",
+                "target_id": row.get("target_id"),
+                "created_at": row.get("created_at"),
+                "metadata": {},
             })
 
-        # 3. Users signed up
-        resp_users = supabase_admin.table("users").select("id, role, created_at").order("created_at", desc=True).limit(limit_fetch).execute()
-        for u in (resp_users.data or []):
+        # ── 2. Report submissions ────────────────────────────────────────────
+        for r in safe_fetch("reports", lambda: (
+            supabase_admin.table("reports")
+            .select("id, reporter_id, address, city, state, severity, status, created_at")
+            .order("created_at", desc=True)
+            .limit(LOG_FETCH_CAP)
+            .execute()
+        ).data or []):
+            location = r.get("city") or r.get("address") or "unknown location"
+            if r.get("state"):
+                location = f"{location}, {r['state']}"
+            all_logs.append({
+                "id": f"report_create_{r['id']}",
+                "source": "report_event",
+                "actor_id": r.get("reporter_id") or "",
+                "action": "submitted_report",
+                "target_id": r["id"],
+                "created_at": r.get("created_at"),
+                "metadata": {
+                    "location": location,
+                    "severity": r.get("severity"),
+                    "status": r.get("status"),
+                },
+            })
+
+        # ── 3. User sign-ups ─────────────────────────────────────────────────
+        for u in safe_fetch("users", lambda: (
+            supabase_admin.table("users")
+            .select("id, full_name, email, role, created_at")
+            .order("created_at", desc=True)
+            .limit(LOG_FETCH_CAP)
+            .execute()
+        ).data or []):
             role = u.get("role") or "user"
             all_logs.append({
-                "id": f"user_{u['id']}",
-                "admin_id": u["id"],
+                "id": f"user_signup_{u['id']}",
+                "source": "user_event",
+                "actor_id": u["id"],
                 "action": f"{role}_signup",
                 "target_id": u["id"],
-                "created_at": u.get("created_at")
+                "created_at": u.get("created_at"),
+                "metadata": {
+                    "role": role,
+                    "full_name": u.get("full_name"),
+                    "email": u.get("email"),
+                },
             })
 
-        # 4. Cleanup tasks (created and completed)
-        resp_cleanup = supabase_admin.table("cleanup_tasks").select("id, created_by, created_at, completed_at").order("created_at", desc=True).limit(limit_fetch).execute()
-        for c in (resp_cleanup.data or []):
+        # ── 4. Cleanup task events ───────────────────────────────────────────
+        for c in safe_fetch("cleanup_tasks", lambda: (
+            supabase_admin.table("cleanup_tasks")
+            .select("id, created_by, assigned_to, status, priority, created_at, completed_at, confirmed_at, submitted_at")
+            .order("created_at", desc=True)
+            .limit(LOG_FETCH_CAP)
+            .execute()
+        ).data or []):
             all_logs.append({
-                "id": f"cleanup_c_{c['id']}",
-                "admin_id": c.get("created_by", ""),
-                "action": "created_cleanup",
+                "id": f"cleanup_create_{c['id']}",
+                "source": "cleanup_event",
+                "actor_id": c.get("created_by") or "",
+                "action": "created_cleanup_task",
                 "target_id": c["id"],
-                "created_at": c.get("created_at")
+                "created_at": c.get("created_at"),
+                "metadata": {"priority": c.get("priority"), "status": c.get("status")},
             })
+            if c.get("submitted_at"):
+                all_logs.append({
+                    "id": f"cleanup_submit_{c['id']}",
+                    "source": "cleanup_event",
+                    "actor_id": c.get("assigned_to") or "",
+                    "action": "submitted_cleanup_proof",
+                    "target_id": c["id"],
+                    "created_at": c["submitted_at"],
+                    "metadata": {"priority": c.get("priority")},
+                })
             if c.get("completed_at"):
                 all_logs.append({
                     "id": f"cleanup_done_{c['id']}",
-                    "admin_id": c.get("created_by", ""),
-                    "action": "completed_cleanup",
+                    "source": "cleanup_event",
+                    "actor_id": c.get("assigned_to") or c.get("created_by") or "",
+                    "action": "completed_cleanup_task",
                     "target_id": c["id"],
-                    "created_at": c["completed_at"]
+                    "created_at": c["completed_at"],
+                    "metadata": {"priority": c.get("priority")},
+                })
+            if c.get("confirmed_at"):
+                all_logs.append({
+                    "id": f"cleanup_confirm_{c['id']}",
+                    "source": "cleanup_event",
+                    "actor_id": c.get("created_by") or "",
+                    "action": "confirmed_cleanup_task",
+                    "target_id": c["id"],
+                    "created_at": c["confirmed_at"],
+                    "metadata": {"priority": c.get("priority")},
                 })
 
-        # Filter out records without valid created_at
-        all_logs = [log for log in all_logs if log.get("created_at")]
-        
-        # Sort descending by created_at
+        # ── 5. Feedback submissions ──────────────────────────────────────────
+        for f in safe_fetch("feedback", lambda: (
+            supabase_admin.table("feedback")
+            .select("id, user_id, report_id, is_correct, corrected_label, admin_reviewed, created_at")
+            .order("created_at", desc=True)
+            .limit(LOG_FETCH_CAP)
+            .execute()
+        ).data or []):
+            all_logs.append({
+                "id": f"feedback_{f['id']}",
+                "source": "feedback_event",
+                "actor_id": f.get("user_id") or "",
+                "action": "submitted_feedback",
+                "target_id": f.get("report_id"),
+                "created_at": f.get("created_at"),
+                "metadata": {
+                    "is_correct": f.get("is_correct"),
+                    "corrected_label": f.get("corrected_label"),
+                    "admin_reviewed": f.get("admin_reviewed"),
+                },
+            })
+
+        # ── Filter & sort ────────────────────────────────────────────────────
+        all_logs = [lg for lg in all_logs if lg.get("created_at")]
+        if action_filter:
+            all_logs = [lg for lg in all_logs if action_filter.lower() in lg["action"].lower()]
         all_logs.sort(key=lambda x: x["created_at"], reverse=True)
+        total_count = len(all_logs)
 
-        sliced_logs = all_logs[offset:offset + limit]
+        if search:
+            s = search.lower()
+            all_logs = [
+                lg for lg in all_logs
+                if s in lg["action"].lower()
+                or s in (lg.get("target_id") or "").lower()
+                or s in (lg.get("actor_id") or "").lower()
+                or s in str(lg.get("metadata", {})).lower()
+            ]
 
-        return {"logs": sliced_logs, "count": len(all_logs)} # Using len(all_logs) as approx count for this window
+        sliced = all_logs[offset: offset + limit]
+
+        # ── Enrich: resolve actor names ──────────────────────────────────────
+        actor_ids = {lg["actor_id"] for lg in sliced if lg.get("actor_id")}
+        actors_by_id: dict = {}
+        if actor_ids:
+            ur = (
+                supabase_admin.table("users")
+                .select("id, full_name, email, role, avatar_url")
+                .in_("id", list(actor_ids))
+                .execute()
+            )
+            actors_by_id = {u["id"]: u for u in (ur.data or []) if u.get("id")}
+
+        # ── Enrich: resolve target context for admin_action logs ─────────────
+        # Group target_ids by likely type based on action
+        report_target_ids: set = set()
+        user_target_ids: set = set()
+        cleanup_target_ids: set = set()
+        feedback_target_ids: set = set()
+
+        for lg in sliced:
+            if lg["source"] != "admin_action" or not lg.get("target_id"):
+                continue
+            action = lg["action"].lower()
+            if any(k in action for k in ("report", "flag", "approve", "reject", "delete_report", "duplicate")):
+                report_target_ids.add(lg["target_id"])
+            elif any(k in action for k in ("user", "suspend", "verify", "role")):
+                user_target_ids.add(lg["target_id"])
+            elif "cleanup" in action:
+                cleanup_target_ids.add(lg["target_id"])
+            elif "feedback" in action:
+                feedback_target_ids.add(lg["target_id"])
+            else:
+                # Try reports first as most common target
+                report_target_ids.add(lg["target_id"])
+
+        targets_reports: dict = {}
+        if report_target_ids:
+            rr = (
+                supabase_admin.table("reports")
+                .select("id, address, city, state, severity, status")
+                .in_("id", list(report_target_ids))
+                .execute()
+            )
+            targets_reports = {r["id"]: r for r in (rr.data or []) if r.get("id")}
+
+        targets_users: dict = {}
+        if user_target_ids:
+            uur = (
+                supabase_admin.table("users")
+                .select("id, full_name, email, role")
+                .in_("id", list(user_target_ids))
+                .execute()
+            )
+            targets_users = {u["id"]: u for u in (uur.data or []) if u.get("id")}
+
+        targets_cleanup: dict = {}
+        if cleanup_target_ids:
+            cr = (
+                supabase_admin.table("cleanup_tasks")
+                .select("id, status, priority, title, location_name, address")
+                .in_("id", list(cleanup_target_ids))
+                .execute()
+            )
+            targets_cleanup = {c["id"]: c for c in (cr.data or []) if c.get("id")}
+
+        # ── Build final enriched response ────────────────────────────────────
+        enriched = []
+        for lg in sliced:
+            actor = actors_by_id.get(lg.get("actor_id") or "")
+            target_ctx = None
+            if lg["source"] == "admin_action" and lg.get("target_id"):
+                tid = lg["target_id"]
+                target_ctx = (
+                    targets_reports.get(tid)
+                    or targets_users.get(tid)
+                    or targets_cleanup.get(tid)
+                )
+            enriched.append({
+                **lg,
+                "actor": actor,
+                "target_context": target_ctx,
+            })
+
+        return {"logs": enriched, "count": total_count}
     except Exception as e:
+        logger.error(f"get_logs error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -662,55 +886,70 @@ async def get_logs(
 async def admin_list_feedback(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    reviewed: Optional[bool] = Query(default=None),
+    min_rating: Optional[int] = Query(default=None, ge=1, le=5),
     admin: dict = Depends(require_admin),
 ):
-    """All detection feedback for admin review."""
+    """List report-level detection ratings submitted with reporter reports."""
     try:
         q = (
             supabase_admin
-            .table("feedback")
-            .select("*")
+            .table("reports")
+            .select(
+                "id, reporter_id, detection_rating, detection_feedback, created_at, "
+                "status, severity, city, address",
+                count="exact",
+            )
+            .gte("detection_rating", 1)
             .order("created_at", desc=True)
         )
-        if reviewed is not None:
-            q = q.eq("admin_reviewed", reviewed)
+        if min_rating is not None:
+            q = q.eq("detection_rating", min_rating)
         resp = q.range(offset, offset + limit - 1).execute()
-        return {"feedback": resp.data or [], "count": len(resp.data or [])}
+        rows = resp.data or []
+
+        user_ids = set()
+        for row in rows:
+            if row.get("reporter_id"):
+                user_ids.add(row["reporter_id"])
+
+        users_by_id = {}
+        if user_ids:
+            users_resp = (
+                supabase_admin
+                .table("users")
+                .select("id, full_name, email, role, avatar_url")
+                .in_("id", list(user_ids))
+                .execute()
+            )
+            users_by_id = {u["id"]: u for u in (users_resp.data or []) if u.get("id")}
+
+        enriched = []
+        for row in rows:
+            enriched.append({
+                "id": row.get("id"),
+                "report_id": row.get("id"),
+                "user_id": row.get("reporter_id"),
+                "rating": row.get("detection_rating"),
+                "comment": row.get("detection_feedback"),
+                "created_at": row.get("created_at"),
+                "user_profile": users_by_id.get(row.get("reporter_id")),
+                "report_summary": {
+                    "id": row.get("id"),
+                    "status": row.get("status"),
+                    "severity": row.get("severity"),
+                    "city": row.get("city"),
+                    "address": row.get("address"),
+                    "created_at": row.get("created_at"),
+                },
+            })
+
+        return {"feedback": enriched, "count": resp.count or len(enriched)}
     except Exception as e:
-        # feedback table may not exist yet
-        logger.warning(f"Feedback table error: {e}")
-        return {"feedback": [], "count": 0}
-
-
-class FeedbackReview(BaseModel):
-    admin_reviewed: bool = True
-    mark_for_retrain: bool = False
-
-
-@router.put("/feedback/{feedback_id}/review")
-async def admin_review_feedback(
-    feedback_id: str,
-    body: FeedbackReview,
-    admin: dict = Depends(require_admin),
-):
-    """Mark feedback as reviewed, optionally flag for retraining."""
-    try:
-        resp = supabase_admin.table("feedback").update({
-            "admin_reviewed": body.admin_reviewed,
-            "mark_for_retrain": body.mark_for_retrain,
-            "reviewed_by": admin["id"],
-            "reviewed_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", feedback_id).execute()
-        if not resp.data:
-            raise HTTPException(status_code=404, detail="Feedback not found")
-        _log_action(admin["id"], "review_feedback", feedback_id)
-        return {"status": "reviewed", "feedback": resp.data[0]}
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.warning(f"Feedback review error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"admin_list_feedback error: {e}")
+        msg = str(e).lower()
+        if "detection_rating" in msg and ("column" in msg or "does not exist" in msg):
+            raise HTTPException(status_code=500, detail="reports.detection_rating is missing. Run latest database migrations.")
+        raise HTTPException(status_code=500, detail="Failed to fetch report feedback")
 
 
 # ── Verification Requests ────────────────────────────────────────────────────

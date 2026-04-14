@@ -1,0 +1,803 @@
+/* ═══════════════════════════════════════════════════════════════
+   Cleanup Tasks — Portrait Card Grid + Detail Modal + Profile + Map
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Card Grid ────────────────────────────────────────────────── */
+
+.taskGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* ── Task Card ────────────────────────────────────────────────── */
+
+.taskCard {
+  background: var(--col-card);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.taskCard:hover {
+  border-color: var(--status-color, var(--col-border-mid));
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.statusBar {
+  height: 3px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* ── Hero photo ───────────────────────────────────────────────── */
+
+.cardHero {
+  position: relative;
+  height: 160px;
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.heroImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.taskCard:hover .heroImg {
+  transform: scale(1.03);
+}
+
+.heroPlaceholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--col-text-dim);
+  font-size: 0.72rem;
+  border-bottom: 1px solid var(--col-border);
+}
+
+.photoBadge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 100px;
+  backdrop-filter: blur(4px);
+}
+
+.priorityPip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.4);
+}
+
+/* ── Card content ─────────────────────────────────────────────── */
+
+.cardContent {
+  padding: 14px 16px 10px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardBadges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--col-text);
+  line-height: 1.35;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardDesc {
+  font-size: 0.76rem;
+  color: var(--col-text-muted);
+  line-height: 1.5;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--col-text-muted);
+  overflow: hidden;
+}
+
+.metaRow svg { flex-shrink: 0; opacity: 0.6; }
+
+.metaRow span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mono {
+  font-family: monospace !important;
+  font-size: 0.72rem !important;
+}
+
+.cardViewHint {
+  padding: 8px 16px 12px;
+  font-size: 0.68rem;
+  color: var(--col-text-dim);
+  text-align: right;
+  transition: color 0.15s;
+}
+
+.taskCard:hover .cardViewHint {
+  color: var(--col-primary);
+}
+
+/* ── Pagination row ───────────────────────────────────────────── */
+
+.paginationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Detail Modal
+   ═══════════════════════════════════════════════════════════════ */
+
+.detailModal {
+  background: var(--col-surface);
+  border: 1px solid var(--col-border-mid);
+  border-radius: var(--r-xl);
+  width: 100%;
+  max-width: 700px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+/* ── Modal header ─────────────────────────────────────────────── */
+
+.detailHeader {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--col-border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.detailHeaderLeft { flex: 1; min-width: 0; }
+
+.detailBadges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.detailTitle {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--col-text);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin: 0 0 4px;
+}
+
+.detailId {
+  font-size: 0.65rem;
+  color: var(--col-text-dim);
+  font-family: monospace;
+  margin: 0;
+}
+
+/* ── Scrollable body ──────────────────────────────────────────── */
+
+.detailBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.detailBody::-webkit-scrollbar { width: 4px; }
+.detailBody::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+}
+
+/* ── Sections ─────────────────────────────────────────────────── */
+
+.detailSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailSectionTitle {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--col-text-dim);
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--col-border);
+}
+
+.detailText {
+  font-size: 0.83rem;
+  color: var(--col-text-muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ── Detail grid (fields) ─────────────────────────────────────── */
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.detailField {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-md);
+}
+
+.fieldLabel {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--col-text-dim);
+}
+
+.fieldValue {
+  font-size: 0.8rem;
+  color: var(--col-text);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.fieldValueEmpty {
+  font-size: 0.8rem;
+  color: var(--col-text-dim);
+}
+
+/* ── People grid ──────────────────────────────────────────────── */
+
+.peopleGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--col-border);
+}
+
+.personRow:last-child { border-bottom: none; }
+
+.personRoleLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--col-text-muted);
+  width: 100px;
+  flex-shrink: 0;
+}
+
+/* ── Person chip (clickable) ──────────────────────────────────── */
+
+.personChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--col-border);
+  border-radius: 100px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  text-align: left;
+  color: var(--col-text);
+}
+
+.personChip:hover {
+  background: var(--col-primary-dim);
+  border-color: rgba(26, 86, 219, 0.4);
+  color: var(--col-primary);
+}
+
+.personChipAvatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--col-primary-dim);
+  border: 1px solid rgba(26, 86, 219, 0.3);
+  color: var(--col-primary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.personChip:hover .personChipAvatar {
+  background: rgba(26, 86, 219, 0.25);
+}
+
+.personChipName {
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+.personChip svg {
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.personChip:hover svg { opacity: 1; }
+
+/* ── Map Preview ──────────────────────────────────────────────── */
+
+.mapWrap {
+  position: relative;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--col-border);
+}
+
+.mapIframe {
+  width: 100%;
+  height: 220px;
+  display: block;
+  border: none;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.mapExternalLink {
+  display: block;
+  padding: 8px 12px;
+  font-size: 0.72rem;
+  color: var(--col-primary);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid var(--col-border);
+  transition: background 0.15s;
+}
+
+.mapExternalLink:hover {
+  background: var(--col-primary-dim);
+  text-decoration: none;
+}
+
+.noMapMsg {
+  font-size: 0.78rem;
+  color: var(--col-text-dim);
+  font-style: italic;
+  padding: 12px 0 4px;
+}
+
+/* ── Timeline ─────────────────────────────────────────────────── */
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  padding-left: 4px;
+}
+
+.timelineItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+  padding-bottom: 16px;
+}
+
+.timelineItem:last-child { padding-bottom: 0; }
+
+.timelineItem::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 0;
+  width: 1px;
+  background: var(--col-border);
+}
+
+.timelineItem:last-child::before { display: none; }
+
+.timelineDot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--col-border-mid);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.timelineDotActive {
+  background: var(--col-primary);
+  box-shadow: 0 0 0 3px rgba(26, 86, 219, 0.2);
+}
+
+.timelineDotCancelled {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+}
+
+.timelineContent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timelineLabel {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--col-text);
+}
+
+.timelineDate {
+  font-size: 0.7rem;
+  color: var(--col-text-dim);
+}
+
+/* ── Photos ───────────────────────────────────────────────────── */
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.photoThumb {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--col-border);
+  display: block;
+  cursor: pointer;
+}
+
+.photoThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.photoThumb:hover img { transform: scale(1.05); }
+
+.photoOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0);
+  color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.photoThumb:hover .photoOverlay {
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+}
+
+.noPhotos {
+  font-size: 0.78rem;
+  color: var(--col-text-dim);
+  margin: 0;
+  font-style: italic;
+}
+
+/* ── Rejected box ─────────────────────────────────────────────── */
+
+.rejectedBox {
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+  border-radius: var(--r-md);
+  padding: 10px 14px;
+  font-size: 0.81rem;
+  color: #f87171;
+  line-height: 1.5;
+}
+
+/* ── Modal footer ─────────────────────────────────────────────── */
+
+.detailFooter {
+  padding: 14px 24px;
+  border-top: 1px solid var(--col-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   User Profile Modal (stacked on top of detail modal)
+   ═══════════════════════════════════════════════════════════════ */
+
+.profileOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  z-index: 310;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.profileModal {
+  background: var(--col-surface);
+  border: 1px solid var(--col-border-mid);
+  border-radius: var(--r-xl);
+  width: 100%;
+  max-width: 460px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--col-border);
+  flex-shrink: 0;
+}
+
+.profileHeaderTitle {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--col-text);
+}
+
+.profileLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 24px;
+  font-size: 0.82rem;
+  color: var(--col-text-muted);
+}
+
+.profileError {
+  padding: 14px 20px;
+  color: #f87171;
+  font-size: 0.82rem;
+  background: rgba(220, 38, 38, 0.08);
+  border-bottom: 1px solid rgba(220, 38, 38, 0.15);
+}
+
+.profileBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.profileBody::-webkit-scrollbar { width: 4px; }
+.profileBody::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+}
+
+/* ── Profile hero ─────────────────────────────────────────────── */
+
+.profileHero {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.profileAvatar {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-md);
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--col-border);
+}
+
+.profileAvatarFallback {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-md);
+  background: var(--col-primary-dim);
+  border: 1px solid rgba(26, 86, 219, 0.3);
+  color: var(--col-primary);
+  font-size: 1.1rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.profileHeroInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profileName {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--col-text);
+  line-height: 1.2;
+}
+
+.profileEmail {
+  font-size: 0.77rem;
+  color: var(--col-text-muted);
+  word-break: break-all;
+}
+
+.profileBadges {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* ── Profile fields grid ──────────────────────────────────────── */
+
+.profileGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.profileField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-md);
+}
+
+.profileFieldLabel {
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--col-text-dim);
+}
+
+.profileFieldValue {
+  font-size: 0.78rem;
+  color: var(--col-text);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+/* Bio */
+.profileBio {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profileBioLabel {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--col-text-dim);
+}
+
+.profileBioText {
+  font-size: 0.81rem;
+  color: var(--col-text-muted);
+  line-height: 1.6;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--col-border);
+  border-radius: var(--r-md);
+}
+
+/* ── Responsive ───────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .taskGrid { grid-template-columns: 1fr; }
+  .detailGrid { grid-template-columns: 1fr; }
+  .profileGrid { grid-template-columns: 1fr; }
+
+  .detailModal {
+    max-height: 95vh;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    margin-top: auto;
+  }
+
+  .profileModal {
+    max-height: 92vh;
+  }
+
+  .personRow { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .personRoleLabel { width: auto; }
+}
