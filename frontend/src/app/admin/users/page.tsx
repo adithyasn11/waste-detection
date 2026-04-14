@@ -34,6 +34,7 @@ function roleBadge(role: string) {
 export default function AdminUsersPage() {
   const { user: currentAdmin } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [roleFilter, setRoleFilter] = useState('');
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
@@ -46,7 +47,6 @@ export default function AdminUsersPage() {
   const [editRole, setEditRole] = useState('');
   const [editSuspended, setEditSuspended] = useState(false);
   const [editVerified, setEditVerified] = useState(false);
-  const [editTrustTier, setEditTrustTier] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +54,7 @@ export default function AdminUsersPage() {
       setError('');
       const res = await getUsers({ limit: LIMIT, offset, role: roleFilter || undefined });
       setUsers(res.users);
+      setTotalCount(res.count ?? res.users.length);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load users');
     } finally {
@@ -75,7 +76,6 @@ export default function AdminUsersPage() {
     setEditRole(u.role);
     setEditSuspended(u.is_suspended);
     setEditVerified(u.reporter_verified);
-    setEditTrustTier(u.trust_tier || 'bronze');
   };
 
   const handleSave = async () => {
@@ -85,9 +85,11 @@ export default function AdminUsersPage() {
       const patch: Record<string, unknown> = {};
       if (editRole !== editUser.role) patch.role = editRole;
       if (editSuspended !== editUser.is_suspended) patch.is_suspended = editSuspended;
-      if (editVerified !== editUser.reporter_verified) patch.reporter_verified = editVerified;
-      if (editTrustTier !== (editUser.trust_tier || 'bronze')) patch.trust_tier = editTrustTier;
-
+      if (editRole === 'reporter') {
+        if (editVerified !== editUser.reporter_verified) patch.reporter_verified = editVerified;
+      } else if (editUser.reporter_verified) {
+        patch.reporter_verified = false;
+      }
       if (Object.keys(patch).length === 0) {
         setEditUser(null);
         return;
@@ -104,6 +106,10 @@ export default function AdminUsersPage() {
   };
 
   const quickSuspend = async (u: AdminUser) => {
+    if (u.role === 'admin') {
+      setError('Admin accounts cannot be suspended');
+      return;
+    }
     setActionLoading(u.id);
     try {
       const res = await updateUser(u.id, { is_suspended: !u.is_suspended });
@@ -197,13 +203,22 @@ export default function AdminUsersPage() {
                       <tr key={u.id}>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{
-                              width: 32, height: 32, borderRadius: '50%', background: 'var(--col-primary-dim)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              fontSize: '0.75rem', fontWeight: 700, color: 'var(--col-primary)', flexShrink: 0
-                            }}>
-                              {(u.full_name || u.email)[0]?.toUpperCase()}
-                            </div>
+                            {u.avatar_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={u.avatar_url}
+                                alt="avatar"
+                                style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--col-border)' }}
+                              />
+                            ) : (
+                              <div style={{
+                                width: 32, height: 32, borderRadius: '50%', background: 'var(--col-primary-dim)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                fontSize: '0.75rem', fontWeight: 700, color: 'var(--col-primary)', flexShrink: 0
+                              }}>
+                                {(u.full_name || u.email)[0]?.toUpperCase()}
+                              </div>
+                            )}
                             <div>
                               <div style={{ fontWeight: 600, fontSize: '0.82rem' }}>
                                 {u.full_name || 'Unnamed'}
@@ -220,9 +235,13 @@ export default function AdminUsersPage() {
                           </span>
                         </td>
                         <td>
-                          {u.role === 'reporter' ? (
+                          {u.is_suspended ? (
+                            <span className={`${styles.badge} ${styles.badgeSuspended}`}>Suspended</span>
+                          ) : u.role === 'reporter' ? (
                             u.reporter_verified ? (
                               <span className={`${styles.badge} ${styles.badgeApproved}`}>Verified</span>
+                            ) : u.verification_revoked ? (
+                              <span className={`${styles.badge} ${styles.badgeSuspended}`}>Revoked</span>
                             ) : u.verification_requested ? (
                               <span className={`${styles.badge} ${styles.badgePending}`}>Pending</span>
                             ) : (
@@ -251,7 +270,7 @@ export default function AdminUsersPage() {
                               </button>
                             )}
                             {/* Suspend/Unsuspend (not self) */}
-                            {!isSelf && (
+                            {!isSelf && u.role !== 'admin' && (
                               <button
                                 className={`${styles.btn} ${styles.btnSmall} ${u.is_suspended ? styles.btnSuccess : styles.btnDanger}`}
                                 disabled={actionLoading === u.id}
@@ -277,11 +296,13 @@ export default function AdminUsersPage() {
 
             <div className={styles.pagination}>
               <span className={styles.paginationInfo}>
-                Showing {offset + 1}–{offset + filteredUsers.length}
+                {totalCount === 0
+                  ? 'Showing 0 users'
+                  : `Showing ${offset + 1}–${Math.min(offset + users.length, totalCount)} of ${totalCount}`}
               </span>
               <div className={styles.paginationBtns}>
                 <button className={`${styles.btn} ${styles.btnSmall} ${styles.btnGhost}`} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LIMIT))}>Previous</button>
-                <button className={`${styles.btn} ${styles.btnSmall} ${styles.btnGhost}`} disabled={users.length < LIMIT} onClick={() => setOffset(offset + LIMIT)}>Next</button>
+                <button className={`${styles.btn} ${styles.btnSmall} ${styles.btnGhost}`} disabled={offset + LIMIT >= totalCount} onClick={() => setOffset(offset + LIMIT)}>Next</button>
               </div>
             </div>
           </div>
@@ -336,7 +357,7 @@ export default function AdminUsersPage() {
                       {editUser.bio && (
                         <div style={{ gridColumn: '1 / -1' }}>
                           <div style={{ fontSize: '0.65rem', color: 'var(--col-text-dim)', textTransform: 'uppercase' }}>Bio</div>
-                          <div style={{ fontSize: '0.8rem', fontStyle: 'italic', color: 'var(--col-text-muted)' }}>"{editUser.bio}"</div>
+                          <div style={{ fontSize: '0.8rem', fontStyle: 'italic', color: 'var(--col-text-muted)' }}>&quot;{editUser.bio}&quot;</div>
                         </div>
                       )}
                     </div>
@@ -345,11 +366,11 @@ export default function AdminUsersPage() {
               </div>
 
               {/* Reporter ID Verification Section */}
-              {editUser.role === 'reporter' && (
-                <div style={{ marginBottom: 16, padding: '14px', background: editVerified ? 'rgba(34, 197, 94, 0.05)' : 'rgba(234, 179, 8, 0.06)', borderRadius: 'var(--r-md)', border: `1px solid ${editVerified ? 'rgba(34, 197, 94, 0.25)' : 'rgba(234, 179, 8, 0.25)'}` }}>
+              {editRole === 'reporter' && (
+                <div style={{ marginBottom: 16, padding: '14px', background: editVerified ? 'rgba(34, 197, 94, 0.05)' : editUser.verification_revoked && !editVerified ? 'rgba(220, 38, 38, 0.05)' : 'rgba(234, 179, 8, 0.06)', borderRadius: 'var(--r-md)', border: `1px solid ${editVerified ? 'rgba(34, 197, 94, 0.25)' : editUser.verification_revoked && !editVerified ? 'rgba(220,38,38,0.25)' : 'rgba(234, 179, 8, 0.25)'}` }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: editVerified ? '#22c55e' : '#eab308', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                      Reporter Verification {editVerified ? '(Verified)' : (editUser.verification_requested ? '(Pending Review)' : '(Not Requested)')}
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: editVerified ? '#22c55e' : editUser.verification_revoked && !editVerified ? '#ef4444' : '#eab308', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                      Reporter Verification {editVerified ? '(Verified)' : editUser.verification_revoked ? '(Revoked)' : editUser.verification_requested ? '(Pending Review)' : '(Not Requested)'}
                     </div>
                     {/* Quick action button inside modal config */}
                     <button 
@@ -396,25 +417,6 @@ export default function AdminUsersPage() {
                   <option value="admin">Admin</option>
                 </select>
               </div>
-
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Trust Tier</label>
-                <select className={styles.select} value={editTrustTier} onChange={(e) => setEditTrustTier(e.target.value)}>
-                  <option value="bronze">Bronze</option>
-                  <option value="silver">Silver</option>
-                  <option value="gold">Gold</option>
-                  <option value="verified">Verified</option>
-                </select>
-              </div>
-
-              {editUser.role !== 'reporter' && (
-                <div className={styles.formGroup}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                    <input type="checkbox" checked={editVerified} onChange={(e) => setEditVerified(e.target.checked)} />
-                    <span className={styles.formLabel} style={{ margin: 0 }}>Reporter Verified</span>
-                  </label>
-                </div>
-              )}
 
               <div className={styles.formGroup}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

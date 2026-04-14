@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends, Security, Request, Response, UploadFile, File, Form
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, field_validator
 from typing import Literal, Optional
@@ -61,13 +62,25 @@ def set_profile_complete_cookie(response: Response, profile_complete: bool):
     )
 
 
-def set_role_cookie(response: Response, role: str, reporter_verified: bool, verification_requested: bool):
+def set_role_cookie(
+    response: Response,
+    role: str,
+    reporter_verified: bool,
+    verification_requested: bool,
+    verification_revoked: bool = False,
+):
     """
-    Set a readable (non-HttpOnly) cookie that the Next.js middleware can inspect
-    to gate access for pending reporters without needing to decode the JWT.
-    Value is 'pending_reporter' when role=reporter and not yet verified.
+    Set a readable (non-HttpOnly) cookie that the Next.js middleware can inspect.
+    Values:
+      pending_reporter  — submitted for review, not yet approved
+      revoked_reporter  — verification was explicitly revoked by admin
+      reporter          — verified reporter
+      user / admin      — other roles
     """
-    value = "pending_reporter" if (role == "reporter" and verification_requested and not reporter_verified) else role
+    if role == "reporter" and not reporter_verified:
+        value = "revoked_reporter" if verification_revoked else ("pending_reporter" if verification_requested else "pending_reporter")
+    else:
+        value = role
     response.set_cookie(
         key="wv_role",
         value=value,
@@ -79,6 +92,19 @@ def set_role_cookie(response: Response, role: str, reporter_verified: bool, veri
     )
 
 
+def set_suspended_cookie(response: Response):
+    """Set a readable cookie so proxy.ts can lock suspended users to /suspended."""
+    response.set_cookie(
+        key="wv_suspended",
+        value="1",
+        httponly=False,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_MAX_AGE,
+        path="/",
+    )
+
+
 def clear_auth_cookies(response: Response):
     """Clear auth cookies on logout."""
     response.delete_cookie(key="wv_access_token", path="/")
@@ -86,6 +112,7 @@ def clear_auth_cookies(response: Response):
     response.delete_cookie(key="wv_csrf_token", path="/")
     response.delete_cookie(key="wv_role", path="/")
     response.delete_cookie(key="wv_profile_complete", path="/")
+    response.delete_cookie(key="wv_suspended", path="/")
 
 
 def set_csrf_cookie(response: Response):
@@ -368,24 +395,28 @@ async def login(request: Request, response: Response, body: LoginRequest):
 
     # Fetch role and profile from users table
     try:
-        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete, reporter_verified, verification_requested, avatar_url, bio, location, organisation, phone").eq("id", auth_user.id).execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, full_name, trust_tier, trust_points, profile_complete, reporter_verified, verification_requested, verification_revoked, avatar_url, bio, location, organisation, phone").eq("id", auth_user.id).execute()
         row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
     except Exception:
         row = {}
 
-    if row.get("is_suspended"):
-        raise HTTPException(status_code=403, detail="Account suspended")
+    is_suspended = row.get("is_suspended", False)
 
-    # Set HttpOnly cookies
     set_auth_cookies(response, auth_resp.session.access_token, auth_resp.session.refresh_token)
     set_csrf_cookie(response)
-    set_role_cookie(
-        response,
-        role=row.get("role", "user"),
-        reporter_verified=row.get("reporter_verified", False),
-        verification_requested=row.get("verification_requested", False),
-    )
-    set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
+
+    if is_suspended:
+        set_suspended_cookie(response)
+    else:
+        response.delete_cookie(key="wv_suspended", path="/")
+        set_role_cookie(
+            response,
+            role=row.get("role", "user"),
+            reporter_verified=row.get("reporter_verified", False),
+            verification_requested=row.get("verification_requested", False),
+            verification_revoked=row.get("verification_revoked", False),
+        )
+        set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
 
     return {
         "success": True,
@@ -393,12 +424,14 @@ async def login(request: Request, response: Response, body: LoginRequest):
             "id": auth_user.id,
             "email": auth_user.email,
             "role": row.get("role", "user"),
+            "is_suspended": is_suspended,
             "full_name": row.get("full_name", ""),
             "trust_tier": row.get("trust_tier", "bronze"),
             "trust_points": row.get("trust_points", 0),
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
             "verification_requested": row.get("verification_requested", False),
+            "verification_revoked": row.get("verification_revoked", False),
             "avatar_url": row.get("avatar_url", ""),
             "bio": row.get("bio", ""),
             "location": row.get("location", ""),
@@ -588,24 +621,32 @@ async def google_provision(request: Request, response: Response, body: GooglePro
             logger.warning(f"User provision warning: {e}")
 
     try:
-        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete, reporter_verified, verification_requested, avatar_url, bio, location, organisation, phone").eq("id", user_id_to_use).single().execute()
+        row_resp = supabase_admin.table("users").select("role, full_name, trust_tier, trust_points, is_suspended, profile_complete, reporter_verified, verification_requested, verification_revoked, avatar_url, bio, location, organisation, phone").eq("id", user_id_to_use).single().execute()
         row = row_resp.data or {}
     except Exception:
         row = {}
 
-    if row.get("is_suspended"):
-        raise HTTPException(status_code=403, detail="Account suspended")
+    is_suspended = row.get("is_suspended", False)
 
-    # Always set auth cookies — access token is required, refresh token may be empty
+    # Always set auth cookies so the user has a valid session (suspended or not)
     set_auth_cookies(response, body.access_token, body.refresh_token or "")
     set_csrf_cookie(response)
-    set_role_cookie(
-        response,
-        role=row.get("role", "user"),
-        reporter_verified=row.get("reporter_verified", False),
-        verification_requested=row.get("verification_requested", False),
-    )
-    set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
+
+    if is_suspended:
+        # Set the suspended gate cookie — proxy.ts will lock routing to /suspended.
+        # We return 200 so the frontend can store the user object and show a proper
+        # "Account Suspended" page without a logout loop.
+        set_suspended_cookie(response)
+    else:
+        response.delete_cookie(key="wv_suspended", path="/")
+        set_role_cookie(
+            response,
+            role=row.get("role", "user"),
+            reporter_verified=row.get("reporter_verified", False),
+            verification_requested=row.get("verification_requested", False),
+            verification_revoked=row.get("verification_revoked", False),
+        )
+        set_profile_complete_cookie(response, profile_complete=row.get("profile_complete", False))
 
     return {
         "success": True,
@@ -613,12 +654,14 @@ async def google_provision(request: Request, response: Response, body: GooglePro
             "id": user_id_to_use,
             "email": body.email,
             "role": row.get("role", "user"),
+            "is_suspended": is_suspended,
             "full_name": row.get("full_name", body.full_name or ""),
             "trust_tier": row.get("trust_tier", "bronze"),
             "trust_points": row.get("trust_points", 0),
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
             "verification_requested": row.get("verification_requested", False),
+            "verification_revoked": row.get("verification_revoked", False),
             "avatar_url": row.get("avatar_url", ""),
             "bio": row.get("bio", ""),
             "location": row.get("location", ""),
@@ -718,6 +761,7 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
         role=role,
         reporter_verified=row.get("reporter_verified", False),
         verification_requested=row.get("verification_requested", False),
+        verification_revoked=row.get("verification_revoked", False),
     )
     set_profile_complete_cookie(response, profile_complete=profile_complete)
 
@@ -732,6 +776,7 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
         "profile_complete": profile_complete,
         "reporter_verified": row.get("reporter_verified", False),
         "verification_requested": row.get("verification_requested", False),
+        "verification_revoked": row.get("verification_revoked", False),
         "avatar_url": row.get("avatar_url", ""),
         "bio": row.get("bio", ""),
         "location": row.get("location", ""),

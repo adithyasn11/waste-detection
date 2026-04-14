@@ -43,7 +43,11 @@
       "Bash(grep -n \"���\\\\|\\\\\\\\\\\\\\\\x\" \"D:/waste management/backend/app/routers/auth.py\")",
       "Bash(python:*)",
       "Bash(./venv/Scripts/python create_storage_buckets.py)",
-      "Bash(npm list:*)"
+      "Bash(npm list:*)",
+      "Bash(python3:*)",
+      "mcp__plugin_supabase_supabase__list_projects",
+      "mcp__plugin_supabase_supabase__execute_sql",
+      "mcp__plugin_supabase_supabase__apply_migration"
     ]
   }
 }

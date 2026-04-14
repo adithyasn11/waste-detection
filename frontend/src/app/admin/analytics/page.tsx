@@ -6,6 +6,7 @@ import styles from '../admin.module.css';
 interface AnalyticsData {
   total_reports: number;
   total_users: number;
+  approval_rate: number;
   severity_breakdown: Record<string, number>;
   class_breakdown: Record<string, number>;
   status_breakdown: Record<string, number>;
@@ -114,6 +115,7 @@ export default function AdminAnalyticsPage() {
   }
 
   if (!data) return null;
+  const classCount = Object.entries(data.class_breakdown).filter(([name, count]) => name !== 'unknown' && count > 0).length;
 
   return (
     <div>
@@ -135,14 +137,12 @@ export default function AdminAnalyticsPage() {
         <div className={styles.kpiCard}>
           <div className={styles.kpiLabel}>Approval Rate</div>
           <div className={styles.kpiValue} style={{ color: '#22c55e' }}>
-            {data.total_reports > 0
-              ? `${Math.round(((data.status_breakdown.approved || 0) / data.total_reports) * 100)}%`
-              : '0%'}
+            {`${data.approval_rate}%`}
           </div>
         </div>
         <div className={styles.kpiCard}>
           <div className={styles.kpiLabel}>Detection Classes</div>
-          <div className={styles.kpiValue}>{Object.keys(data.class_breakdown).length}</div>
+          <div className={styles.kpiValue}>{classCount}</div>
         </div>
       </div>
 

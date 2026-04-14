@@ -26,12 +26,14 @@ interface AnalyticsData {
   total_waste_kg: number;
   plastic_bottles_equivalent: number;
   co2_saved_kg: number;
+  waste_data_source: string;
   approval_rate: number;
   total_waste_objects: number;
   severity_breakdown: Record<string, number>;
   status_breakdown: Record<string, number>;
   class_breakdown: Record<string, number>;
   role_breakdown: Record<string, number>;
+  report_submitter_breakdown: Record<string, number>;
   cleanup_status_breakdown: Record<string, number>;
   cleanup_priority_breakdown: Record<string, number>;
   campaign_status_breakdown: Record<string, number>;
@@ -261,15 +263,36 @@ export default function AdminImpactPage() {
 
   if (!data) return null;
 
-  // Use backend-computed value (scoped to user reports only, via valid_report_ids filter)
+  // Use backend-computed value aggregated across all reports.
   const totalWasteObjects = data.total_waste_objects ?? Object.values(data.class_breakdown).reduce((a, b) => a + b, 0);
+  const reportSubmitterBreakdown = data.report_submitter_breakdown || {};
 
   const severityColors: Record<string, string> = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', low: '#22c55e' };
-  const statusColors: Record<string, string> = { approved: '#22c55e', pending: '#f59e0b', rejected: '#ef4444', flagged: '#a855f7', archived: '#64748b' };
-  const cleanupColors: Record<string, string> = { open: '#3b82f6', proof_submitted: '#f59e0b', completed: '#22c55e', cancelled: '#64748b' };
+  const statusColors: Record<string, string> = {
+    approved: '#22c55e',
+    verified: '#22c55e',
+    in_progress: '#3b82f6',
+    cleaned: '#06b6d4',
+    completed: '#06b6d4',
+    pending: '#f59e0b',
+    rejected: '#ef4444',
+    flagged: '#a855f7',
+    archived: '#64748b',
+    unknown: '#94a3b8',
+  };
+  const cleanupColors: Record<string, string> = { open: '#3b82f6', assigned: '#3b82f6', proof_submitted: '#f59e0b', completed: '#22c55e', cancelled: '#64748b' };
   const priorityColors: Record<string, string> = { low: '#22c55e', medium: '#f59e0b', high: '#f97316', critical: '#ef4444' };
-  const classColors: Record<string, string> = { general_waste: '#3b82f6', plastic_bag: '#6366f1', plastic_bottle: '#06b6d4' };
+  const classColors: Record<string, string> = { general_waste: '#3b82f6', plastic_bag: '#6366f1', plastic_bottle: '#06b6d4', unknown: '#94a3b8' };
   const roleColors: Record<string, string> = { admin: '#c8a96e', reporter: '#3b82f6', user: '#94a3b8' };
+  const submitterRoleColors: Record<string, string> = { reporter: '#3b82f6', user: '#94a3b8', admin: '#c8a96e', unknown: '#64748b' };
+  const wasteSourceText: Record<string, string> = {
+    impact_log: 'From completed cleanup impact logs',
+    completed_cleanup_reports: 'From completed cleanups linked to report estimates',
+    approved_report_estimates: 'From approved report waste estimates',
+    approved_detection_estimates: 'Estimated from approved AI detections',
+    none: 'No waste quantity recorded yet',
+  };
+  const wasteSource = wasteSourceText[data.waste_data_source] || 'Derived from platform data';
 
   return (
     <div style={{ padding: '32px 36px', maxWidth: 1080, fontFamily: 'Inter, sans-serif' }}>
@@ -311,7 +334,7 @@ export default function AdminImpactPage() {
         />
         <KpiCard
           label="Community Members" value={num(data.total_users)} color="#6366f1"
-          sub={`${data.role_breakdown.reporter || 0} reporters · ${data.role_breakdown.user || 0} users`}
+          sub={`${data.role_breakdown.reporter || 0} reporters · ${data.role_breakdown.user || 0} users · ${data.role_breakdown.admin || 0} admins`}
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>}
         />
         <KpiCard
@@ -397,8 +420,8 @@ export default function AdminImpactPage() {
       </div>
 
       {/* ── Section 4: Cleanup + Community ── */}
-      <SectionTitle>Cleanup & Community</SectionTitle>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 28 }}>
+      <SectionTitle>Cleanup, Community & Submission Roles</SectionTitle>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 28 }}>
 
         {/* Cleanup status donut */}
         <Card>
@@ -426,6 +449,16 @@ export default function AdminImpactPage() {
           <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 14 }}>Community Roles</div>
           <DonutSegments breakdown={data.role_breakdown} colors={roleColors} label="Users" />
         </Card>
+
+        {/* Report submitter roles */}
+        <Card>
+          <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 14 }}>Report Submitter Roles</div>
+          {Object.keys(reportSubmitterBreakdown).length === 0 ? (
+            <div style={{ color: 'var(--col-text-dim)', fontSize: '0.8rem' }}>No submitted reports yet</div>
+          ) : (
+            <DonutSegments breakdown={reportSubmitterBreakdown} colors={submitterRoleColors} label="Reports" />
+          )}
+        </Card>
       </div>
 
       {/* ── Section 5: Top cities + campaigns ── */}
@@ -433,9 +466,9 @@ export default function AdminImpactPage() {
 
         {/* Top cities */}
         <Card>
-          <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 14 }}>Top Hotspot Cities</div>
+          <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 14 }}>Top Hotspot Locations</div>
           {data.top_cities.length === 0 ? (
-            <div style={{ color: 'var(--col-text-dim)', fontSize: '0.8rem' }}>No city data yet — requires geocoded reports</div>
+            <div style={{ color: 'var(--col-text-dim)', fontSize: '0.8rem' }}>No location data available yet</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {data.top_cities.map((c, i) => {
@@ -487,6 +520,7 @@ export default function AdminImpactPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {[
                 { label: 'Total waste logged', value: `${data.total_waste_kg.toFixed(1)} kg` },
+                { label: 'Waste data source', value: wasteSource },
                 { label: 'Plastic bottles diverted', value: data.plastic_bottles_equivalent.toLocaleString() },
                 { label: 'CO₂ equivalent offset', value: `${data.co2_saved_kg.toFixed(1)} kg` },
                 { label: 'Cleanups completed', value: `${data.completed_cleanups} of ${data.total_cleanups}` },

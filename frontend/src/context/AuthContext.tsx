@@ -18,6 +18,8 @@ export interface AuthUser {
   profile_complete: boolean;
   reporter_verified: boolean;
   verification_requested: boolean;
+  is_suspended?: boolean;
+  verification_revoked?: boolean;
   avatar_url?: string;
   bio?: string;
   location?: string;
@@ -85,12 +87,22 @@ function toAuthUser(d: Record<string, unknown>): AuthUser {
     profile_complete: !!d.profile_complete,
     reporter_verified: !!d.reporter_verified,
     verification_requested: !!d.verification_requested,
+    is_suspended: !!d.is_suspended,
+    verification_revoked: !!d.verification_revoked,
     avatar_url: d.avatar_url as string | undefined,
     bio: d.bio as string | undefined,
     location: d.location as string | undefined,
     organisation: d.organisation as string | undefined,
     phone: d.phone as string | undefined,
   };
+}
+
+/** Mark browser as suspended and navigate to /suspended page. */
+function goToSuspended() {
+  document.cookie = 'wv_suspended=1; path=/; samesite=lax';
+  if (window.location.pathname !== '/suspended') {
+    window.location.replace('/suspended');
+  }
 }
 
 // ── Provider ──────────────────────────────────────────────────────────────────
@@ -126,61 +138,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // ── attemptRefresh: Supabase JS first (Google OAuth), then cookie-based ─
   async function attemptRefresh(): Promise<boolean> {
-    // 1) Check if Supabase JS already has a live session (Google OAuth users).
-    //    If so, re-provision HttpOnly cookies from it and skip the backend
-    //    /auth/refresh call — which would 401 because wv_refresh_token was never
-    //    set when Google OAuth was the only auth path used.
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const existing = sessionData?.session;
-      if (existing) {
-        const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            access_token: existing.access_token,
-            refresh_token: existing.refresh_token,
-            user_id: existing.user.id,
-            email: existing.user.email || '',
-            full_name: (existing.user.user_metadata?.full_name as string) ||
-                       (existing.user.user_metadata?.name as string) || '',
-          }),
-        });
-        if (provisionRes.ok) {
-          const d = await provisionRes.json();
-          safeSetState({ user: toAuthUser(d.user), isLoading: false });
-          return true;
-        }
-      }
-    } catch { /* fall through */ }
-
-    // 2) Try backend cookie-based refresh (email/password users whose
-    //    wv_access_token expired but wv_refresh_token is still valid).
-    try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'X-CSRF-Token': getCsrfToken() || '' },
-        credentials: 'include',
-      });
-      if (res.ok) {
-        const user = await fetchMe();
-        if (user) {
-          safeSetState({ user, isLoading: false });
-          return true;
-        }
-      }
-    } catch { /* fall through */ }
-
-    // 3) Force-refresh the Supabase JS session (rotates tokens in localStorage)
-    //    then re-provision. Handles the case where the stored access_token was
-    //    stale but the refresh_token is still valid.
-    try {
-      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
-      const session = refreshData?.session;
-      if (refreshError || !session) return false;
-
-      const provisionRes = await fetch(`${API_URL}/auth/google/provision`, {
+    async function provision(session: { access_token: string; refresh_token: string; user: { id: string; email?: string; user_metadata?: Record<string, string> } }): Promise<boolean> {
+      const res = await fetch(`${API_URL}/auth/google/provision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -193,11 +152,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                      (session.user.user_metadata?.name as string) || '',
         }),
       });
-      if (!provisionRes.ok) return false;
-
-      const d = await provisionRes.json();
-      safeSetState({ user: toAuthUser(d.user), isLoading: false });
+      if (!res.ok) return false;
+      const d = await res.json();
+      const u = toAuthUser(d.user);
+      if (u.is_suspended) { goToSuspended(); return false; }
+      if (u.verification_revoked && window.location.pathname !== '/verification-revoked') {
+        window.location.replace('/verification-revoked');
+        return false;
+      }
+      safeSetState({ user: u, isLoading: false });
       return true;
+    }
+
+    // 1) Check if Supabase JS already has a live session (Google OAuth users).
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const existing = sessionData?.session;
+      if (existing) {
+        const ok = await provision(existing);
+        if (ok) return true;
+        // If provision failed (non-suspension reason), fall through to cookie refresh
+      }
+    } catch { /* fall through */ }
+
+    // 2) Try backend cookie-based refresh (email/password users).
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': getCsrfToken() || '' },
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const user = await fetchMe();
+        if (user) {
+          if (user.is_suspended) { goToSuspended(); return false; }
+          safeSetState({ user, isLoading: false });
+          return true;
+        }
+      }
+    } catch { /* fall through */ }
+
+    // 3) Force-refresh the Supabase JS session then re-provision.
+    try {
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      const session = refreshData?.session;
+      if (refreshError || !session) return false;
+      return await provision(session);
     } catch {
       return false;
     }
@@ -212,10 +212,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function initAuth() {
       try {
+        // Fast path: already known to be suspended — skip all API calls to
+        // prevent a provision loop on every /suspended page reload.
+        if (typeof document !== 'undefined' && document.cookie.includes('wv_suspended=1')) {
+          if (!cancelled) {
+            safeSetState({ user: null, isLoading: false });
+            if (window.location.pathname !== '/suspended') {
+              window.location.replace('/suspended');
+            }
+          }
+          return;
+        }
+
         // Fast path: if no auth cookie at all, skip the /auth/me call entirely.
-        // This eliminates the 401 console errors for unauthenticated visitors.
         if (!hasAuthCookie()) {
-          // But check Supabase JS localStorage — Google OAuth sessions survive page reloads
+          // Check Supabase JS localStorage — Google OAuth sessions survive page reloads
           const { data } = await supabase.auth.getSession();
           if (!data.session) {
             if (!cancelled) safeSetState({ user: null, isLoading: false });
@@ -235,6 +246,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const user = await fetchMe();
         if (cancelled) return;
         if (user) {
+          if (user.is_suspended) { goToSuspended(); return; }
+          if (user.verification_revoked && window.location.pathname !== '/verification-revoked') {
+            window.location.replace('/verification-revoked');
+            return;
+          }
           safeSetState({ user, isLoading: false });
           return;
         }
@@ -246,16 +262,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         if (cancelled) return;
-        // Account suspended
         if (e instanceof Error && e.message === 'suspended') {
-          try {
-            await fetch(`${API_URL}/auth/logout`, {
-              method: 'POST',
-              headers: { 'X-CSRF-Token': getCsrfToken() || '' },
-              credentials: 'include',
-            });
-          } catch { /* best effort */ }
-          await supabase.auth.signOut();
+          goToSuspended();
+          safeSetState({ user: null, isLoading: false });
+          return;
         }
         safeSetState({ user: null, isLoading: false });
       }
@@ -287,7 +297,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const data = await res.json();
     const user = toAuthUser(data.user);
-    safeSetState({ user, isLoading: false });
+    if (user.is_suspended) {
+      safeSetState({ user, isLoading: false });
+      goToSuspended();
+    } else {
+      safeSetState({ user, isLoading: false });
+    }
     return user;
   }
 
@@ -312,10 +327,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function logout() {
     safeSetState({ user: null, isLoading: false });
 
+    // Clear the suspended gate cookie so the user can log in again after unsuspension
+    document.cookie = 'wv_suspended=; path=/; max-age=0; samesite=lax';
+
     // Clear Supabase JS session (localStorage) so stale tokens don't linger
     try { await supabase.auth.signOut(); } catch { /* best effort */ }
 
-    // Clear HttpOnly cookies via backend
+    // Clear HttpOnly cookies via backend (also clears wv_suspended server-side)
     try {
       await fetch(`${API_URL}/auth/logout`, {
         method: 'POST',

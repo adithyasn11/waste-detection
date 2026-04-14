@@ -285,7 +285,7 @@ function CampaignCard({
 
 export default function CampaignsPage() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   const [campaigns, setCampaigns]         = useState<Campaign[]>([]);
   const [tab, setTab]                     = useState('all');

@@ -16,10 +16,10 @@ import type { NextRequest } from 'next/server';
  */
 
 // Pages anyone (including unauthenticated) can access
-const PUBLIC_PATHS = new Set(['/', '/about', '/auth/login', '/auth/signup', '/auth/callback']);
+const PUBLIC_PATHS = new Set(['/', '/about', '/auth/login', '/auth/signup', '/auth/callback', '/suspended', '/verification-revoked']);
 
-// Pages only pending reporters can access
-const PENDING_ONLY = new Set(['/pending-verification', '/complete-profile']);
+// Pages only pending / revoked reporters can access
+const PENDING_ONLY = new Set(['/pending-verification', '/complete-profile', '/verification-revoked']);
 
 // Pages verified reporters used to use — now all inside /reporter/*
 // If a verified reporter hits these, redirect to /reporter equivalent
@@ -78,6 +78,13 @@ export default function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // ── Suspended account — lock to /suspended and allow logout only ───────
+  const isSuspended = request.cookies.get('wv_suspended')?.value === '1';
+  if (isSuspended) {
+    if (pathname === '/suspended' || pathname.startsWith('/auth/')) return NextResponse.next();
+    return redirect(request, '/suspended');
+  }
+
   const roleCookie = request.cookies.get('wv_role')?.value;
   const hasToken = request.cookies.has('wv_access_token');
   const profileComplete = request.cookies.get('wv_profile_complete')?.value;
@@ -120,6 +127,14 @@ export default function proxy(request: NextRequest) {
     if (PENDING_ONLY.has(pathname)) return NextResponse.next();
     const accept = request.headers.get('accept') ?? '';
     if (accept.includes('text/html')) return redirect(request, '/pending-verification');
+    return NextResponse.next();
+  }
+
+  // ── revoked_reporter ───────────────────────────────────────────
+  if (role === 'revoked_reporter') {
+    if (PENDING_ONLY.has(pathname)) return NextResponse.next();
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html')) return redirect(request, '/verification-revoked');
     return NextResponse.next();
   }
 

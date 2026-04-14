@@ -8,9 +8,11 @@ export default function ShellWrapper({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith('/admin');
   const isReporter = pathname?.startsWith('/reporter');
-  const isPendingVerification = pathname === '/pending-verification';
+  const isLockedPage = pathname === '/pending-verification'
+    || pathname === '/suspended'
+    || pathname === '/verification-revoked';
 
-  if (isAdmin || isReporter || isPendingVerification) {
+  if (isAdmin || isReporter || isLockedPage) {
     return <>{children}</>;
   }
 

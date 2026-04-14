@@ -382,8 +382,8 @@ function CampaignFormModal({
             </div>
             <div style={{ height: 220, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--col-border)', marginBottom: 8 }}>
               <MapPicker
-                lat={form.latitude ?? undefined}
-                lng={form.longitude ?? undefined}
+                lat={form.latitude}
+                lng={form.longitude}
                 onChange={(lat, lng) => {
                   setForm(f => ({ ...f, latitude: lat, longitude: lng }));
                   reverseGeocode(lat, lng);

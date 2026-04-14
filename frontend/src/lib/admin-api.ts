@@ -129,6 +129,7 @@ export interface AdminUser {
   phone: string | null;
   bio: string | null;
   location: string | null;
+  verification_revoked: boolean;
 }
 
 export const getUsers = (params: { limit?: number; offset?: number; role?: string } = {}) => {
@@ -145,8 +146,6 @@ export const updateUser = (id: string, data: {
   role?: string;
   is_suspended?: boolean;
   reporter_verified?: boolean;
-  trust_tier?: string;
-  trust_points?: number;
 }) => mutate<{ status: string; user: AdminUser }>('PUT', `/users/${id}`, data);
 
 // ── Logs ───────────────────────────────────────────────────────────────────────

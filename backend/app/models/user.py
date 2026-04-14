@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
 from uuid import UUID
 
@@ -54,9 +54,7 @@ class UserPublic(BaseModel):
 
 class AdminUserUpdate(BaseModel):
     """Fields an admin can update on any user."""
-    role: Optional[str] = None
+    role: Optional[Literal["admin", "reporter", "user"]] = None
     is_suspended: Optional[bool] = None
     is_deleted: Optional[bool] = None
     reporter_verified: Optional[bool] = None
-    trust_tier: Optional[str] = None
-    trust_points: Optional[int] = None

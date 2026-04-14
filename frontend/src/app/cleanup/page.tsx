@@ -44,7 +44,7 @@ const PRIORITY_BG: Record<string, string> = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function timeAgo(s: string | null) {
+function timeAgo(s: string | null | undefined) {
   if (!s) return '—';
   const diff = Date.now() - new Date(s).getTime();
   const m = Math.floor(diff / 60000);
@@ -55,7 +55,7 @@ function timeAgo(s: string | null) {
   return `${Math.floor(h / 24)}d ago`;
 }
 
-function fmtDate(s: string | null) {
+function fmtDate(s: string | null | undefined) {
   if (!s) return '—';
   return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }

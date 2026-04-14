@@ -75,6 +75,7 @@ function CallbackContent() {
       let profileComplete = false;
       let reporterVerified = false;
       let verificationRequested = false;
+      let verificationRevoked = false;
 
       if (user) {
         const res = await fetch(`${API_URL}/auth/google/provision`, {
@@ -96,13 +97,21 @@ function CallbackContent() {
         }
 
         const d = await res.json();
+
+        // Suspended accounts get a 200 with is_suspended: true — route to /suspended
+        if (d.user?.is_suspended) {
+          document.cookie = 'wv_suspended=1; path=/; samesite=lax';
+          setUser({ id: d.user.id, email: d.user.email, role: d.user.role || 'user', full_name: d.user.full_name || '', trust_tier: d.user.trust_tier || 'bronze', trust_points: d.user.trust_points || 0, profile_complete: false, reporter_verified: false, verification_requested: false, is_suspended: true });
+          router.replace('/suspended');
+          return;
+        }
+
         role = d.user.role || 'user';
         profileComplete = d.user.profile_complete || false;
         reporterVerified = d.user.reporter_verified || false;
         verificationRequested = d.user.verification_requested || false;
+        verificationRevoked = d.user.verification_revoked || false;
 
-        // Set user in AuthContext so subsequent pages have it immediately
-        // without needing to re-fetch from cookies
         setUser({
           id: d.user.id,
           email: d.user.email,
@@ -113,6 +122,7 @@ function CallbackContent() {
           profile_complete: d.user.profile_complete || false,
           reporter_verified: d.user.reporter_verified || false,
           verification_requested: d.user.verification_requested || false,
+          is_suspended: false,
         });
       }
 
@@ -123,7 +133,9 @@ function CallbackContent() {
       }
       if (role === 'admin') router.replace('/admin');
       else if (role === 'reporter') {
-        router.replace(reporterVerified ? '/reporter' : '/pending-verification');
+        if (reporterVerified) router.replace('/reporter');
+        else if (verificationRevoked) router.replace('/verification-revoked');
+        else router.replace('/pending-verification');
       }
       else router.replace('/map');
     }
