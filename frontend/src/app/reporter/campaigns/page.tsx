@@ -74,6 +74,16 @@ function fmtDate(d: string) {
   return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function fmtDateTime(d: string) {
+  return new Date(d).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function countdown(target: string): string {
   const diff = new Date(target).getTime() - Date.now();
   if (diff <= 0) return 'Now';
@@ -604,10 +614,219 @@ function ParticipantsModal({ campaign, onClose }: { campaign: Campaign; onClose:
   );
 }
 
+function CampaignInfoRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--col-border)' }}>
+      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 108, flexShrink: 0, paddingTop: 1 }}>
+        {label}
+      </div>
+      <div style={{ fontSize: '0.82rem', color: 'var(--col-text)', flex: 1, lineHeight: 1.5 }}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function CampaignDetailModal({
+  campaign,
+  onClose,
+  onEdit,
+  onViewParticipants,
+}: {
+  campaign: Campaign;
+  onClose: () => void;
+  onEdit: (campaign: Campaign) => void;
+  onViewParticipants: (campaign: Campaign) => void;
+}) {
+  const [viewerState, setViewerState] = useState<{ images: string[]; idx: number } | null>(null);
+  const canEdit = campaign.is_owner && campaign.status !== 'completed' && campaign.status !== 'cancelled';
+  const canViewParticipants = campaign.is_owner;
+  const locationPhotos = (campaign.location_photo_urls ?? []).filter(Boolean);
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !viewerState) onClose(); };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, [onClose, viewerState]);
+
+  return (
+    <>
+      {viewerState && (
+        <ImageViewer
+          images={viewerState.images}
+          index={viewerState.idx}
+          title={campaign.name}
+          onClose={() => setViewerState(null)}
+          onPrev={() => setViewerState(v => v && v.idx > 0 ? { ...v, idx: v.idx - 1 } : v)}
+          onNext={() => setViewerState(v => v && v.idx < v.images.length - 1 ? { ...v, idx: v.idx + 1 } : v)}
+        />
+      )}
+
+      <div
+        onClick={onClose}
+        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}
+      >
+        <div
+          onClick={e => e.stopPropagation()}
+          style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 14, width: '100%', maxWidth: 720, maxHeight: '92vh', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 24px 16px', borderBottom: '1px solid var(--col-border)', gap: 14, position: 'sticky', top: 0, background: 'var(--col-card)', zIndex: 1, borderRadius: '14px 14px 0 0' }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <StatusBadge status={campaign.status} />
+                {campaign.is_owner && (
+                  <span style={{ padding: '3px 10px', borderRadius: 20, background: 'rgba(200,169,110,0.1)', color: '#c8a96e', border: '1px solid rgba(200,169,110,0.25)', fontSize: '0.63rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                    Your Campaign
+                  </span>
+                )}
+              </div>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--col-text)', margin: 0, lineHeight: 1.3 }}>{campaign.name}</h2>
+            </div>
+            <button
+              onClick={onClose}
+              style={{ background: 'var(--col-surface)', border: '1px solid var(--col-border)', borderRadius: 8, width: 34, height: 34, cursor: 'pointer', color: 'var(--col-text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          <div style={{ padding: '20px 24px', flex: 1 }}>
+            {campaign.banner_url && (
+              <div style={{ marginBottom: 18 }}>
+                <img
+                  src={campaign.banner_url}
+                  alt={campaign.name}
+                  onClick={() => setViewerState({ images: [campaign.banner_url!], idx: 0 })}
+                  style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--col-border)', cursor: 'zoom-in' }}
+                />
+              </div>
+            )}
+
+            {campaign.description && (
+              <p style={{ margin: '0 0 18px', fontSize: '0.82rem', color: 'var(--col-text-muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {campaign.description}
+              </p>
+            )}
+
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
+                Campaign Details
+              </div>
+              {campaign.area_name && <CampaignInfoRow label="Area" value={campaign.area_name} />}
+              {campaign.address && <CampaignInfoRow label="Address" value={campaign.address} />}
+              <CampaignInfoRow label="Start" value={fmtDateTime(campaign.starts_at)} />
+              <CampaignInfoRow label="End" value={fmtDateTime(campaign.ends_at)} />
+              {campaign.latitude != null && campaign.longitude != null && (
+                <CampaignInfoRow
+                  label="Coordinates"
+                  value={
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <code style={{ fontSize: '0.78rem', background: 'var(--col-surface)', padding: '2px 8px', borderRadius: 4, border: '1px solid var(--col-border)' }}>
+                        {campaign.latitude.toFixed(6)}, {campaign.longitude.toFixed(6)}
+                      </code>
+                      <a
+                        href={`https://www.google.com/maps?q=${campaign.latitude},${campaign.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '0.75rem', color: '#60a5fa', textDecoration: 'none' }}
+                      >
+                        Open in Maps ↗
+                      </a>
+                    </span>
+                  }
+                />
+              )}
+            </div>
+
+            {campaign.latitude != null && campaign.longitude != null && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                  Map Preview
+                </div>
+                <MapPicker lat={campaign.latitude} lng={campaign.longitude} onChange={() => {}} readOnly height={220} />
+              </div>
+            )}
+
+            {locationPhotos.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+                  Location Photos ({locationPhotos.length})
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: 8 }}>
+                  {locationPhotos.map((url, i) => (
+                    <img
+                      key={i}
+                      src={url}
+                      alt={`Location ${i + 1}`}
+                      onClick={() => setViewerState({ images: locationPhotos, idx: i })}
+                      style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 8, border: '1px solid var(--col-border)', cursor: 'zoom-in' }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(campaign.status === 'cancelled' && campaign.rejection_reason) && (
+              <div style={{ padding: '10px 12px', background: 'rgba(220,38,38,0.07)', border: '1px solid rgba(220,38,38,0.2)', borderRadius: 7, fontSize: '0.78rem', color: '#f87171', marginBottom: 18 }}>
+                <strong>Rejection reason:</strong> {campaign.rejection_reason}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: '10px 12px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', borderRadius: 8 }}>
+              {[
+                { label: 'Participants', value: campaign.participant_count },
+                { label: 'Reports', value: campaign.total_reports },
+                { label: 'Cleanups', value: campaign.total_cleanups },
+                { label: 'Waste (kg)', value: Number.isFinite(campaign.total_waste_kg) ? campaign.total_waste_kg.toFixed(1) : '0.0' },
+              ].map(s => (
+                <div key={s.label} style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--col-text)', lineHeight: 1 }}>{s.value}</div>
+                  <div style={{ fontSize: '0.6rem', color: 'var(--col-text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginTop: 3 }}>{s.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ padding: '14px 24px', borderTop: '1px solid var(--col-border)', display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', background: 'var(--col-card)', position: 'sticky', bottom: 0 }}>
+            {canViewParticipants && (
+              <button
+                onClick={() => onViewParticipants(campaign)}
+                style={{ padding: '8px 14px', borderRadius: 7, border: '1px solid rgba(96,165,250,0.2)', background: 'rgba(96,165,250,0.07)', color: '#60a5fa', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                View Participants
+              </button>
+            )}
+            {canEdit && (
+              <button
+                onClick={() => onEdit(campaign)}
+                style={{ padding: '8px 14px', borderRadius: 7, border: '1px solid rgba(200,169,110,0.2)', background: 'rgba(200,169,110,0.07)', color: '#c8a96e', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Edit Campaign
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              style={{ padding: '8px 16px', borderRadius: 7, border: '1px solid var(--col-border)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 // ─── Campaign Card ────────────────────────────────────────────────────────────
 
 function CampaignCard({
   campaign,
+  onOpen,
   onJoin,
   onLeave,
   onEdit,
@@ -616,6 +835,7 @@ function CampaignCard({
   actionLoading,
 }: {
   campaign: Campaign;
+  onOpen: (c: Campaign) => void;
   onJoin: (id: string) => void;
   onLeave: (id: string) => void;
   onEdit: (c: Campaign) => void;
@@ -646,15 +866,18 @@ function CampaignCard({
         onNext={() => setViewerState(v => v && v.idx < v.images.length - 1 ? { ...v, idx: v.idx + 1 } : v)}
       />
     )}
-    <div style={{
+    <div
+      onClick={() => onOpen(campaign)}
+      style={{
       background: 'var(--col-card)',
       border: `1px solid ${isActive && campaign.is_joined ? 'rgba(52,211,153,0.3)' : isOwner ? 'rgba(200,169,110,0.2)' : 'var(--col-border)'}`,
       borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 420,
+      cursor: 'pointer',
     }}>
       {/* Banner */}
       {campaign.banner_url ? (
         <div
-          onClick={() => setViewerState({ images: [campaign.banner_url!], idx: 0 })}
+          onClick={(e) => { e.stopPropagation(); setViewerState({ images: [campaign.banner_url!], idx: 0 }); }}
           style={{ height: 200, overflow: 'hidden', position: 'relative', flexShrink: 0, cursor: 'zoom-in' }}
         >
           <img src={campaign.banner_url} alt={campaign.name}
@@ -737,7 +960,7 @@ function CampaignCard({
                 key={i}
                 src={url}
                 alt={`site photo ${i + 1}`}
-                onClick={() => setViewerState({ images: campaign.location_photo_urls!, idx: i })}
+                onClick={(e) => { e.stopPropagation(); setViewerState({ images: campaign.location_photo_urls!, idx: i }); }}
                 style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--col-border)', cursor: 'zoom-in', flexShrink: 0 }}
               />
             ))}
@@ -838,7 +1061,7 @@ function CampaignCard({
         <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--col-border)' }}>
           {/* Join */}
           {canJoin && (
-            <button disabled={isLoading} onClick={() => onJoin(campaign.id)} style={{
+            <button disabled={isLoading} onClick={(e) => { e.stopPropagation(); onJoin(campaign.id); }} style={{
               flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7, border: 'none',
               background: isActive ? 'rgba(52,211,153,0.15)' : 'rgba(200,169,110,0.15)',
               color: isActive ? '#34d399' : '#c8a96e',
@@ -871,7 +1094,7 @@ function CampaignCard({
 
           {/* Leave */}
           {canLeave && (
-            <button disabled={isLoading} onClick={() => onLeave(campaign.id)} style={{
+            <button disabled={isLoading} onClick={(e) => { e.stopPropagation(); onLeave(campaign.id); }} style={{
               padding: '7px 12px', borderRadius: 7,
               border: '1px solid rgba(148,163,184,0.2)', background: 'transparent',
               color: 'var(--col-text-muted)', fontSize: '0.75rem', fontWeight: 600,
@@ -884,7 +1107,7 @@ function CampaignCard({
           {/* Owner actions */}
           {isOwner && (
             <>
-              <button onClick={() => onViewParticipants(campaign)} style={{
+              <button onClick={(e) => { e.stopPropagation(); onViewParticipants(campaign); }} style={{
                 padding: '7px 12px', borderRadius: 7,
                 border: '1px solid rgba(96,165,250,0.2)', background: 'rgba(96,165,250,0.07)',
                 color: '#60a5fa', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
@@ -897,7 +1120,7 @@ function CampaignCard({
               </button>
 
               {canEdit && (
-                <button onClick={() => onEdit(campaign)} style={{
+                <button onClick={(e) => { e.stopPropagation(); onEdit(campaign); }} style={{
                   padding: '7px 12px', borderRadius: 7,
                   border: '1px solid rgba(200,169,110,0.2)', background: 'rgba(200,169,110,0.07)',
                   color: '#c8a96e', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
@@ -907,7 +1130,7 @@ function CampaignCard({
               )}
 
               {canClose && (
-                <button disabled={isLoading} onClick={() => onCloseCampaign(campaign.id)} style={{
+                <button disabled={isLoading} onClick={(e) => { e.stopPropagation(); onCloseCampaign(campaign.id); }} style={{
                   padding: '7px 12px', borderRadius: 7,
                   border: '1px solid rgba(148,163,184,0.2)', background: 'transparent',
                   color: 'var(--col-text-muted)', fontSize: '0.75rem', fontWeight: 600,
@@ -938,6 +1161,7 @@ export default function CampaignsPage() {
   const [showCreate, setShowCreate]       = useState(false);
   const [editTarget, setEditTarget]       = useState<Campaign | null>(null);
   const [viewParticipants, setViewParticipants] = useState<Campaign | null>(null);
+  const [detailTarget, setDetailTarget] = useState<Campaign | null>(null);
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
@@ -1015,11 +1239,22 @@ export default function CampaignsPage() {
     });
   };
 
-  const handleSaved = (saved: Campaign) => {
+  const handleSaved = (_saved: Campaign) => {
     setShowCreate(false);
     setEditTarget(null);
+    setDetailTarget(null);
     // Reload to get enriched data
     fetchCampaigns();
+  };
+
+  const openEdit = (campaign: Campaign) => {
+    setDetailTarget(null);
+    setEditTarget(campaign);
+  };
+
+  const openParticipants = (campaign: Campaign) => {
+    setDetailTarget(null);
+    setViewParticipants(campaign);
   };
 
   // Stats
@@ -1165,11 +1400,12 @@ export default function CampaignsPage() {
               )}
               <CampaignCard
                 campaign={c}
+                onOpen={setDetailTarget}
                 onJoin={handleJoin}
                 onLeave={handleLeave}
-                onEdit={setEditTarget}
+                onEdit={openEdit}
                 onClose={handleClose}
-                onViewParticipants={setViewParticipants}
+                onViewParticipants={openParticipants}
                 actionLoading={actionLoading}
               />
             </div>
@@ -1190,6 +1426,16 @@ export default function CampaignsPage() {
       {/* Participants modal */}
       {viewParticipants && (
         <ParticipantsModal campaign={viewParticipants} onClose={() => setViewParticipants(null)} />
+      )}
+
+      {/* Detail modal */}
+      {detailTarget && (
+        <CampaignDetailModal
+          campaign={detailTarget}
+          onClose={() => setDetailTarget(null)}
+          onEdit={openEdit}
+          onViewParticipants={openParticipants}
+        />
       )}
     </div>
   );

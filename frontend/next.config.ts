@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '150mb',
     },
     proxyClientMaxBodySize: 150 * 1024 * 1024, // 150MB — allow large video uploads through proxy
+    proxyTimeout: 300_000, // 5 minutes — video YOLO inference can take 30-120s
   },
   async rewrites() {
     return [

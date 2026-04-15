@@ -129,7 +129,7 @@ async def create_cleanup(
         }
 
         # Reverse geocode if address not provided but coordinates are
-        if not body.address and body.latitude and body.longitude:
+        if not body.address and body.latitude is not None and body.longitude is not None:
             try:
                 from app.services.geocode_service import reverse_geocode
                 address_str = await reverse_geocode(body.latitude, body.longitude)

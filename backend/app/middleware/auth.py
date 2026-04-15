@@ -2,11 +2,40 @@ from fastapi import HTTPException, Security, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.supabase_client import supabase, supabase_admin
 import logging
+import os
+import jwt as pyjwt
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 security = HTTPBearer(auto_error=False)  # auto_error=False to allow cookie fallback
+
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
+
+
+def _get_user_id_email_from_token(token: str) -> tuple[str, str]:
+    """Verify token locally if JWT secret is set, else fall back to network call."""
+    if SUPABASE_JWT_SECRET:
+        try:
+            payload = pyjwt.decode(
+                token,
+                SUPABASE_JWT_SECRET,
+                algorithms=["HS256"],
+                options={"verify_aud": False},
+            )
+        except pyjwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token expired")
+        except pyjwt.InvalidTokenError as e:
+            raise HTTPException(status_code=401, detail=f"Invalid token: {e}")
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token: missing sub")
+        return user_id, payload.get("email", "")
+    else:
+        user_resp = supabase.auth.get_user(token)
+        if not user_resp or not user_resp.user:
+            raise HTTPException(status_code=401, detail="Invalid auth token")
+        return user_resp.user.id, user_resp.user.email or ""
 
 
 def _extract_token(request: Request, credentials: Optional[HTTPAuthorizationCredentials]) -> str:
@@ -38,27 +67,23 @@ async def verify_jwt_token(
     token = _extract_token(request, credentials)
     
     try:
-        user_resp = supabase.auth.get_user(token)
-        if not user_resp or not user_resp.user:
-            raise HTTPException(status_code=401, detail="Invalid auth token")
-
-        auth_user = user_resp.user
+        user_id, email = _get_user_id_email_from_token(token)
 
         # Fetch role, suspension, and profile completion from users table
-        row_resp = supabase_admin.table("users").select("role, is_suspended, profile_complete, reporter_verified").eq("id", auth_user.id).execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, profile_complete, reporter_verified").eq("id", user_id).execute()
 
         if not row_resp.data:
             # User authenticated but not yet in users table — treat as basic user
-            return {"id": auth_user.id, "email": auth_user.email, "role": "user", "profile_complete": False, "reporter_verified": False}
+            return {"id": user_id, "email": email, "role": "user", "profile_complete": False, "reporter_verified": False}
 
         row = row_resp.data[0]
         if row.get("is_suspended"):
-            logger.warning(f"Suspended user attempted access: {auth_user.id}")
+            logger.warning(f"Suspended user attempted access: {user_id}")
             raise HTTPException(status_code=403, detail="Account suspended")
 
         return {
-            "id": auth_user.id,
-            "email": auth_user.email,
+            "id": user_id,
+            "email": email,
             "role": row.get("role", "user"),
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
@@ -121,24 +146,25 @@ async def get_current_user(
     token = _extract_token(request, credentials)
     
     try:
-        user_resp = supabase.auth.get_user(token)
-        if not user_resp or not user_resp.user:
-            raise HTTPException(status_code=401, detail="Invalid auth token")
-        
-        auth_user = user_resp.user
-        
+        user_id, email = _get_user_id_email_from_token(token)
+
         # Check suspension status
         try:
-            row_resp = supabase_admin.table("users").select("is_suspended").eq("id", auth_user.id).execute()
+            row_resp = supabase_admin.table("users").select("is_suspended").eq("id", user_id).execute()
             if row_resp.data and row_resp.data[0].get("is_suspended"):
-                logger.warning(f"Suspended user attempted access via get_current_user: {auth_user.id}")
+                logger.warning(f"Suspended user attempted access via get_current_user: {user_id}")
                 raise HTTPException(status_code=403, detail="Account suspended")
         except HTTPException:
             raise
         except Exception:
             pass  # If user row doesn't exist, allow (not suspended)
-        
-        return user_resp.user
+
+        # Return a minimal object with .id and .email attributes
+        class _User:
+            def __init__(self, uid, em):
+                self.id = uid
+                self.email = em
+        return _User(user_id, email)
     except HTTPException:
         raise
     except Exception as e:

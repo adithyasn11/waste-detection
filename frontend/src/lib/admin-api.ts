@@ -69,6 +69,7 @@ export interface AdminReport {
   reporter_id: string;
   media_url: string | null;
   thumbnail_url: string | null;
+  media_type: string | null;  // 'image' | 'video'
   latitude: number;
   longitude: number;
   address: string | null;

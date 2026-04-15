@@ -11,6 +11,9 @@ interface ImpactSummary {
   co2_saved_kg: number;
   bags_collected: number;
   reports_submitted: number;
+  total_campaigns?: number;
+  active_campaigns?: number;
+  waste_data_source?: string;
 }
 
 interface TrustInfo {
@@ -41,6 +44,7 @@ interface ImpactData {
   timeline: TimelineEntry[];
   recent_cleanups: RecentCleanup[];
   task_counts: Record<string, number>;
+  campaign_status_breakdown?: Record<string, number>;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -73,6 +77,25 @@ function fmtMonth(s: string): string {
 
 function clamp(v: number, lo: number, hi: number) { return Math.max(lo, Math.min(hi, v)); }
 
+function buildLast12Months(): TimelineEntry[] {
+  const out: TimelineEntry[] = [];
+  const now = new Date();
+  for (let i = 11; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    out.push({ month, cleanups: 0, waste_kg: 0 });
+  }
+  return out;
+}
+
+const WASTE_SOURCE_TEXT: Record<string, string> = {
+  impact_log: 'From completed cleanup impact logs',
+  completed_cleanup_reports: 'From completed cleanups linked to report estimates',
+  approved_report_estimates: 'From approved report waste estimates',
+  approved_detection_estimates: 'Estimated from approved AI detections',
+  none: 'No waste quantity recorded yet',
+};
+
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 
 function StatCard({
@@ -100,7 +123,6 @@ function StatCard({
 // ─── Inline Bar Chart ─────────────────────────────────────────────────────────
 
 function TimelineChart({ data }: { data: TimelineEntry[] }) {
-  if (!data.length) return null;
   const maxCleanups = Math.max(...data.map(d => d.cleanups), 1);
 
   return (
@@ -247,6 +269,16 @@ export default function ImpactPage() {
 
   const { summary, trust, timeline, recent_cleanups, task_counts } = data;
   const hasAnyActivity = summary.cleanups_completed > 0 || summary.reports_submitted > 0;
+  const timelineByMonth = new Map((timeline || []).map(t => [t.month, t]));
+  const filledTimeline = buildLast12Months().map(t => {
+    const row = timelineByMonth.get(t.month);
+    if (!row) return t;
+    return {
+      month: t.month,
+      cleanups: Number(row.cleanups) || 0,
+      waste_kg: Number(row.waste_kg) || 0,
+    };
+  });
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
@@ -306,7 +338,7 @@ export default function ImpactPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <StatCard
             label="Waste Removed"
-            value={summary.total_waste_kg}
+            value={summary.total_waste_kg.toFixed(1)}
             unit="kg"
             sub={summary.total_waste_kg > 0 ? `≈ ${summary.plastic_bottles_equivalent.toLocaleString()} plastic bottles` : 'Complete cleanups to track this'}
             color="#4ade80"
@@ -314,7 +346,7 @@ export default function ImpactPage() {
           />
           <StatCard
             label="CO₂ Saved"
-            value={summary.co2_saved_kg}
+            value={summary.co2_saved_kg.toFixed(1)}
             unit="kg"
             sub="Carbon equivalent offset"
             color="#34d399"
@@ -323,7 +355,7 @@ export default function ImpactPage() {
           <StatCard
             label="Cleanups Done"
             value={summary.cleanups_completed}
-            sub={`${task_counts.in_progress ?? 0} in progress · ${task_counts.assigned ?? 0} assigned`}
+            sub={`${task_counts.open ?? task_counts.assigned ?? 0} open · ${task_counts.proof_submitted ?? task_counts.in_progress ?? 0} under review`}
             color="#c8a96e"
             icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><polyline points="9 11 12 14 22 4" /><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>}
           />
@@ -341,13 +373,29 @@ export default function ImpactPage() {
             color="var(--col-text)"
             icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>}
           />
+          <StatCard
+            label="Campaigns"
+            value={summary.total_campaigns ?? 0}
+            sub={`${summary.active_campaigns ?? 0} active`}
+            color="#a78bfa"
+            icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>}
+          />
+        </div>
+      </div>
+
+      <div style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 10, padding: '12px 16px', marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>
+          <span>Waste data source</span>
+          <span style={{ color: 'var(--col-text)', fontWeight: 600 }}>
+            {WASTE_SOURCE_TEXT[summary.waste_data_source || 'none'] || 'Derived from reporter activity'}
+          </span>
         </div>
       </div>
 
       {/* Trust tier + timeline row */}
-      <div style={{ display: 'grid', gridTemplateColumns: timeline.length > 0 ? '1fr 2fr' : '1fr', gap: 12, marginBottom: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12, marginBottom: 24 }}>
         <TrustBadge tier={trust.tier} points={trust.points} />
-        {timeline.length > 0 && <TimelineChart data={timeline} />}
+        <TimelineChart data={filledTimeline} />
       </div>
 
       {/* Recent completed cleanups */}

@@ -4,6 +4,7 @@ from app.supabase_client import supabase, supabase_admin
 from app.models.user import AdminUserUpdate
 from app.models.report import ReportReject, ReportFlagSchema
 from app.middleware.auth import validate_csrf
+from app.services.notification_service import send_notification
 from pydantic import BaseModel
 from datetime import datetime, timezone
 from typing import Optional, List
@@ -76,21 +77,14 @@ def _send_notification(
     entity_id: str = None,
 ):
     """Best-effort in-app notification via the notifications table."""
-    try:
-        payload = {
-            "user_id": user_id,
-            "type": notif_type,
-            "title": title,
-            "message": message,
-            "is_read": False,
-        }
-        if entity_type:
-            payload["entity_type"] = entity_type
-        if entity_id:
-            payload["entity_id"] = entity_id
-        supabase_admin.table("notifications").insert(payload).execute()
-    except Exception:
-        pass
+    send_notification(
+        user_id=user_id,
+        notif_type=notif_type,
+        title=title,
+        message=message,
+        entity_type=entity_type,
+        entity_id=entity_id,
+    )
 
 
 # ── Users ─────────────────────────────────────────────────────────────────────
@@ -210,7 +204,7 @@ async def list_all_reports(
 
         user_fields = "id, role, full_name, email, avatar_url, bio, location, organisation, phone, trust_tier, trust_points, reporter_verified, created_at"
         select_clause = (
-            "id, reporter_id, image_url, latitude, longitude, address, city, state, "
+            "id, reporter_id, image_url, video_url, media_type, latitude, longitude, address, city, state, "
             "country, severity, status, is_flagged, flag_reason, estimated_waste_kg, "
             "description, source_type, created_at, detections(class_name, confidence, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
         )
@@ -256,10 +250,11 @@ async def list_all_reports(
                 }
                 for d in dets
             ]
+            is_video = r.get("media_type") == "video"
             reports.append({
                 **r,
-                "media_url": r.get("image_url"),
-                "thumbnail_url": r.get("image_url"),
+                "media_url": r.get("video_url") if is_video else r.get("image_url"),
+                "thumbnail_url": r.get("image_url"),  # image_url stores the thumbnail even for videos
                 "primary_class": primary_class,
                 "avg_confidence": avg_confidence,
                 "total_objects": total_objects,
@@ -814,7 +809,7 @@ async def get_logs(
             if lg["source"] != "admin_action" or not lg.get("target_id"):
                 continue
             action = lg["action"].lower()
-            if any(k in action for k in ("report", "flag", "approve", "reject", "delete_report", "duplicate")):
+            if any(k in action for k in ("report", "flag", "approve", "reject", "delete_report")):
                 report_target_ids.add(lg["target_id"])
             elif any(k in action for k in ("user", "suspend", "verify", "role")):
                 user_target_ids.add(lg["target_id"])
@@ -889,8 +884,25 @@ async def admin_list_feedback(
     min_rating: Optional[int] = Query(default=None, ge=1, le=5),
     admin: dict = Depends(require_admin),
 ):
-    """List report-level detection ratings submitted with reporter reports."""
+    """List report-level detection ratings submitted with reporter reports, with aggregate stats."""
     try:
+        # ── 1. Aggregate stats across ALL rated reports (no pagination) ──────
+        all_ratings_resp = (
+            supabase_admin
+            .table("reports")
+            .select("detection_rating, detection_feedback")
+            .gte("detection_rating", 1)
+            .execute()
+        )
+        all_rows = all_ratings_resp.data or []
+
+        total_rated = len(all_rows)
+        ratings_list = [r["detection_rating"] for r in all_rows if r.get("detection_rating")]
+        avg_rating = round(sum(ratings_list) / len(ratings_list), 2) if ratings_list else 0.0
+        total_with_comment = sum(1 for r in all_rows if r.get("detection_feedback") and str(r["detection_feedback"]).strip())
+        distribution = {str(i): sum(1 for x in ratings_list if x == i) for i in range(1, 6)}
+
+        # ── 2. Paginated list (filtered by min_rating if set) ────────────────
         q = (
             supabase_admin
             .table("reports")
@@ -907,11 +919,7 @@ async def admin_list_feedback(
         resp = q.range(offset, offset + limit - 1).execute()
         rows = resp.data or []
 
-        user_ids = set()
-        for row in rows:
-            if row.get("reporter_id"):
-                user_ids.add(row["reporter_id"])
-
+        user_ids = {row["reporter_id"] for row in rows if row.get("reporter_id")}
         users_by_id = {}
         if user_ids:
             users_resp = (
@@ -943,7 +951,16 @@ async def admin_list_feedback(
                 },
             })
 
-        return {"feedback": enriched, "count": resp.count or len(enriched)}
+        return {
+            "feedback": enriched,
+            "count": resp.count or len(enriched),
+            "stats": {
+                "total_rated": total_rated,
+                "avg_rating": avg_rating,
+                "total_with_comment": total_with_comment,
+                "distribution": distribution,
+            },
+        }
     except Exception as e:
         logger.error(f"admin_list_feedback error: {e}")
         msg = str(e).lower()

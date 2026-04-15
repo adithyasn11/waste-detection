@@ -25,7 +25,6 @@ from app.routers import watch_zones
 from app.routers import campaigns
 from app.routers import impact
 from app.routers import trust
-from app.routers import duplicates
 
 # ── Rate Limiter ─────────────────────────────────────────────────────────────
 limiter = Limiter(key_func=get_remote_address)
@@ -93,7 +92,6 @@ app.include_router(watch_zones.router)
 app.include_router(campaigns.router)
 app.include_router(impact.router)
 app.include_router(trust.router)
-app.include_router(duplicates.router)
 
 
 @app.get("/", tags=["Health"])

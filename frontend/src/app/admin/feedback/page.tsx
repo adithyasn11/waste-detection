@@ -30,6 +30,13 @@ interface FeedbackItem {
   } | null;
 }
 
+interface FeedbackStats {
+  total_rated: number;
+  avg_rating: number;
+  total_with_comment: number;
+  distribution: Record<string, number>;
+}
+
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
@@ -72,6 +79,7 @@ function ratingColor(value: number): string {
 export default function AdminFeedbackPage() {
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [stats, setStats] = useState<FeedbackStats | null>(null);
   const [minRating, setMinRating] = useState<string>('');
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -94,6 +102,7 @@ export default function AdminFeedbackPage() {
       const data = await res.json();
       setFeedback(data.feedback || []);
       setTotalCount(data.count || 0);
+      if (data.stats) setStats(data.stats);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
@@ -103,6 +112,10 @@ export default function AdminFeedbackPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const maxDist = stats
+    ? Math.max(...Object.values(stats.distribution).map(Number), 1)
+    : 1;
+
   return (
     <div>
       <div className={styles.pageHeader}>
@@ -111,6 +124,124 @@ export default function AdminFeedbackPage() {
       </div>
 
       {error && <div className={styles.error}>{error}</div>}
+
+      {/* ── Stats Dashboard ── */}
+      {stats && (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'auto 1fr',
+          gap: '1px',
+          background: 'rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.08)',
+          borderRadius: '12px',
+          overflow: 'hidden',
+          marginBottom: '1.5rem',
+        }}>
+          {/* Left: key metrics */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '1px',
+            background: 'rgba(255,255,255,0.06)',
+          }}>
+            {[
+              {
+                label: 'Avg Rating',
+                value: stats.avg_rating > 0
+                  ? `${stats.avg_rating.toFixed(2)} / 5`
+                  : '—',
+                sub: stats.avg_rating > 0 ? stars(Math.round(stats.avg_rating)) : 'No data',
+                color: stats.avg_rating > 0 ? ratingColor(stats.avg_rating) : 'rgba(255,255,255,0.3)',
+              },
+              {
+                label: 'Total Ratings',
+                value: stats.total_rated.toLocaleString(),
+                sub: 'reports with rating',
+                color: '#60a5fa',
+              },
+              {
+                label: 'With Comments',
+                value: stats.total_with_comment.toLocaleString(),
+                sub: stats.total_rated > 0
+                  ? `${Math.round((stats.total_with_comment / stats.total_rated) * 100)}% of ratings`
+                  : '—',
+                color: '#a78bfa',
+              },
+              {
+                label: 'Satisfaction',
+                value: stats.total_rated > 0
+                  ? `${Math.round(
+                      ((Number(stats.distribution['4'] || 0) + Number(stats.distribution['5'] || 0))
+                        / stats.total_rated) * 100
+                    )}%`
+                  : '—',
+                sub: '4★ or 5★ ratings',
+                color: '#34d399',
+              },
+            ].map(({ label, value, sub, color }) => (
+              <div key={label} style={{
+                padding: '1.25rem 1.5rem',
+                background: 'rgba(10,10,15,0.6)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.25rem',
+              }}>
+                <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.4)' }}>
+                  {label}
+                </div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 700, color, letterSpacing: '-0.02em', lineHeight: 1.1 }}>
+                  {value}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)' }}>{sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Right: distribution bar chart */}
+          <div style={{
+            background: 'rgba(10,10,15,0.6)',
+            padding: '1.25rem 1.75rem',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: '0.55rem',
+          }}>
+            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.4)', marginBottom: '0.25rem' }}>
+              Rating Distribution
+            </div>
+            {[5, 4, 3, 2, 1].map((star) => {
+              const count = Number(stats.distribution[String(star)] || 0);
+              const pct = stats.total_rated > 0 ? (count / stats.total_rated) * 100 : 0;
+              const barPct = maxDist > 0 ? (count / maxDist) * 100 : 0;
+              return (
+                <div key={star} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', width: '1.4rem', textAlign: 'right', flexShrink: 0 }}>
+                    {star}★
+                  </span>
+                  <div style={{
+                    flex: 1,
+                    height: '7px',
+                    background: 'rgba(255,255,255,0.07)',
+                    borderRadius: '4px',
+                    overflow: 'hidden',
+                  }}>
+                    <div style={{
+                      height: '100%',
+                      width: `${barPct}%`,
+                      background: ratingColor(star),
+                      borderRadius: '4px',
+                      transition: 'width 0.4s ease',
+                    }} />
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', width: '2.8rem', flexShrink: 0 }}>
+                    {count} <span style={{ opacity: 0.55 }}>({pct.toFixed(0)}%)</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className={styles.filterTabs}>
         {[

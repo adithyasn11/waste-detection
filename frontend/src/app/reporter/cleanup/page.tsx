@@ -25,9 +25,11 @@ interface CleanupTask {
   submitted_by: string | null;
   submitted_at: string | null;
   submitter_name: string | null;
+  confirmed_by: string | null;
   confirmed_at: string | null;
   rejected_reason: string | null;
   created_at: string;
+  cancelled_at: string | null;
 }
 
 interface CreateForm {
@@ -45,11 +47,11 @@ interface CreateForm {
 
 const SPIN = `@keyframes _cspin { to { transform: rotate(360deg); } }`;
 
-const STATUS_CFG: Record<string, { label: string; bg: string; text: string; border: string }> = {
-  open:             { label: 'Open',             bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)' },
-  proof_submitted:  { label: 'Proof Submitted',  bg: 'rgba(251,191,36,0.1)', text: '#fbbf24', border: 'rgba(251,191,36,0.25)' },
-  completed:        { label: 'Completed',         bg: 'rgba(74,222,128,0.1)', text: '#4ade80', border: 'rgba(74,222,128,0.25)' },
-  cancelled:        { label: 'Cancelled',         bg: 'rgba(148,163,184,0.1)',text: '#94a3b8', border: 'rgba(148,163,184,0.25)' },
+const STATUS_CFG: Record<string, { label: string; bg: string; text: string; border: string; dot: string }> = {
+  open:             { label: 'Open',             bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  dot: '#60a5fa' },
+  proof_submitted:  { label: 'Proof Submitted',  bg: 'rgba(251,191,36,0.1)', text: '#fbbf24', border: 'rgba(251,191,36,0.25)',  dot: '#fbbf24' },
+  completed:        { label: 'Completed',         bg: 'rgba(74,222,128,0.1)', text: '#4ade80', border: 'rgba(74,222,128,0.25)',  dot: '#4ade80' },
+  cancelled:        { label: 'Cancelled',         bg: 'rgba(148,163,184,0.1)',text: '#94a3b8', border: 'rgba(148,163,184,0.25)', dot: '#94a3b8' },
 };
 
 const PRIORITY_CLR: Record<string, string> = {
@@ -66,6 +68,11 @@ const TABS = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function fmtDate(s: string | null) {
+  if (!s) return '—';
+  return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtDateShort(s: string | null) {
   if (!s) return '—';
   return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -92,7 +99,7 @@ function StatusBadge({ status }: { status: string }) {
       textTransform: 'uppercase', letterSpacing: '0.07em',
       background: c.bg, color: c.text, border: `1px solid ${c.border}`,
     }}>
-      <span style={{ width: 5, height: 5, borderRadius: '50%', background: c.text, flexShrink: 0 }} />
+      <span style={{ width: 5, height: 5, borderRadius: '50%', background: c.dot, flexShrink: 0 }} />
       {c.label}
     </span>
   );
@@ -105,6 +112,434 @@ function PriorityDot({ priority }: { priority: string }) {
       <span style={{ width: 7, height: 7, borderRadius: '50%', background: clr }} />
       {priority.charAt(0).toUpperCase() + priority.slice(1)}
     </span>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--col-border)' }}>
+      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 110, flexShrink: 0, paddingTop: 1 }}>{label}</div>
+      <div style={{ fontSize: '0.82rem', color: 'var(--col-text)', flex: 1, lineHeight: 1.5 }}>{value}</div>
+    </div>
+  );
+}
+
+// ─── Task Detail Modal ────────────────────────────────────────────────────────
+
+function TaskDetailModal({
+  task: initialTask, onClose, onUpdated,
+}: { task: CleanupTask; onClose: () => void; onUpdated: (updated: CleanupTask) => void }) {
+  const [task, setTask] = useState(initialTask);
+  const [acting, setActing] = useState<'confirm' | 'reject' | 'cancel' | null>(null);
+  const [showRejectInput, setShowRejectInput] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [err, setErr] = useState('');
+  const [viewer, setViewer] = useState<{ images: string[]; idx: number; label: string } | null>(null);
+
+  // Lock body scroll
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+
+  // Keyboard escape
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !viewer) onClose(); };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, [onClose, viewer]);
+
+  const garbagePhotos: string[] = (task.garbage_photo_urls ?? []).filter(Boolean);
+  const proofPhotos: string[] = (() => {
+    if (task.proof_photo_urls && task.proof_photo_urls.length > 0) return task.proof_photo_urls.filter(Boolean);
+    if (task.proof_photo_url) return [task.proof_photo_url];
+    return [];
+  })();
+
+  async function handleConfirm() {
+    setActing('confirm'); setErr('');
+    try {
+      const csrf = getCsrfToken();
+      const res = await fetch(`/api/cleanup/${task.id}/confirm`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed to confirm'); }
+      const data = await res.json();
+      const updated = { ...task, ...data.task };
+      setTask(updated);
+      onUpdated(updated);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
+    finally { setActing(null); }
+  }
+
+  async function handleReject() {
+    setActing('reject'); setErr('');
+    try {
+      const csrf = getCsrfToken();
+      const res = await fetch(`/api/cleanup/${task.id}/reject`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ reason: rejectReason.trim() || null }),
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed to reject'); }
+      const data = await res.json();
+      const updated = { ...task, ...data.task };
+      setTask(updated);
+      onUpdated(updated);
+      setShowRejectInput(false);
+      setRejectReason('');
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
+    finally { setActing(null); }
+  }
+
+  async function handleCancel() {
+    if (!confirm(`Cancel "${task.title}"? This cannot be undone.`)) return;
+    setActing('cancel'); setErr('');
+    try {
+      const csrf = getCsrfToken();
+      const res = await fetch(`/api/cleanup/${task.id}/cancel`, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed to cancel'); }
+      const updated = { ...task, status: 'cancelled' as const };
+      setTask(updated);
+      onUpdated(updated);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
+    finally { setActing(null); }
+  }
+
+  const statusCfg = STATUS_CFG[task.status] ?? STATUS_CFG.open;
+
+  return (
+    <>
+      <div
+        onClick={onClose}
+        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}
+      >
+        <div
+          onClick={e => e.stopPropagation()}
+          style={{
+            background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 14,
+            width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto',
+            display: 'flex', flexDirection: 'column',
+          }}
+        >
+          {/* Header */}
+          <div style={{
+            display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+            padding: '22px 24px 16px', borderBottom: '1px solid var(--col-border)', gap: 16,
+            position: 'sticky', top: 0, background: 'var(--col-card)', zIndex: 1, borderRadius: '14px 14px 0 0',
+          }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <StatusBadge status={task.status} />
+                <PriorityDot priority={task.priority} />
+              </div>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--col-text)', margin: 0, lineHeight: 1.3 }}>{task.title}</h2>
+            </div>
+            <button
+              onClick={onClose}
+              style={{ background: 'var(--col-surface)', border: '1px solid var(--col-border)', borderRadius: 8, width: 34, height: 34, cursor: 'pointer', color: 'var(--col-text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          {/* Body */}
+          <div style={{ padding: '20px 24px', flex: 1 }}>
+
+            {/* Status banner for proof_submitted */}
+            {task.status === 'proof_submitted' && (
+              <div style={{ padding: '12px 16px', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.25)', borderRadius: 8, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth={2.5}><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                <div style={{ fontSize: '0.82rem', color: '#fbbf24' }}>
+                  <strong>{task.submitter_name || 'A user'}</strong> submitted proof {timeAgo(task.submitted_at)} — review and confirm or reject below.
+                </div>
+              </div>
+            )}
+
+            {/* Status banner for completed */}
+            {task.status === 'completed' && (
+              <div style={{ padding: '12px 16px', background: 'rgba(74,222,128,0.07)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 8, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth={2.5}><polyline points="20 6 9 17 4 12" /></svg>
+                <div style={{ fontSize: '0.82rem', color: '#4ade80' }}>
+                  Completed by <strong>{task.submitter_name || 'a user'}</strong> · confirmed {fmtDateShort(task.confirmed_at)}
+                </div>
+              </div>
+            )}
+
+            {/* Status banner for cancelled */}
+            {task.status === 'cancelled' && (
+              <div style={{ padding: '12px 16px', background: 'rgba(148,163,184,0.07)', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 8, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.5}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
+                <div style={{ fontSize: '0.82rem', color: '#94a3b8' }}>This task was cancelled.</div>
+              </div>
+            )}
+
+            {/* Rejected reason banner */}
+            {task.status === 'open' && task.rejected_reason && (
+              <div style={{ padding: '12px 16px', background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.2)', borderRadius: 8, marginBottom: 20 }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f87171', marginBottom: 3 }}>Previous proof rejected</div>
+                <div style={{ fontSize: '0.8rem', color: '#f87171', opacity: 0.85 }}>{task.rejected_reason}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', marginTop: 4 }}>Task is open again — a new user may submit proof.</div>
+              </div>
+            )}
+
+            {/* ── Garbage site photos ── */}
+            {garbagePhotos.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+                  Garbage Site Photos ({garbagePhotos.length})
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+                  {garbagePhotos.map((url, i) => (
+                    <div
+                      key={i}
+                      onClick={() => setViewer({ images: garbagePhotos, idx: i, label: 'Garbage Site' })}
+                      style={{ aspectRatio: '1', borderRadius: 8, overflow: 'hidden', cursor: 'zoom-in', border: '1px solid var(--col-border)', position: 'relative' }}
+                    >
+                      <img
+                        src={url}
+                        alt={`Site ${i + 1}`}
+                        onError={e => { (e.target as HTMLImageElement).parentElement!.style.display = 'none'; }}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'transform 0.18s' }}
+                        onMouseEnter={e => { (e.target as HTMLImageElement).style.transform = 'scale(1.05)'; }}
+                        onMouseLeave={e => { (e.target as HTMLImageElement).style.transform = 'scale(1)'; }}
+                      />
+                      {i === 0 && garbagePhotos.length > 1 && (
+                        <div style={{ position: 'absolute', bottom: 5, right: 5, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '0.6rem', fontWeight: 700, padding: '2px 7px', borderRadius: 20 }}>
+                          +{garbagePhotos.length - 1}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ── Task details ── */}
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Task Details</div>
+
+              {task.description && (
+                <InfoRow label="Description" value={<span style={{ whiteSpace: 'pre-wrap' }}>{task.description}</span>} />
+              )}
+
+              {task.location_name && (
+                <InfoRow label="Location Name" value={task.location_name} />
+              )}
+
+              {task.address && (
+                <InfoRow label="Address" value={task.address} />
+              )}
+
+              {task.latitude != null && task.longitude != null && (
+                <InfoRow
+                  label="Coordinates"
+                  value={
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <code style={{ fontSize: '0.78rem', background: 'var(--col-surface)', padding: '2px 8px', borderRadius: 4, border: '1px solid var(--col-border)' }}>
+                        {task.latitude.toFixed(6)}, {task.longitude.toFixed(6)}
+                      </code>
+                      <a
+                        href={`https://www.google.com/maps?q=${task.latitude},${task.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '0.75rem', color: '#60a5fa', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" /></svg>
+                        Open in Maps ↗
+                      </a>
+                    </span>
+                  }
+                />
+              )}
+
+              {task.latitude != null && task.longitude != null && (
+                <div style={{ marginTop: 12, marginBottom: 16 }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                    Map Preview
+                  </div>
+                  <MapPicker
+                    lat={task.latitude}
+                    lng={task.longitude}
+                    onChange={() => {}}
+                    readOnly
+                    height={210}
+                  />
+                </div>
+              )}
+
+              <InfoRow label="Priority" value={<PriorityDot priority={task.priority} />} />
+              <InfoRow label="Status" value={<StatusBadge status={task.status} />} />
+              <InfoRow label="Created" value={fmtDate(task.created_at)} />
+              <InfoRow label="Task ID" value={<code style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', background: 'var(--col-surface)', padding: '2px 8px', borderRadius: 4, border: '1px solid var(--col-border)', wordBreak: 'break-all' }}>{task.id}</code>} />
+            </div>
+
+            {/* ── Submission info ── */}
+            {(task.submitted_by || task.submitter_name) && (
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Submission Info</div>
+
+                <InfoRow
+                  label="Submitted By"
+                  value={
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(200,169,110,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 700, color: '#c8a96e', flexShrink: 0 }}>
+                        {(task.submitter_name || '?')[0].toUpperCase()}
+                      </div>
+                      <span style={{ fontWeight: 600 }}>{task.submitter_name || 'Unknown User'}</span>
+                    </div>
+                  }
+                />
+                {task.submitted_at && <InfoRow label="Submitted At" value={fmtDate(task.submitted_at)} />}
+                {task.confirmed_at && <InfoRow label="Confirmed At" value={fmtDate(task.confirmed_at)} />}
+              </div>
+            )}
+
+            {/* ── Proof photos ── */}
+            {proofPhotos.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+                  Proof Photos ({proofPhotos.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {proofPhotos.map((url, i) => (
+                    <div key={i}>
+                      <div
+                        onClick={() => setViewer({ images: proofPhotos, idx: i, label: 'Proof Photo' })}
+                        style={{ cursor: 'zoom-in', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--col-border)' }}
+                      >
+                        <img
+                          src={url}
+                          alt={`Proof ${i + 1}`}
+                          onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                          style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block', transition: 'transform 0.18s' }}
+                          onMouseEnter={e => { (e.target as HTMLImageElement).style.transform = 'scale(1.02)'; }}
+                          onMouseLeave={e => { (e.target as HTMLImageElement).style.transform = 'scale(1)'; }}
+                        />
+                      </div>
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ display: 'inline-block', marginTop: 4, fontSize: '0.7rem', color: '#60a5fa', textDecoration: 'none' }}
+                      >
+                        Open full image {proofPhotos.length > 1 ? `${i + 1}` : ''} ↗
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Error */}
+            {err && (
+              <div style={{ padding: '10px 14px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 6, color: '#f87171', fontSize: '0.8rem', marginBottom: 16 }}>
+                {err}
+              </div>
+            )}
+
+            {/* ── Reject reason input ── */}
+            {showRejectInput && task.status === 'proof_submitted' && (
+              <div style={{ padding: '14px 16px', background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.18)', borderRadius: 8, marginBottom: 16 }}>
+                <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#f87171', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                  Reason for Rejection (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Photo doesn't clearly show the cleaned area"
+                  value={rejectReason}
+                  onChange={e => setRejectReason(e.target.value)}
+                  autoFocus
+                  style={{
+                    width: '100%', boxSizing: 'border-box', padding: '9px 12px',
+                    borderRadius: 6, border: '1px solid rgba(248,113,113,0.3)',
+                    background: 'var(--col-surface)', color: 'var(--col-text)',
+                    fontSize: '0.82rem', outline: 'none', fontFamily: 'Inter, sans-serif',
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Footer Actions */}
+          {(task.status === 'proof_submitted' || task.status === 'open') && (
+            <div style={{
+              padding: '16px 24px', borderTop: '1px solid var(--col-border)',
+              display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap',
+              position: 'sticky', bottom: 0, background: 'var(--col-card)',
+              borderRadius: '0 0 14px 14px',
+            }}>
+              {task.status === 'proof_submitted' && !showRejectInput && (
+                <>
+                  <button
+                    onClick={() => setShowRejectInput(true)}
+                    disabled={!!acting}
+                    style={{ padding: '8px 18px', borderRadius: 6, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.08)', color: '#f87171', fontSize: '0.82rem', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    Reject Proof
+                  </button>
+                  <button
+                    onClick={handleConfirm}
+                    disabled={!!acting}
+                    style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: 'rgba(74,222,128,0.15)', color: '#4ade80', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}
+                  >
+                    {acting === 'confirm' && <div style={{ width: 12, height: 12, border: '2px solid rgba(74,222,128,0.3)', borderTopColor: '#4ade80', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
+                    Confirm Complete ✓
+                  </button>
+                </>
+              )}
+
+              {task.status === 'proof_submitted' && showRejectInput && (
+                <>
+                  <button
+                    onClick={() => { setShowRejectInput(false); setRejectReason(''); }}
+                    disabled={!!acting}
+                    style={{ padding: '8px 18px', borderRadius: 6, border: '1px solid var(--col-border)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.82rem', cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    Back
+                  </button>
+                  <button
+                    onClick={handleReject}
+                    disabled={!!acting}
+                    style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: 'rgba(248,113,113,0.15)', color: '#f87171', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}
+                  >
+                    {acting === 'reject' && <div style={{ width: 12, height: 12, border: '2px solid rgba(248,113,113,0.3)', borderTopColor: '#f87171', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
+                    Confirm Rejection
+                  </button>
+                </>
+              )}
+
+              {task.status === 'open' && (
+                <button
+                  onClick={handleCancel}
+                  disabled={!!acting}
+                  style={{ padding: '8px 18px', borderRadius: 6, border: '1px solid rgba(148,163,184,0.25)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}
+                >
+                  {acting === 'cancel' && <div style={{ width: 12, height: 12, border: '2px solid rgba(148,163,184,0.3)', borderTopColor: '#94a3b8', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
+                  Cancel Task
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Image lightbox — above the modal */}
+      {viewer && (
+        <ImageViewer
+          images={viewer.images}
+          index={viewer.idx}
+          title={viewer.label}
+          onClose={() => setViewer(null)}
+          onPrev={() => setViewer(v => v && { ...v, idx: Math.max(0, v.idx - 1) })}
+          onNext={() => setViewer(v => v && { ...v, idx: Math.min(v.images.length - 1, v.idx + 1) })}
+        />
+      )}
+    </>
   );
 }
 
@@ -137,13 +572,9 @@ function CreateModal({
       );
       if (res.ok) {
         const data = await res.json();
-        if (data.display_name) {
-          setField('address', data.display_name);
-        }
+        if (data.display_name) setField('address', data.display_name);
       }
-    } catch {
-      // silently ignore
-    }
+    } catch { /* silently ignore */ }
   }
 
   function handleMapChange(lat: number, lng: number) {
@@ -168,8 +599,7 @@ function CreateModal({
   function handleGarbageFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []).slice(0, 5);
     setGarbageFiles(files);
-    const previews = files.map(f => URL.createObjectURL(f));
-    setGarbagePreviews(previews);
+    setGarbagePreviews(prev => { prev.forEach(URL.revokeObjectURL); return files.map(f => URL.createObjectURL(f)); });
   }
 
   function removeGarbageFile(idx: number) {
@@ -187,15 +617,13 @@ function CreateModal({
     try {
       const csrf = getCsrfToken();
 
-      // Upload garbage photos if any
       let garbageUrls: string[] = [];
       if (garbageFiles.length > 0) {
         setUploading(true);
         const fd = new FormData();
         garbageFiles.forEach(f => fd.append('files', f));
         const upRes = await fetch('/api/cleanup/upload-garbage-images', {
-          method: 'POST',
-          credentials: 'include',
+          method: 'POST', credentials: 'include',
           headers: csrf ? { 'X-CSRF-Token': csrf } : {},
           body: fd,
         });
@@ -209,8 +637,7 @@ function CreateModal({
       }
 
       const res = await fetch('/api/cleanup', {
-        method: 'POST',
-        credentials: 'include',
+        method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
         body: JSON.stringify({
           title: form.title.trim(),
@@ -248,11 +675,7 @@ function CreateModal({
       <form
         onClick={e => e.stopPropagation()}
         onSubmit={handleSubmit}
-        style={{
-          background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 12,
-          width: '100%', maxWidth: 560, padding: '28px 28px 24px',
-          maxHeight: '90vh', overflowY: 'auto',
-        }}
+        style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 12, width: '100%', maxWidth: 560, padding: '28px 28px 24px', maxHeight: '90vh', overflowY: 'auto' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
           <div>
@@ -267,25 +690,21 @@ function CreateModal({
         {err && <div style={{ padding: '8px 12px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 6, color: '#f87171', fontSize: '0.78rem', marginBottom: 16 }}>{err}</div>}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Title */}
           <div>
             <label style={labelStyle}>Title *</label>
             <input style={inputStyle} placeholder="e.g. Clean up plastic waste near riverside" value={form.title} onChange={e => setField('title', e.target.value)} required />
           </div>
 
-          {/* Description */}
           <div>
             <label style={labelStyle}>Description</label>
-            <textarea style={{ ...inputStyle, resize: 'vertical', minHeight: 72 }} placeholder="Describe what needs to be done, what to look for..." value={form.description} onChange={e => setField('description', e.target.value)} />
+            <textarea style={{ ...inputStyle, resize: 'vertical', minHeight: 72 }} placeholder="Describe what needs to be done..." value={form.description} onChange={e => setField('description', e.target.value)} />
           </div>
 
-          {/* Location Name */}
           <div>
             <label style={labelStyle}>Location Name (optional label)</label>
             <input style={inputStyle} placeholder="e.g. Riverside Park, Gate 3" value={form.location_name} onChange={e => setField('location_name', e.target.value)} />
           </div>
 
-          {/* Map Picker */}
           <div>
             <label style={labelStyle}>Pin Location on Map</label>
             <MapPicker lat={form.latitude} lng={form.longitude} onChange={handleMapChange} />
@@ -294,7 +713,6 @@ function CreateModal({
             </p>
           </div>
 
-          {/* Use My Location */}
           <button
             type="button"
             onClick={useMyLocation}
@@ -305,25 +723,17 @@ function CreateModal({
             {locating ? 'Getting location…' : 'Use My Location'}
           </button>
 
-          {/* Address (auto-filled) */}
           <div>
             <label style={labelStyle}>Address</label>
-            <input
-              style={inputStyle}
-              placeholder="Auto-filled when you place a marker — or type manually"
-              value={form.address}
-              onChange={e => setField('address', e.target.value)}
-            />
+            <input style={inputStyle} placeholder="Auto-filled when you place a marker — or type manually" value={form.address} onChange={e => setField('address', e.target.value)} />
           </div>
 
-          {/* Coordinates display (read-only info) */}
           {(form.latitude !== null && form.longitude !== null) && (
             <div style={{ fontSize: '0.7rem', color: 'var(--col-text-dim)', padding: '6px 10px', background: 'var(--col-surface)', borderRadius: 6, border: '1px solid var(--col-border)' }}>
               Coordinates: {form.latitude.toFixed(5)}, {form.longitude.toFixed(5)}
             </div>
           )}
 
-          {/* Priority */}
           <div>
             <label style={labelStyle}>Priority</label>
             <select style={inputStyle} value={form.priority} onChange={e => setField('priority', e.target.value as CreateForm['priority'])}>
@@ -331,28 +741,16 @@ function CreateModal({
             </select>
           </div>
 
-          {/* Garbage Site Photos */}
           <div>
             <label style={labelStyle}>Garbage Site Photos (optional)</label>
             <div
               onClick={() => fileInputRef.current?.click()}
-              style={{
-                border: '1px dashed var(--col-border)', borderRadius: 8, padding: '18px',
-                textAlign: 'center', cursor: 'pointer', color: 'var(--col-text-muted)',
-                fontSize: '0.78rem', background: 'var(--col-surface)',
-              }}
+              style={{ border: '1px dashed var(--col-border)', borderRadius: 8, padding: '18px', textAlign: 'center', cursor: 'pointer', color: 'var(--col-text-muted)', fontSize: '0.78rem', background: 'var(--col-surface)' }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ margin: '0 auto 6px', display: 'block', opacity: 0.5 }}><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>
               Click to select up to 5 photos of the garbage site
             </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={handleGarbageFiles}
-            />
+            <input ref={fileInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={handleGarbageFiles} />
 
             {garbagePreviews.length > 0 && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
@@ -362,12 +760,7 @@ function CreateModal({
                     <button
                       type="button"
                       onClick={() => removeGarbageFile(i)}
-                      style={{
-                        position: 'absolute', top: -6, right: -6, width: 18, height: 18,
-                        borderRadius: '50%', border: 'none', background: '#f87171', color: '#fff',
-                        fontSize: '0.6rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 700, lineHeight: 1,
-                      }}
+                      style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', border: 'none', background: '#f87171', color: '#fff', fontSize: '0.6rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}
                     >
                       ×
                     </button>
@@ -390,153 +783,6 @@ function CreateModal({
   );
 }
 
-// ─── Proof Review Modal ───────────────────────────────────────────────────────
-
-function ProofModal({
-  task, onClose, onAction,
-}: { task: CleanupTask; onClose: () => void; onAction: () => void }) {
-  const [acting, setActing] = useState<'confirm' | 'reject' | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const [showRejectInput, setShowRejectInput] = useState(false);
-  const [err, setErr] = useState('');
-
-  const proofImages: string[] = (() => {
-    if (task.proof_photo_urls && task.proof_photo_urls.length > 0) return task.proof_photo_urls;
-    if (task.proof_photo_url) return [task.proof_photo_url];
-    return [];
-  })();
-
-  async function handleConfirm() {
-    setActing('confirm'); setErr('');
-    try {
-      const csrf = getCsrfToken();
-      const res = await fetch(`/api/cleanup/${task.id}/confirm`, {
-        method: 'PUT', credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-      });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed'); }
-      onAction();
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
-    finally { setActing(null); }
-  }
-
-  async function handleReject() {
-    setActing('reject'); setErr('');
-    try {
-      const csrf = getCsrfToken();
-      const res = await fetch(`/api/cleanup/${task.id}/reject`, {
-        method: 'PUT', credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-        body: JSON.stringify({ reason: rejectReason.trim() || null }),
-      });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed'); }
-      onAction();
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
-    finally { setActing(null); }
-  }
-
-  return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 12, width: '100%', maxWidth: 520, padding: '28px 28px 24px', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
-          <div>
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--col-text)', marginBottom: 3 }}>Review Proof Submission</div>
-            <div style={{ fontSize: '0.73rem', color: 'var(--col-text-muted)' }}>Verify the cleanup was completed before confirming</div>
-          </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--col-text-muted)', padding: 4 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M18 6L6 18M6 6l12 12" /></svg>
-          </button>
-        </div>
-
-        {/* Task info */}
-        <div style={{ padding: '12px 14px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', borderRadius: 8, marginBottom: 16 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--col-text)', marginBottom: 4 }}>{task.title}</div>
-          {(task.address || task.location_name) && (
-            <div style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>
-              📍 {task.address || task.location_name}
-            </div>
-          )}
-        </div>
-
-        {/* Submitter info */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', background: 'rgba(200,169,110,0.06)', border: '1px solid rgba(200,169,110,0.15)', borderRadius: 8, marginBottom: 16 }}>
-          <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(200,169,110,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 700, color: '#c8a96e', flexShrink: 0 }}>
-            {(task.submitter_name || '?')[0].toUpperCase()}
-          </div>
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--col-text)' }}>{task.submitter_name || 'Unknown User'}</div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--col-text-muted)' }}>Submitted {timeAgo(task.submitted_at)}</div>
-          </div>
-        </div>
-
-        {/* Proof photos */}
-        {proofImages.length > 0 ? (
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
-              Proof Photos ({proofImages.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {proofImages.map((url, i) => (
-                <div key={i}>
-                  <img
-                    src={url}
-                    alt={`Proof ${i + 1}`}
-                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                    style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--col-border)', display: 'block' }}
-                  />
-                  <a href={url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 4, fontSize: '0.7rem', color: '#60a5fa', textDecoration: 'none' }}>
-                    Open image {proofImages.length > 1 ? `${i + 1}` : ''} ↗
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--col-text-muted)', fontSize: '0.82rem', border: '1px dashed var(--col-border)', borderRadius: 8, marginBottom: 20 }}>No photos attached</div>
-        )}
-
-        {err && <div style={{ padding: '8px 12px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 6, color: '#f87171', fontSize: '0.78rem', marginBottom: 14 }}>{err}</div>}
-
-        {/* Reject reason input */}
-        {showRejectInput && (
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>Reason for Rejection (optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. Photo doesn't show the cleaned area"
-              value={rejectReason}
-              onChange={e => setRejectReason(e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--col-border)', background: 'var(--col-surface)', color: 'var(--col-text)', fontSize: '0.82rem', outline: 'none', fontFamily: 'Inter, sans-serif' }}
-            />
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          {!showRejectInput ? (
-            <>
-              <button onClick={() => setShowRejectInput(true)} disabled={!!acting} style={{ padding: '8px 18px', borderRadius: 6, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.08)', color: '#f87171', fontSize: '0.82rem', cursor: 'pointer', fontWeight: 700 }}>
-                Reject
-              </button>
-              <button onClick={handleConfirm} disabled={!!acting} style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: 'rgba(74,222,128,0.15)', color: '#4ade80', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}>
-                {acting === 'confirm' && <div style={{ width: 12, height: 12, border: '2px solid rgba(74,222,128,0.3)', borderTopColor: '#4ade80', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
-                Confirm Complete
-              </button>
-            </>
-          ) : (
-            <>
-              <button onClick={() => { setShowRejectInput(false); setRejectReason(''); }} disabled={!!acting} style={{ padding: '8px 18px', borderRadius: 6, border: '1px solid var(--col-border)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.82rem', cursor: 'pointer', fontWeight: 600 }}>Back</button>
-              <button onClick={handleReject} disabled={!!acting} style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: 'rgba(248,113,113,0.15)', color: '#f87171', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}>
-                {acting === 'reject' && <div style={{ width: 12, height: 12, border: '2px solid rgba(248,113,113,0.3)', borderTopColor: '#f87171', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
-                Confirm Rejection
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function ReporterCleanupPage() {
@@ -545,9 +791,7 @@ export default function ReporterCleanupPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [reviewTask, setReviewTask] = useState<CleanupTask | null>(null);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<{ images: string[]; idx: number; title: string } | null>(null);
+  const [detailTask, setDetailTask] = useState<CleanupTask | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -572,20 +816,10 @@ export default function ReporterCleanupPage() {
     total:           tasks.length,
   };
 
-  async function handleCancel(task: CleanupTask) {
-    if (!confirm(`Cancel "${task.title}"? This cannot be undone.`)) return;
-    setCancellingId(task.id);
-    try {
-      const csrf = getCsrfToken();
-      const res = await fetch(`/api/cleanup/${task.id}/cancel`, {
-        method: 'PUT', credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-      });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'Failed'); }
-      setTasks(prev => prev.map(t => t.id === task.id ? { ...t, status: 'cancelled' } : t));
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Failed to cancel');
-    } finally { setCancellingId(null); }
+  function handleTaskUpdated(updated: CleanupTask) {
+    setTasks(prev => prev.map(t => t.id === updated.id ? updated : t));
+    // Keep the detail modal open with the updated task
+    setDetailTask(updated);
   }
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -598,7 +832,7 @@ export default function ReporterCleanupPage() {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 12 }}>
         <div>
           <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>Cleanup Tasks</h1>
-          <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>Create cleanup tasks for users to complete — review their proof photos and confirm</p>
+          <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>Create cleanup tasks for users to complete — click any task to view details or review proof</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
           <button onClick={load} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid var(--col-border)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -692,35 +926,40 @@ export default function ReporterCleanupPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20, alignItems: 'start' }}>
           {displayed.map(task => {
             const isReviewable = task.status === 'proof_submitted';
-            const isCancellable = task.status === 'open';
-            const isCancelling = cancellingId === task.id;
             const locationLabel = task.address || task.location_name;
             const firstGarbagePhoto = task.garbage_photo_urls?.[0];
 
             return (
               <div
                 key={task.id}
-                onClick={() => isReviewable && setReviewTask(task)}
+                onClick={() => setDetailTask(task)}
                 style={{
-                  background: 'var(--col-card)', border: `1px solid ${isReviewable ? 'rgba(251,191,36,0.3)' : 'var(--col-border)'}`,
-                  borderRadius: 10, overflow: 'hidden', cursor: isReviewable ? 'pointer' : 'default',
-                  transition: 'border-color 0.15s', opacity: task.status === 'cancelled' ? 0.55 : 1,
-                  display: 'flex', flexDirection: 'column', minHeight: 320,
+                  background: 'var(--col-card)',
+                  border: `1px solid ${isReviewable ? 'rgba(251,191,36,0.3)' : 'var(--col-border)'}`,
+                  borderRadius: 10, overflow: 'hidden', cursor: 'pointer',
+                  transition: 'border-color 0.15s, transform 0.1s, box-shadow 0.15s',
+                  opacity: task.status === 'cancelled' ? 0.55 : 1,
+                  display: 'flex', flexDirection: 'column', minHeight: 280,
+                }}
+                onMouseEnter={e => {
+                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.55)' : 'rgba(200,169,110,0.35)';
+                  (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)';
+                  (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 20px rgba(0,0,0,0.15)';
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.3)' : 'var(--col-border)';
+                  (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)';
+                  (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
                 }}
               >
                 {/* Garbage site photo banner */}
                 {firstGarbagePhoto && (
-                  <div
-                    onClick={e => { e.stopPropagation(); const imgs = (task.garbage_photo_urls ?? []).filter(Boolean); setViewer({ images: imgs, idx: 0, title: task.title }); }}
-                    style={{ width: '100%', height: 180, overflow: 'hidden', position: 'relative', flexShrink: 0, cursor: 'zoom-in' }}
-                  >
+                  <div style={{ width: '100%', height: 160, overflow: 'hidden', position: 'relative', flexShrink: 0 }}>
                     <img
                       src={firstGarbagePhoto}
                       alt="Garbage site"
                       onError={e => { (e.target as HTMLImageElement).parentElement!.style.display = 'none'; }}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'transform 0.2s' }}
-                      onMouseEnter={e => { (e.target as HTMLImageElement).style.transform = 'scale(1.03)'; }}
-                      onMouseLeave={e => { (e.target as HTMLImageElement).style.transform = 'scale(1)'; }}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
                     {(task.garbage_photo_urls?.length ?? 0) > 1 && (
                       <div style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(0,0,0,0.65)', color: '#fff', fontSize: '0.65rem', fontWeight: 700, padding: '3px 9px', borderRadius: 20, display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -731,7 +970,7 @@ export default function ReporterCleanupPage() {
                   </div>
                 )}
 
-                <div style={{ padding: '16px 18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ padding: '14px 16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
                   {/* Top row */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -745,68 +984,46 @@ export default function ReporterCleanupPage() {
                   <div style={{ marginBottom: 8 }}>
                     <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--col-text)', marginBottom: 3 }}>{task.title}</div>
                     {locationLabel && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.75rem', color: 'var(--col-text-muted)', marginBottom: 2 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.73rem', color: 'var(--col-text-muted)' }}>
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" /></svg>
                         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{locationLabel}</span>
-                        {task.latitude && task.longitude && (
-                          <a
-                            href={`https://www.google.com/maps?q=${task.latitude},${task.longitude}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            style={{ color: '#60a5fa', textDecoration: 'none', fontSize: '0.68rem', flexShrink: 0 }}
-                          >
-                            map ↗
-                          </a>
-                        )}
                       </div>
                     )}
-                    {task.description && <div style={{ fontSize: '0.77rem', color: 'var(--col-text-muted)', marginTop: 4, lineHeight: 1.5 }}>{task.description}</div>}
+                    {task.description && (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)', marginTop: 5, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {task.description}
+                      </div>
+                    )}
                   </div>
 
                   {/* Proof submitted info */}
                   {task.status === 'proof_submitted' && task.submitter_name && (
-                    <div style={{ padding: '8px 12px', background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderRadius: 6, marginBottom: 10, fontSize: '0.78rem', color: '#fbbf24' }}>
-                      <strong>{task.submitter_name}</strong> submitted proof {timeAgo(task.submitted_at)} — <strong>tap to review</strong>
+                    <div style={{ padding: '7px 10px', background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderRadius: 6, marginTop: 'auto', fontSize: '0.75rem', color: '#fbbf24' }}>
+                      <strong>{task.submitter_name}</strong> submitted proof — <strong>click to review</strong>
                     </div>
                   )}
 
                   {/* Completed info */}
                   {task.status === 'completed' && task.submitter_name && (
-                    <div style={{ padding: '8px 12px', background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 6, marginBottom: 10, fontSize: '0.78rem', color: '#4ade80' }}>
-                      ✓ Completed by <strong>{task.submitter_name}</strong> · confirmed {fmtDate(task.confirmed_at)}
+                    <div style={{ padding: '7px 10px', background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 6, marginTop: 'auto', fontSize: '0.75rem', color: '#4ade80' }}>
+                      ✓ Completed by <strong>{task.submitter_name}</strong>
                     </div>
                   )}
 
                   {/* Rejected reason */}
                   {task.status === 'open' && task.rejected_reason && (
-                    <div style={{ padding: '8px 12px', background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.2)', borderRadius: 6, marginBottom: 10, fontSize: '0.75rem', color: '#f87171' }}>
-                      Previous submission rejected: {task.rejected_reason} — task is open again
+                    <div style={{ padding: '7px 10px', background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.2)', borderRadius: 6, marginTop: 'auto', fontSize: '0.73rem', color: '#f87171' }}>
+                      Proof rejected — task is open again
                     </div>
                   )}
 
-                  {/* Actions */}
-                  {(isReviewable || isCancellable) && (
-                    <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--col-border)' }}>
-                      {isReviewable && (
-                        <button
-                          onClick={e => { e.stopPropagation(); setReviewTask(task); }}
-                          style={{ padding: '6px 16px', borderRadius: 6, border: 'none', background: 'rgba(251,191,36,0.15)', color: '#fbbf24', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          Review Proof →
-                        </button>
-                      )}
-                      {isCancellable && (
-                        <button
-                          onClick={e => { e.stopPropagation(); handleCancel(task); }}
-                          disabled={isCancelling}
-                          style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid rgba(148,163,184,0.3)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.75rem', cursor: 'pointer', marginLeft: 'auto' }}
-                        >
-                          {isCancelling ? 'Cancelling…' : 'Cancel Task'}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {/* Click hint */}
+                  <div style={{ marginTop: 'auto', paddingTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--col-text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                      View details
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><polyline points="9 18 15 12 9 6" /></svg>
+                    </span>
+                  </div>
                 </div>
               </div>
             );
@@ -821,21 +1038,11 @@ export default function ReporterCleanupPage() {
           onCreated={() => { setShowCreate(false); load(); }}
         />
       )}
-      {reviewTask && (
-        <ProofModal
-          task={reviewTask}
-          onClose={() => setReviewTask(null)}
-          onAction={() => { setReviewTask(null); load(); }}
-        />
-      )}
-      {viewer && (
-        <ImageViewer
-          images={viewer.images}
-          index={viewer.idx}
-          title={viewer.title}
-          onClose={() => setViewer(null)}
-          onPrev={() => setViewer(v => v && { ...v, idx: Math.max(0, v.idx - 1) })}
-          onNext={() => setViewer(v => v && { ...v, idx: Math.min(v.images.length - 1, v.idx + 1) })}
+      {detailTask && (
+        <TaskDetailModal
+          task={detailTask}
+          onClose={() => setDetailTask(null)}
+          onUpdated={handleTaskUpdated}
         />
       )}
     </div>

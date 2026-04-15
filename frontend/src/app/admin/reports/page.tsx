@@ -209,14 +209,24 @@ function DetailModal({ report, section, actionLoading, onClose, onApprove, onOpe
           {/* Scrollable body */}
           <div className={styles.modalBody} style={{ overflowY: 'auto', flex: 1 }}>
 
-            {/* Image */}
-            {(report.thumbnail_url || report.media_url) && (
+            {/* Media — video player or image */}
+            {report.media_type === 'video' && report.media_url ? (
+              <div style={{ marginBottom: 16, borderRadius: 8, overflow: 'hidden', background: '#000', position: 'relative' }}>
+                <video
+                  src={report.media_url}
+                  poster={report.thumbnail_url || undefined}
+                  controls
+                  preload="metadata"
+                  style={{ width: '100%', maxHeight: 280, display: 'block', borderRadius: 8 }}
+                />
+              </div>
+            ) : (report.thumbnail_url || report.media_url) ? (
               <img
                 src={report.thumbnail_url || report.media_url || ''}
                 alt="Report"
                 style={{ width: '100%', height: 210, objectFit: 'cover', borderRadius: 8, marginBottom: 16, display: 'block' }}
               />
-            )}
+            ) : null}
 
             {/* Map iframe via OpenStreetMap */}
             {hasCoords && (
@@ -248,6 +258,11 @@ function DetailModal({ report, section, actionLoading, onClose, onApprove, onOpe
                 report.estimated_waste_kg != null
                   ? `${report.estimated_waste_kg} kg`
                   : <span style={{ color: 'var(--col-text-muted)', fontStyle: 'italic', fontSize: '0.75rem' }}>Not computed</span>
+              } />
+              <Row label="Media Type" value={
+                report.media_type === 'video'
+                  ? <Pill label="Video" color="#818cf8" />
+                  : <Pill label="Image" color="#38bdf8" />
               } />
               <Row label="Source" value={
                 report.source_type
@@ -394,7 +409,7 @@ function ReportTable({
     <table className={styles.table}>
       <thead>
         <tr>
-          <th>Image</th>
+          <th>Media</th>
           <th>Location</th>
           <th>Class</th>
           <th>Severity</th>
@@ -407,10 +422,31 @@ function ReportTable({
         {reports.map(r => (
           <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => onSelect(r)}>
             <td onClick={e => e.stopPropagation()}>
-              {r.thumbnail_url || r.media_url
-                ? <img src={r.thumbnail_url || r.media_url || ''} alt="" className={styles.thumbnail} onClick={() => onSelect(r)} style={{ cursor: 'pointer' }} />
-                : <div className={styles.thumbnail} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', color: 'var(--col-text-dim)' }}>N/A</div>
-              }
+              {r.thumbnail_url || r.media_url ? (
+                <div
+                  className={styles.thumbnail}
+                  onClick={() => onSelect(r)}
+                  style={{ cursor: 'pointer', position: 'relative', overflow: 'hidden', padding: 0 }}
+                >
+                  <img
+                    src={r.thumbnail_url || r.media_url || ''}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                  {r.media_type === 'video' && (
+                    <div style={{
+                      position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      background: 'rgba(0,0,0,0.35)',
+                    }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="white" stroke="none">
+                        <polygon points="5,3 19,12 5,21" />
+                      </svg>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className={styles.thumbnail} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', color: 'var(--col-text-dim)' }}>N/A</div>
+              )}
             </td>
             <td style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
               {r.address || (r.latitude && r.longitude ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}` : '—')}

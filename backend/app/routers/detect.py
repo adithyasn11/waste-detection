@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
+import asyncio
 import os
 import uuid
 import logging
@@ -62,8 +63,11 @@ async def detect_image(
         raise HTTPException(status_code=500, detail="Failed to save image for processing")
 
     # ── Run AI inference ──────────────────────────────────────────────────────
+    # yolo_service.detect() is a blocking CPU call (~2-3s). Run it in a thread
+    # pool so it doesn't stall the uvicorn event loop and drop the proxy connection.
     try:
-        detections = yolo_service.detect(local_path)
+        loop = asyncio.get_event_loop()
+        detections = await loop.run_in_executor(None, yolo_service.detect, local_path)
     except Exception as e:
         _remove(local_path)
         raise HTTPException(status_code=500, detail=f"Inference failed: {str(e)}")

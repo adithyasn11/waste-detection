@@ -25,15 +25,17 @@ def _get_reports_for_admin(severity: str | None = None, limit: int = 500) -> lis
 
 
 def _get_reports_for_reporter(user_id: str, severity: str | None = None, limit: int = 500) -> list[dict]:
-    """Fetch reporter's own reports (any status) + all approved reports."""
+    """Fetch only approved reports for hotspot clustering.
+    Hotspots represent community-level verified pollution data, not individual pending reports.
+    """
     q = (
-        supabase.table("reports")
+        supabase_admin.table("reports")
         .select(
             "id, latitude, longitude, address, city, state, country, "
             "severity, image_url, status, created_at, reporter_id, "
             "detections(class_name, confidence)"
         )
-        .or_(f"status.eq.approved,reporter_id.eq.{user_id}")
+        .eq("status", "approved")
         .order("created_at", desc=True)
     )
     if severity:
@@ -76,23 +78,25 @@ async def hotspot_summary(
                 "class_breakdown": class_breakdown,
             }
         else:
+            # Reporters see summary over all approved reports (same community data as hotspot list)
             res = (
-                supabase.table("reports")
+                supabase_admin.table("reports")
                 .select("id, severity, status")
-                .or_(f"status.eq.approved,reporter_id.eq.{user['id']}")
+                .eq("status", "approved")
                 .execute()
             )
             reports = res.data or []
-            total = len(reports)
+            total_approved = len(reports)
             critical = sum(1 for r in reports if r.get("severity") == "critical")
             high = sum(1 for r in reports if r.get("severity") == "high")
+            class_breakdown = _get_class_breakdown_for_admin()
             return {
-                "total_reports": total,
-                "all_reports": total,
+                "total_reports": total_approved,
+                "all_reports": total_approved,
                 "pending_count": 0,
                 "critical_count": critical,
                 "high_count": high,
-                "class_breakdown": {},
+                "class_breakdown": class_breakdown,
             }
 
     except Exception as e:
@@ -249,8 +253,12 @@ def _cluster_into_hotspots(reports: list[dict]) -> list[dict]:
         "plastic_bottle": "Plastic Bottle",
     }
 
+    MIN_REPORTS = 3  # A cell needs at least this many reports to be a hotspot
+
     hotspots = []
     for _cell_key, cell_reports in cells.items():
+        if len(cell_reports) < MIN_REPORTS:
+            continue
         avg_lat = sum(float(r["latitude"]) for r in cell_reports) / len(cell_reports)
         avg_lng = sum(float(r["longitude"]) for r in cell_reports) / len(cell_reports)
 

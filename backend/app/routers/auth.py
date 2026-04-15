@@ -12,8 +12,53 @@ import logging
 import re
 import os
 import secrets
+import jwt as pyjwt
 
 logger = logging.getLogger(__name__)
+
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
+
+
+def _decode_jwt_local(token: str) -> dict:
+    """
+    Verify and decode a Supabase JWT locally using the JWT secret.
+    Returns the payload dict with keys: sub (user id), email, exp, etc.
+    Raises HTTPException 401 if invalid/expired.
+    """
+    if not SUPABASE_JWT_SECRET:
+        raise RuntimeError("SUPABASE_JWT_SECRET not set — cannot verify token locally")
+    try:
+        payload = pyjwt.decode(
+            token,
+            SUPABASE_JWT_SECRET,
+            algorithms=["HS256"],
+            options={"verify_aud": False},
+        )
+        return payload
+    except pyjwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except pyjwt.InvalidTokenError as e:
+        raise HTTPException(status_code=401, detail=f"Invalid token: {e}")
+
+
+def _get_user_id_email_from_token(token: str) -> tuple[str, str]:
+    """
+    Extract user id (sub) and email from token without a network call.
+    Falls back to supabase.auth.get_user() if JWT secret is not configured.
+    """
+    if SUPABASE_JWT_SECRET:
+        payload = _decode_jwt_local(token)
+        user_id = payload.get("sub")
+        email = payload.get("email", "")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token: missing sub")
+        return user_id, email
+    else:
+        # Fallback: network call (requires internet connectivity to Supabase)
+        user_resp = supabase.auth.get_user(token)
+        if not user_resp or not user_resp.user:
+            raise HTTPException(status_code=401, detail="Invalid auth token")
+        return user_resp.user.id, user_resp.user.email or ""
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 _security = HTTPBearer(auto_error=False)  # auto_error=False to allow cookie fallback
@@ -123,10 +168,28 @@ def set_csrf_cookie(response: Response):
         value=csrf_token,
         httponly=False,  # Must be readable by JavaScript
         secure=COOKIE_SECURE,
-        samesite="strict",  # Stricter than auth cookies for CSRF protection
-        max_age=3600,  # 1 hour
+        samesite="lax",   # lax so the cookie survives OAuth redirects and page navigations
+        max_age=86400,     # 24 hours — longer than access token so it stays fresh
         path="/"
     )
+
+
+@router.get("/csrf")
+async def refresh_csrf(
+    response: Response,
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(_security),
+):
+    """
+    Issue (or re-issue) a CSRF cookie for the authenticated user.
+    Frontend calls this on page mount to ensure the CSRF token is always fresh,
+    handling the case where the 1-hour CSRF cookie has expired while the session
+    is still alive (access token gets refreshed, CSRF does not).
+    """
+    # Verify the user is authenticated before issuing a CSRF token
+    await verify_jwt_token(request, credentials)
+    set_csrf_cookie(response)
+    return {"status": "ok"}
 
 # Rate limiter - will use the one attached to app.state
 limiter = Limiter(key_func=get_remote_address)
@@ -182,23 +245,20 @@ async def _get_verified_user(
 ) -> dict:
     """Internal dependency — validates JWT and returns {id, email, role}."""
     token = _extract_token_from_request(request, credentials)
-    
+
     try:
-        user_resp = supabase.auth.get_user(token)
-        if not user_resp or not user_resp.user:
-            raise HTTPException(status_code=401, detail="Invalid auth token")
-        auth_user = user_resp.user
+        user_id, email = _get_user_id_email_from_token(token)
 
         # Try to fetch user row, but handle case where it doesn't exist yet
         try:
-            row_resp = supabase_admin.table("users").select("role, is_suspended").eq("id", auth_user.id).execute()
+            row_resp = supabase_admin.table("users").select("role, is_suspended").eq("id", user_id).execute()
             row = row_resp.data[0] if row_resp.data and len(row_resp.data) > 0 else {}
         except Exception:
             # If user row doesn't exist, create it with defaults
             try:
                 supabase_admin.table("users").insert({
-                    "id": auth_user.id,
-                    "email": auth_user.email,
+                    "id": user_id,
+                    "email": email,
                     "role": "user",
                     "is_suspended": False,
                     "trust_tier": "bronze",
@@ -212,7 +272,7 @@ async def _get_verified_user(
         if row.get("is_suspended"):
             raise HTTPException(status_code=403, detail="Account suspended")
 
-        return {"id": auth_user.id, "email": auth_user.email, "role": row.get("role", "user")}
+        return {"id": user_id, "email": email, "role": row.get("role", "user")}
     except HTTPException:
         raise
     except Exception as e:
@@ -578,13 +638,10 @@ async def google_provision(request: Request, response: Response, body: GooglePro
     if not supabase:
         raise HTTPException(status_code=500, detail="Database not configured")
 
-    # Verify the token is legitimate
+    # Verify the token is legitimate (local decode, no network call)
     try:
-        user_resp = supabase.auth.get_user(body.access_token)
-        if not user_resp or not user_resp.user:
-            raise HTTPException(status_code=401, detail="Invalid access token")
-        auth_user = user_resp.user
-        if auth_user.id != body.user_id:
+        token_user_id, _ = _get_user_id_email_from_token(body.access_token)
+        if token_user_id != body.user_id:
             raise HTTPException(status_code=401, detail="Token/user mismatch")
     except HTTPException:
         raise

@@ -24,8 +24,8 @@ ALLOWED_VIDEO_TYPES = {
 @router.post("/", dependencies=[Depends(validate_csrf)], include_in_schema=False)
 async def detect_video(
     file: UploadFile = File(...),
-    max_frames: int = Form(default=20),
-    interval_sec: float = Form(default=1.0),
+    max_frames: int = Form(default=6),
+    interval_sec: float = Form(default=2.0),
     user=Depends(require_role("reporter", "admin")),
 ):
     """
@@ -61,8 +61,8 @@ async def detect_video(
     try:
         frame_paths = extract_frames(
             video_path,
-            max_frames=min(max_frames, 30),
-            interval_sec=max(interval_sec, 0.5),
+            max_frames=min(max_frames, 8),  # hard cap at 8 frames to keep inference under 60s
+            interval_sec=max(interval_sec, 1.0),
         )
     except Exception as e:
         _cleanup_all([video_path])
