@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from typing import List, Literal, Optional
 import logging
 from app.supabase_client import supabase, supabase_admin
-from app.models.schemas import ReportCreateSchema
+from app.models.schemas import ReportCreateSchema, UserReportCreateSchema
 from app.middleware.auth import get_current_user, validate_csrf, require_role
 from app.services import geocode_service
 from app.services.trust_service import award_points
@@ -187,7 +187,7 @@ async def get_report(report_id: str):
 # ── Reporter's own reports ────────────────────────────────────────────────────
 
 @router.get("/my/list")
-async def my_reports(user=Depends(require_role("reporter", "admin")), limit: int = 20, offset: int = 0):
+async def my_reports(user=Depends(require_role("user", "reporter", "admin")), limit: int = 20, offset: int = 0):
     """
     Returns all reports submitted by the authenticated reporter.
     """
@@ -215,7 +215,7 @@ async def my_reports(user=Depends(require_role("reporter", "admin")), limit: int
 
 
 @router.get("/my/{report_id}")
-async def get_my_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
+async def get_my_report(report_id: str, user=Depends(require_role("user", "reporter", "admin"))):
     """
     Returns a single report owned by the authenticated user (including detections).
     """
@@ -245,7 +245,7 @@ class ReportUpdateSchema(BaseModel):
 
 
 @router.put("/my/{report_id}", dependencies=[Depends(validate_csrf)])
-async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Depends(require_role("reporter", "admin"))):
+async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Depends(require_role("user", "reporter", "admin"))):
     """
     Update description/severity/tags of a report owned by the authenticated user.
     Only allowed if the report is still in 'pending' status.
@@ -277,7 +277,7 @@ async def update_my_report(report_id: str, updates: ReportUpdateSchema, user=Dep
 
 
 @router.delete("/my/{report_id}", dependencies=[Depends(validate_csrf)])
-async def delete_my_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
+async def delete_my_report(report_id: str, user=Depends(require_role("user", "reporter", "admin"))):
     """
     Delete a pending report owned by the authenticated user.
     """
@@ -302,3 +302,101 @@ async def delete_my_report(report_id: str, user=Depends(require_role("reporter",
         return {"status": "deleted", "report_id": report_id}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── User Submit (pending — requires admin approval to appear on map) ──────────
+
+@router.post("/user-submit", dependencies=[Depends(validate_csrf)])
+async def user_submit_report(report: UserReportCreateSchema, user=Depends(require_role("user", "reporter", "admin"))):
+    """
+    Submit a report from the user AI-detect flow.
+    Status is always 'pending' — an admin must approve before the report
+    appears on the public map.  No map_pin is created at submission time.
+    """
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database connection not configured")
+
+    # Reverse-geocode if we have real coordinates
+    address = report.address
+    if not address and report.latitude and report.longitude:
+        try:
+            address = await geocode_service.reverse_geocode(report.latitude, report.longitude)
+        except Exception:
+            address = f"Lat {report.latitude:.4f}, Lng {report.longitude:.4f}"
+
+    # Estimate waste
+    WASTE_KG_PER_OBJECT: dict = {
+        "plastic_bottle": 0.025,
+        "plastic_bag": 0.008,
+        "glass_bottle": 0.35,
+        "can": 0.015,
+        "cardboard": 0.20,
+        "paper": 0.05,
+        "styrofoam": 0.03,
+        "tyre": 4.5,
+        "battery": 0.20,
+        "e_waste": 0.50,
+        "general_waste": 0.15,
+    }
+
+    def _estimate_waste(detections_list) -> float:
+        total = 0.0
+        for d in detections_list:
+            cls = d.class_name.lower()
+            total += WASTE_KG_PER_OBJECT.get(cls, WASTE_KG_PER_OBJECT["general_waste"])
+        return round(total, 3)
+
+    estimated_waste = _estimate_waste(report.detections) if report.detections else None
+
+    report_data = {
+        "reporter_id": user["id"],
+        "image_url": report.media_url,
+        "media_type": report.media_type,
+        "latitude": report.latitude,
+        "longitude": report.longitude,
+        "address": address,
+        "description": report.description or "Waste spotted via WasteVision AI Detect.",
+        "severity": report.severity,
+        "estimated_waste_kg": estimated_waste,
+        "source_type": report.source_type or "user_submit",
+        # Pending — admin must verify before map pin is created
+        "status": "pending",
+        "detection_rating": report.detection_rating,
+        "detection_feedback": report.detection_feedback,
+    }
+
+    try:
+        res = supabase_admin.table("reports").insert(report_data).execute()
+        if not res.data:
+            raise HTTPException(status_code=500, detail="Failed to persist report into DB")
+        report_id = res.data[0]["id"]
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Save detections
+    if report.detections:
+        detections_data = [
+            {
+                "report_id": report_id,
+                "class_name": d.class_name,
+                "confidence": round(d.confidence, 6),
+                "bbox_x1": round((d.bbox_x or 0) - (d.bbox_w or 0) / 2, 6) if d.bbox_x is not None else None,
+                "bbox_y1": round((d.bbox_y or 0) - (d.bbox_h or 0) / 2, 6) if d.bbox_y is not None else None,
+                "bbox_x2": round((d.bbox_x or 0) + (d.bbox_w or 0) / 2, 6) if d.bbox_x is not None else None,
+                "bbox_y2": round((d.bbox_y or 0) + (d.bbox_h or 0) / 2, 6) if d.bbox_y is not None else None,
+            }
+            for d in report.detections
+        ]
+        try:
+            supabase_admin.table("detections").insert(detections_data).execute()
+        except Exception as det_err:
+            logger.error(f"Detection insert failed: {det_err}")
+
+    return {
+        "status": "pending",
+        "report_id": report_id,
+        "address": address,
+        "message": "Report submitted and pending admin review. It will appear on the map once verified.",
+    }

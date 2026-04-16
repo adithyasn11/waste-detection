@@ -500,7 +500,7 @@ async def my_campaigns(user=Depends(get_current_user)):
 
 @router.get("/{campaign_id}")
 async def get_campaign(campaign_id: str, user=Depends(get_current_user)):
-    """Get a single campaign with participant count."""
+    """Get a single campaign with participant count and role-based visibility."""
     _sync_status()
     try:
         resp = (
@@ -513,7 +513,24 @@ async def get_campaign(campaign_id: str, user=Depends(get_current_user)):
         )
         if not resp.data:
             raise HTTPException(status_code=404, detail="Campaign not found")
-        return _enrich(resp.data, user.id)
+        campaign = resp.data
+
+        user_info = (
+            supabase_admin
+            .table("users")
+            .select("role")
+            .eq("id", user.id)
+            .single()
+            .execute()
+        )
+        role = user_info.data.get("role", "user") if user_info.data else "user"
+        is_owner = campaign.get("created_by") == user.id
+        is_visible_to_public = campaign.get("status") in {"upcoming", "active", "completed"}
+
+        if role != "admin" and not is_owner and not is_visible_to_public:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+
+        return _enrich(campaign, user.id)
     except HTTPException:
         raise
     except Exception as e:
@@ -717,6 +734,7 @@ async def close_campaign(campaign_id: str, user=Depends(get_current_user)):
 @router.put("/{campaign_id}/approve", dependencies=[Depends(validate_csrf)])
 async def approve_campaign(campaign_id: str, user=Depends(require_role("admin"))):
     """Admin approves a pending campaign — sets it to upcoming or active based on dates."""
+    from app.services.notification_service import send_notification
     camp = supabase_admin.table("cleanup_campaigns").select("*").eq("id", campaign_id).single().execute()
     if not camp.data:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -734,13 +752,27 @@ async def approve_campaign(campaign_id: str, user=Depends(require_role("admin"))
         "approved_at": now.isoformat(),
         "rejection_reason": None,
     }).eq("id", campaign_id).execute()
+
+    creator_id = camp.data.get("created_by")
+    campaign_name = camp.data.get("name", "Your campaign")
+    if creator_id:
+        send_notification(
+            user_id=creator_id,
+            notif_type="campaign_approved",
+            title="Campaign Approved ✅",
+            message=f'Your campaign "{campaign_name}" has been approved and is now {new_status}.',
+            entity_type="campaign",
+            entity_id=campaign_id,
+        )
+
     return {"status": "ok", "campaign": resp.data[0] if resp.data else {}}
 
 
 @router.put("/{campaign_id}/reject", dependencies=[Depends(validate_csrf)])
 async def reject_campaign(campaign_id: str, body: RejectBody, user=Depends(require_role("admin"))):
     """Admin rejects a pending campaign — sets it to cancelled with a reason."""
-    camp = supabase_admin.table("cleanup_campaigns").select("id, status").eq("id", campaign_id).single().execute()
+    from app.services.notification_service import send_notification
+    camp = supabase_admin.table("cleanup_campaigns").select("id, status, name, created_by").eq("id", campaign_id).single().execute()
     if not camp.data:
         raise HTTPException(status_code=404, detail="Campaign not found")
     if camp.data["status"] != "pending_approval":
@@ -750,6 +782,20 @@ async def reject_campaign(campaign_id: str, body: RejectBody, user=Depends(requi
         "status": "cancelled",
         "rejection_reason": body.reason or "",
     }).eq("id", campaign_id).execute()
+
+    creator_id = camp.data.get("created_by")
+    campaign_name = camp.data.get("name", "Your campaign")
+    if creator_id:
+        reason_text = f" Reason: {body.reason}" if body.reason else ""
+        send_notification(
+            user_id=creator_id,
+            notif_type="campaign_rejected",
+            title="Campaign Rejected ❌",
+            message=f'Your campaign "{campaign_name}" was not approved by an admin.{reason_text}',
+            entity_type="campaign",
+            entity_id=campaign_id,
+        )
+
     return {"status": "ok", "campaign": resp.data[0] if resp.data else {}}
 
 

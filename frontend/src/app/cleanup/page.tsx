@@ -310,7 +310,7 @@ function TaskCard({
         )}
 
         {/* Map link */}
-        {task.latitude && task.longitude && (
+        {task.latitude != null && task.longitude != null && (
           <a
             href={`https://www.google.com/maps?q=${task.latitude},${task.longitude}`}
             target="_blank"

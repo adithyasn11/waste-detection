@@ -282,7 +282,7 @@ async def confirm_proof(
     try:
         task_resp = (
             supabase_admin.table("cleanup_tasks")
-            .select("id, created_by, status, submitted_by")
+            .select("id, created_by, status, submitted_by, title")
             .eq("id", task_id)
             .single()
             .execute()
@@ -310,6 +310,20 @@ async def confirm_proof(
         # Award trust points to the reporter who created and confirmed the task
         award_points(reporter["id"], "cleanup_completed")
 
+        # Notify the user who submitted the proof
+        submitter_id = task.get("submitted_by")
+        if submitter_id:
+            from app.services.notification_service import send_notification
+            task_title = task.get("title", "a cleanup task")
+            send_notification(
+                user_id=submitter_id,
+                notif_type="cleanup_proof_confirmed",
+                title="Cleanup Proof Accepted ✅",
+                message=f'Your proof submission for "{task_title}" was confirmed by the reporter. Great work!',
+                entity_type="cleanup_task",
+                entity_id=task_id,
+            )
+
         return {"status": "confirmed", "task": resp.data[0] if resp.data else {}}
     except HTTPException:
         raise
@@ -332,7 +346,7 @@ async def reject_proof(
     try:
         task_resp = (
             supabase_admin.table("cleanup_tasks")
-            .select("id, created_by, status")
+            .select("id, created_by, status, submitted_by, title")
             .eq("id", task_id)
             .single()
             .execute()
@@ -344,6 +358,9 @@ async def reject_proof(
             raise HTTPException(status_code=403, detail="Only the reporter who created this task can reject proof")
         if task["status"] != "proof_submitted":
             raise HTTPException(status_code=400, detail="Task must be in proof_submitted state to reject")
+
+        submitter_id = task.get("submitted_by")
+        task_title = task.get("title", "a cleanup task")
 
         resp = (
             supabase_admin.table("cleanup_tasks")
@@ -359,6 +376,20 @@ async def reject_proof(
             .eq("id", task_id)
             .execute()
         )
+
+        # Notify the user whose proof was rejected
+        if submitter_id:
+            from app.services.notification_service import send_notification
+            reason_text = f" Reason: {body.reason}" if body.reason else ""
+            send_notification(
+                user_id=submitter_id,
+                notif_type="cleanup_proof_rejected",
+                title="Cleanup Proof Rejected ❌",
+                message=f'Your proof for "{task_title}" was not accepted by the reporter.{reason_text} The task is now open again.',
+                entity_type="cleanup_task",
+                entity_id=task_id,
+            )
+
         return {"status": "rejected", "task": resp.data[0] if resp.data else {}}
     except HTTPException:
         raise
@@ -374,6 +405,7 @@ async def list_open_cleanups(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     priority: Optional[str] = Query(default=None),
+    user=Depends(get_current_user),
 ):
     """
     Public list of open cleanup tasks. Visible to logged-in users.
@@ -447,7 +479,7 @@ async def submit_proof(
     try:
         task_resp = (
             supabase_admin.table("cleanup_tasks")
-            .select("id, status, created_by")
+            .select("id, status, created_by, title")
             .eq("id", task_id)
             .single()
             .execute()
@@ -497,6 +529,21 @@ async def submit_proof(
             .eq("id", task_id)
             .execute()
         )
+
+        # Notify the reporter who created the task
+        reporter_id = task.get("created_by")
+        if reporter_id:
+            from app.services.notification_service import send_notification
+            task_title = task.get("title", "your cleanup task")
+            send_notification(
+                user_id=reporter_id,
+                notif_type="cleanup_proof_submitted",
+                title="Cleanup Proof Submitted 📸",
+                message=f'{submitter_name} submitted proof for "{task_title}". Please review and confirm or reject.',
+                entity_type="cleanup_task",
+                entity_id=task_id,
+            )
+
         return {"status": "proof_submitted", "task": resp.data[0] if resp.data else {}}
     except HTTPException:
         raise

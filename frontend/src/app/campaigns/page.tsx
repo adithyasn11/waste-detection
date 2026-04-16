@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { getCsrfToken } from '@/lib/auth-utils';
 import ImageViewer from '@/components/ImageViewer';
@@ -245,6 +246,24 @@ function CampaignCard({
 
         {/* Actions */}
         <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--col-border)' }}>
+          <Link
+            href={`/campaigns/${campaign.id}`}
+            style={{
+              padding: '7px 12px',
+              borderRadius: 7,
+              border: '1px solid var(--col-border)',
+              background: 'transparent',
+              color: 'var(--col-text-muted)',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            View Details
+          </Link>
           {canJoin && (
             <button disabled={isLoading} onClick={() => onJoin(campaign.id)} style={{
               flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7, border: 'none',

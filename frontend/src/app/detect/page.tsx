@@ -1,28 +1,26 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect, DragEvent } from 'react';
+import { useState, useRef, useEffect, useCallback, DragEvent } from 'react';
+import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import styles from '@/app/page.module.css';
 import { getCsrfToken } from '@/lib/auth-utils';
+import styles from './detect.module.css';
 
 const API_URL = '/api';
 
 interface Detection {
   class_name: string;
   confidence: number;
+  bbox_x?: number;
+  bbox_y?: number;
+  bbox_w?: number;
+  bbox_h?: number;
 }
 
-interface DetectionResult {
-  total_objects: number;
-  detections: Detection[];
+interface DetectResult {
   image_url: string;
-  report_id: string | null;
-  pending_review: boolean;
-  summary: {
-    total_objects: number;
-    primary_class: string | null;
-    avg_confidence: number;
-  };
+  summary: { total_objects: number; primary_class: string | null; avg_confidence: number };
+  detections: Detection[];
 }
 
 const CLASS_META: Record<string, { color: string; label: string }> = {
@@ -31,47 +29,60 @@ const CLASS_META: Record<string, { color: string; label: string }> = {
   plastic_bottle: { color: '#3b82f6', label: 'Plastic Bottle' },
 };
 
-function getConfidenceLabel(conf: number) {
-  if (conf >= 0.9) return 'Very High';
-  if (conf >= 0.75) return 'High';
-  if (conf >= 0.6) return 'Moderate';
+const SEVERITY_COLOR: Record<string, string> = {
+  low: '#4ade80', medium: '#fbbf24', high: '#fb923c', critical: '#f87171',
+};
+const SEVERITY_BG: Record<string, string> = {
+  low: 'rgba(34,197,94,0.15)', medium: 'rgba(217,119,6,0.15)', high: 'rgba(249,115,22,0.15)', critical: 'rgba(220,38,38,0.15)',
+};
+
+function confLabel(c: number) {
+  if (c >= 0.9) return 'Very High';
+  if (c >= 0.75) return 'High';
+  if (c >= 0.6) return 'Moderate';
   return 'Low';
 }
 
-// GPS: watchPosition for maximum accuracy, stop at ≤20 m or after 15 s
-function useHighAccuracyLocation() {
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [accuracy, setAccuracy] = useState<number | null>(null);
-  const [locError, setLocError] = useState('');
+function autoSeverity(total: number, conf: number): string {
+  if (total === 0) return 'low';
+  if (total >= 10 || conf >= 0.85) return 'high';
+  if (total >= 5  || conf >= 0.65) return 'medium';
+  return 'low';
+}
+
+// ── GPS hook ──────────────────────────────────────────────────────────────────
+
+function useGPS() {
+  const [coords, setCoords]   = useState<{ lat: number; lng: number } | null>(null);
+  const [accuracy, setAcc]    = useState<number | null>(null);
+  const [locError, setLocErr] = useState('');
 
   useEffect(() => {
     if (!navigator.geolocation) {
-      setLocError('Geolocation not supported by your browser.');
+      setLocErr('Geolocation not supported. Report will be saved without GPS.');
       return;
     }
     let watchId: number | null = null;
     let bestAcc = Infinity;
     let settled = false;
-
     const stop = () => { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } };
     const timer = setTimeout(() => { if (!settled) { settled = true; stop(); } }, 15000);
-
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const { latitude, longitude, accuracy: acc } = pos.coords;
         if (acc < bestAcc) {
           bestAcc = acc;
           setCoords({ lat: latitude, lng: longitude });
-          setAccuracy(Math.round(acc));
-          setLocError('');
+          setAcc(Math.round(acc));
+          setLocErr('');
         }
         if (acc <= 20 && !settled) { settled = true; clearTimeout(timer); stop(); }
       },
       (err) => {
         clearTimeout(timer); stop();
-        setLocError(err.code === err.PERMISSION_DENIED
-          ? 'Location permission denied. Your detection will be saved without GPS coordinates.'
-          : 'Could not determine your location. Detection will be saved without GPS.');
+        setLocErr(err.code === err.PERMISSION_DENIED
+          ? 'Location permission denied. Report will be saved without GPS coordinates.'
+          : 'Could not determine your location. Report will be saved without GPS.');
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
@@ -81,6 +92,8 @@ function useHighAccuracyLocation() {
   return { coords, accuracy, locError };
 }
 
+// ── Root ──────────────────────────────────────────────────────────────────────
+
 export default function DetectPage() {
   return (
     <ProtectedRoute roles={['user', 'reporter', 'admin']}>
@@ -89,78 +102,126 @@ export default function DetectPage() {
   );
 }
 
+// ── Content ───────────────────────────────────────────────────────────────────
+
+type Step = 'upload' | 'review' | 'done';
+
 function DetectContent() {
-  const { coords, accuracy, locError } = useHighAccuracyLocation();
+  const { coords, accuracy, locError } = useGPS();
 
-  const [dragOver, setDragOver]     = useState(false);
-  const [preview, setPreview]       = useState<string | null>(null);
-  const [loading, setLoading]       = useState(false);
-  const [result, setResult]         = useState<DetectionResult | null>(null);
-  const [error, setError]           = useState<string | null>(null);
-  const [fileName, setFileName]     = useState<string | null>(null);
-  const fileRef                     = useRef<HTMLInputElement>(null);
+  // upload / detect state
+  const [dragOver, setDragOver]   = useState(false);
+  const [preview, setPreview]     = useState<string | null>(null);
+  const [file, setFile]           = useState<File | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [result, setResult]       = useState<DetectResult | null>(null);
+  const [detError, setDetError]   = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const processFile = useCallback((file: File) => {
-    if (!file.type.startsWith('image/')) {
-      setError('Please upload a valid image file (JPG, PNG, WEBP).');
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('File too large. Maximum size is 20 MB.');
-      return;
-    }
-    setError(null);
-    setResult(null);
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (e) => setPreview(e.target?.result as string);
-    reader.readAsDataURL(file);
-    uploadAndDetect(file);
+  // review form state
+  const [severity, setSeverity]                     = useState('medium');
+  const [description, setDescription]               = useState('');
+  const [detectionRating, setDetectionRating]       = useState(0);
+  const [hoveredStar, setHoveredStar]               = useState(0);
+  const [detectionFeedback, setDetectionFeedback]   = useState('');
+
+  // submit state
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [reportId, setReportId] = useState<string | null>(null);
+
+  const [step, setStep] = useState<Step>('upload');
+
+  // Cleanup preview URL
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const processFile = useCallback((f: File) => {
+    if (!f.type.startsWith('image/')) { setDetError('Please upload a valid image file (JPG, PNG, WEBP).'); return; }
+    if (f.size > 20 * 1024 * 1024)    { setDetError('File too large. Maximum size is 20 MB.'); return; }
+    setDetError(null); setResult(null);
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+    setStep('upload');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coords]);
+  }, []);
 
-  const uploadAndDetect = async (file: File) => {
-    setLoading(true);
-    const formData = new FormData();
-    formData.append('file', file);
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault(); setDragOver(false);
+    if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+  };
 
-    // Build headers — pass GPS so backend can geocode and store
-    const headers: Record<string, string> = {
-      'X-CSRF-Token': getCsrfToken() || '',
-    };
-    if (coords) {
-      headers['X-User-Latitude']  = String(coords.lat);
-      headers['X-User-Longitude'] = String(coords.lng);
-    }
-
+  const handleDetect = async () => {
+    if (!file) return;
+    setDetecting(true); setDetError(null);
+    const fd = new FormData();
+    fd.append('file', file);
     try {
       const res = await fetch(`${API_URL}/detect/`, {
         method: 'POST',
-        headers,
+        headers: { 'X-CSRF-Token': getCsrfToken() || '' },
         credentials: 'include',
-        body: formData,
+        body: fd,
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Server error ${res.status}`);
-      }
-      const data: DetectionResult = await res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Detection failed');
       setResult(data);
+      // Pre-fill severity from AI results
+      setSeverity(autoSeverity(data.summary.total_objects, data.summary.avg_confidence));
+      setStep('review');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Detection failed. Is the backend running?');
+      setDetError(err instanceof Error ? err.message : 'Detection failed');
     } finally {
-      setLoading(false);
+      setDetecting(false);
     }
   };
 
-  const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragOver(false);
-    if (e.dataTransfer.files.length > 0) processFile(e.dataTransfer.files[0]);
+  const handleSubmit = async () => {
+    if (!result || !file) return;
+    if (detectionRating < 1) { setSubmitError('Please rate the AI detection (1–5 stars) before submitting.'); return; }
+    setSubmitting(true); setSubmitError('');
+
+    const body: Record<string, unknown> = {
+      media_url:          result.image_url,
+      media_type:         'image',
+      original_filename:  file.name,
+      file_size_bytes:    file.size,
+      description:        description || 'Waste spotted via WasteVision AI Detect.',
+      severity,
+      total_objects:      result.summary.total_objects,
+      primary_class:      result.summary.primary_class,
+      avg_confidence:     result.summary.avg_confidence,
+      detections:         result.detections,
+      detection_rating:   detectionRating,
+      detection_feedback: detectionFeedback || null,
+      source_type:        'user_submit',
+    };
+    if (coords) { body.latitude = coords.lat; body.longitude = coords.lng; }
+
+    try {
+      const res = await fetch(`${API_URL}/reports/user-submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() || '' },
+        credentials: 'include',
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Submit failed');
+      setReportId(data.report_id);
+      setStep('done');
+    } catch (err: unknown) {
+      setSubmitError(err instanceof Error ? err.message : 'Submit failed');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const reset = () => {
-    setPreview(null); setResult(null); setError(null); setFileName(null);
+    if (preview) URL.revokeObjectURL(preview);
+    setPreview(null); setFile(null); setResult(null); setDetError(null);
+    setDescription(''); setSeverity('medium'); setDetectionRating(0);
+    setHoveredStar(0); setDetectionFeedback('');
+    setSubmitError(''); setReportId(null); setStep('upload');
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -169,274 +230,402 @@ function DetectContent() {
     return acc;
   }, {});
 
+  const stepIdx = step === 'upload' ? 0 : step === 'review' ? 1 : 2;
+
   return (
     <div className={styles.page}>
-      {/* ── Hero ── */}
+
+      {/* Hero */}
       <section className={styles.hero}>
         <div className={styles.heroGlow} />
         <div className={styles.heroBadge}>
           <span className={styles.heroBadgeDot} />
-          Powered by YOLOv8m · 155M weights · 3-class detection
+          Powered by YOLOv8m · 3-class detection
         </div>
         <h1 className={styles.heroTitle}>
           AI Waste<span className={styles.heroTitleAccent}> Detection</span>
         </h1>
         <p className={styles.heroSub}>
-          Upload a photo and our model will identify waste objects instantly.
-          Detected waste is automatically submitted for admin review and added to the community map.
+          Upload a photo, our model identifies waste instantly. Review the results,
+          add details and submit — an admin will verify before it appears on the map.
         </p>
       </section>
 
-      {/* ── GPS status strip ── */}
-      <div style={{ maxWidth: 900, margin: '0 auto 18px', padding: '0 0' }}>
+      {/* GPS banner */}
+      <div className={styles.gpsBanner}>
         {locError ? (
-          <div style={banner('amber')}>
+          <div style={gpsBannerStyle('amber')}>
             <span>⚠</span>
-            <span>{locError} Your detection will still be saved — just without a precise pin on the map.</span>
+            <span>{locError}</span>
           </div>
         ) : coords ? (
-          <div style={banner('green')}>
+          <div style={gpsBannerStyle('green')}>
             <span>✓</span>
             <span>
-              Location ready — {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}
+              Location locked — {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
               {accuracy !== null && (
-                <span style={{ opacity: 0.75, marginLeft: 8 }}>
+                <span style={{ opacity: 0.7, marginLeft: 8 }}>
                   (±{accuracy} m{accuracy <= 20 ? ' · high accuracy' : ' · refining…'})
                 </span>
               )}
             </span>
           </div>
         ) : (
-          <div style={banner('muted')}>
+          <div style={gpsBannerStyle('muted')}>
             <span style={{ opacity: 0.5 }}>⏳</span>
-            <span>Acquiring your location for accurate map pinpointing…</span>
+            <span>Acquiring your location for map pinpointing…</span>
           </div>
         )}
       </div>
 
-      {/* ── Main content ── */}
-      <div className={styles.content}>
-        {/* Upload / Preview column */}
-        <div className={styles.uploadCol}>
-          {!preview ? (
-            <div
-              className={`${styles.dropzone} ${dragOver ? styles.dropzoneActive : ''}`}
-              onClick={() => fileRef.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={onDrop}
-              role="button" tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && fileRef.current?.click()}
-            >
-              <div className={styles.dropzoneInner}>
-                <div className={styles.dropIcon}>
-                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/>
-                    <circle cx="12" cy="13" r="4"/>
+      {/* Step indicator */}
+      <div className={styles.stepBar}>
+        {(['upload', 'review', 'done'] as Step[]).map((s, i) => (
+          <div key={s} className={`${styles.stepItem} ${i < stepIdx ? styles.stepDone : ''} ${i === stepIdx ? styles.stepActive : ''}`}>
+            <div className={styles.stepNum}>
+              {i < stepIdx ? (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : i + 1}
+            </div>
+            <span className={styles.stepLabel}>
+              {s === 'upload' ? 'Upload Photo' : s === 'review' ? 'Review & Rate' : 'Submitted'}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Step 1 & 2: two-column layout ── */}
+      {step !== 'done' && (
+        <div className={styles.grid}>
+
+          {/* LEFT — upload / preview */}
+          <div className={styles.leftCol}>
+            {!preview ? (
+              <div
+                className={`${styles.dropzone} ${dragOver ? styles.dropzoneActive : ''}`}
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={onDrop}
+                role="button" tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && fileRef.current?.click()}
+              >
+                <div className={styles.dropInner}>
+                  <div className={styles.dropIcon}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--col-primary)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/>
+                      <circle cx="12" cy="13" r="4"/>
+                    </svg>
+                  </div>
+                  <p className={styles.dropTitle}>Drop your photo here</p>
+                  <p className={styles.dropSub}>or click to browse files</p>
+                  <div className={styles.dropFormats}>
+                    {['JPG', 'PNG', 'JPEG', 'WEBP'].map((f) => (
+                      <span key={f} className={styles.dropFormat}>{f}</span>
+                    ))}
+                  </div>
+                  <p className={styles.dropNote}>Max 20 MB · Use real field photos for accurate results</p>
+                </div>
+                <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
+                  onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
+              </div>
+            ) : (
+              <div className={styles.previewCard}>
+                <div className={styles.previewImgWrap}>
+                  <img src={preview} alt="Uploaded" className={styles.previewImg} />
+                  {detecting && (
+                    <div className={styles.scanOverlay}>
+                      <div className={styles.scanLine} />
+                      {[
+                        { top: 8, left: 8 },
+                        { top: 8, right: 8, borderLeft: 'none', borderRight: '1.5px solid var(--col-primary)' },
+                        { bottom: 8, left: 8, borderTop: 'none', borderBottom: '1.5px solid var(--col-primary)' },
+                        { bottom: 8, right: 8, borderTop: 'none', borderLeft: 'none', borderBottom: '1.5px solid var(--col-primary)', borderRight: '1.5px solid var(--col-primary)' },
+                      ].map((s, i) => (
+                        <div key={i} className={styles.scanCorner} style={s} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className={styles.previewFooter}>
+                  <span className={styles.previewName}>{file?.name}</span>
+                  <button className={styles.changeBtn} onClick={reset}>Change</button>
+                </div>
+                {detecting && (
+                  <div className={styles.loadBar}>
+                    <div className={styles.loadBarTrack}>
+                      <div className={styles.loadBarFill} />
+                    </div>
+                    <p className={styles.loadBarText}>Running YOLOv8m inference…</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Detect button — step 1 only */}
+            {step === 'upload' && preview && !detecting && (
+              <div className={styles.detectRow}>
+                <button className={styles.btnGhost} onClick={reset}>Clear</button>
+                <button className={styles.btnPrimary} onClick={handleDetect} disabled={detecting}>
+                  Run AI Detection →
+                </button>
+              </div>
+            )}
+
+            {detError && (
+              <div className={styles.errorBox} role="alert">
+                <span>!</span> {detError}
+                <button className={styles.errorClose} onClick={() => setDetError(null)}>×</button>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT — results / review form */}
+          <div className={styles.rightCol}>
+
+            {/* Step 1 right: empty / waiting state */}
+            {step === 'upload' && !detecting && (
+              <div className={styles.emptyState}>
+                <div className={styles.emptyIcon}>
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.4 }}>
+                    <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                   </svg>
                 </div>
-                <p className={styles.dropTitle}>Drop your image here</p>
-                <p className={styles.dropSub}>or click to browse files</p>
-                <div className={styles.dropFormats}>
-                  {['JPG', 'PNG', 'JPEG', 'WEBP'].map((f) => (
-                    <span key={f} className={styles.dropFormat}>{f}</span>
+                <p className={styles.emptyTitle}>Awaiting Detection</p>
+                <p className={styles.emptyText}>
+                  Upload a photo and hit "Run AI Detection" to identify waste objects.
+                </p>
+                <div className={styles.classGrid}>
+                  {Object.entries(CLASS_META).map(([key, meta]) => (
+                    <div key={key} className={styles.classChip}>
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: meta.color, display: 'inline-block', flexShrink: 0 }} />
+                      <span>{meta.label}</span>
+                    </div>
                   ))}
                 </div>
-                <p className={styles.dropLimit}>Max 20 MB · Your photo is automatically reported for admin review</p>
               </div>
-              <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
-                onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
-            </div>
+            )}
+
+            {/* Step 1 right: spinner while detecting */}
+            {detecting && (
+              <div className={styles.spinnerState}>
+                <div className={styles.spinner} />
+                <p className={styles.spinnerText}>Analysing with YOLOv8m…</p>
+                <p className={styles.spinnerSubtext}>Non-max suppression · bbox extraction · class mapping</p>
+              </div>
+            )}
+
+            {/* Step 2 right: detection results + review form */}
+            {step === 'review' && result && (
+              <>
+                {/* Detection results card */}
+                <div className={styles.resultsCard}>
+                  <div className={`${styles.summaryBanner} ${result.summary.total_objects === 0 ? styles.summaryClean : ''}`}>
+                    <div className={styles.summaryCount}>{result.summary.total_objects}</div>
+                    <div>
+                      <div className={styles.summaryLabel}>
+                        {result.summary.total_objects === 0 ? 'No Waste Detected' : `Object${result.summary.total_objects > 1 ? 's' : ''} Detected`}
+                      </div>
+                      <div className={styles.summarySubLabel}>
+                        {result.summary.total_objects === 0
+                          ? 'Image appears clean — you can still submit for admin review'
+                          : `${Object.keys(classCounts || {}).length} class${Object.keys(classCounts || {}).length > 1 ? 'es' : ''} · avg ${Math.round(result.summary.avg_confidence * 100)}% confidence`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {result.summary.total_objects > 0 && classCounts && (
+                    <div className={styles.breakdownRow}>
+                      {Object.entries(classCounts).map(([cls, cnt]) => {
+                        const meta = CLASS_META[cls] || { color: '#1a56db', label: cls };
+                        return (
+                          <div key={cls} className={styles.pill} style={{ borderColor: meta.color + '50' }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, display: 'inline-block' }} />
+                            <span style={{ color: meta.color }}>{meta.label}</span>
+                            <span className={styles.pillCount}>{cnt}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {result.detections.length > 0 && (
+                    <div className={styles.detList}>
+                      <p className={styles.detTitle}>Detailed Results</p>
+                      {result.detections.map((det, i) => {
+                        const meta = CLASS_META[det.class_name] || { color: '#1a56db', label: det.class_name };
+                        const pct = Math.round(det.confidence * 100);
+                        return (
+                          <div key={i} className={styles.detRow} style={{ animationDelay: `${i * 55}ms` }}>
+                            <div className={styles.detLeft}>
+                              <span className={styles.detIdx}>{i + 1}</span>
+                              <span className={styles.detDot} style={{ background: meta.color }} />
+                              <div>
+                                <div className={styles.detClass}>{meta.label}</div>
+                                <div className={styles.detRaw}>{det.class_name}</div>
+                              </div>
+                            </div>
+                            <div className={styles.detRight}>
+                              <div className={styles.confBar}>
+                                <div className={styles.confFill} style={{ width: `${pct}%`, background: meta.color }} />
+                              </div>
+                              <div className={styles.confBadge} style={{ background: meta.color + '22', color: meta.color }}>
+                                {pct}% · {confLabel(det.confidence)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {result.summary.total_objects === 0 && (
+                    <p className={styles.noWasteText}>No waste objects detected. You can still submit for manual review.</p>
+                  )}
+                </div>
+
+                {/* Review form */}
+                <div className={styles.formCard}>
+                  <p className={styles.formTitle}>Complete Your Report</p>
+
+                  {/* Star rating */}
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>Detection Quality <span style={{ color: '#ef4444' }}>*</span></label>
+                    <div className={styles.ratingRow}>
+                      {[1, 2, 3, 4, 5].map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          className={styles.starBtn}
+                          onMouseEnter={() => setHoveredStar(v)}
+                          onMouseLeave={() => setHoveredStar(0)}
+                          onClick={() => setDetectionRating(v)}
+                          style={{ color: v <= (hoveredStar || detectionRating) ? '#fbbf24' : 'var(--col-text-dim)' }}
+                          aria-label={`${v} star`}
+                        >★</button>
+                      ))}
+                      <span className={styles.ratingText}>
+                        {detectionRating > 0 ? `${detectionRating}/5` : 'Required'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Severity */}
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>Severity Level</label>
+                    <div className={styles.severityGrid}>
+                      {(['low', 'medium', 'high', 'critical'] as const).map((s) => (
+                        <button
+                          key={s}
+                          className={styles.severityBtn}
+                          onClick={() => setSeverity(s)}
+                          style={{
+                            borderColor: severity === s ? SEVERITY_COLOR[s] : undefined,
+                            background:  severity === s ? SEVERITY_BG[s] : undefined,
+                            color:       severity === s ? SEVERITY_COLOR[s] : undefined,
+                          }}
+                        >{s}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Description */}
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>Description</label>
+                    <textarea
+                      className={styles.textarea}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Describe the waste area, surroundings, or anything helpful…"
+                      rows={3}
+                    />
+                  </div>
+
+                  {/* AI feedback */}
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>AI Feedback (optional)</label>
+                    <textarea
+                      className={styles.textarea}
+                      value={detectionFeedback}
+                      onChange={(e) => setDetectionFeedback(e.target.value)}
+                      placeholder="Was the detection accurate? Any missed or incorrect detections?"
+                      rows={2}
+                      maxLength={1000}
+                    />
+                  </div>
+
+                  {submitError && (
+                    <div style={{ fontSize: '0.8rem', color: '#f87171', padding: '8px 12px', background: 'rgba(220,38,38,0.08)', borderRadius: 6, border: '1px solid rgba(220,38,38,0.2)' }}>
+                      {submitError}
+                    </div>
+                  )}
+
+                  <div className={styles.actionRow}>
+                    <button className={styles.btnGhost} onClick={reset}>Start Over</button>
+                    <button
+                      className={styles.btnPrimary}
+                      onClick={handleSubmit}
+                      disabled={submitting || detectionRating < 1}
+                    >
+                      {submitting ? 'Submitting…' : 'Submit for Review →'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 3: Done ── */}
+      {step === 'done' && (
+        <div className={styles.doneWrap}>
+          <div className={styles.doneIcon}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <h2 className={styles.doneTitle}>Report Submitted</h2>
+          <p className={styles.doneDesc}>
+            Your report is <strong>pending admin review</strong>. Once approved, it will appear
+            on the community waste map for everyone to see.
+          </p>
+          {coords ? (
+            <p className={styles.doneNote}>Location recorded — your report will be pinned on the map after approval.</p>
           ) : (
-            <div className={styles.previewCard}>
-              <div className={styles.previewImgWrap}>
-                <img src={preview} alt="Uploaded" className={styles.previewImg} />
-                {loading && (
-                  <div className={styles.scanOverlay}>
-                    <div className={styles.scanLine} />
-                    {[
-                      { top: 8, left: 8 },
-                      { top: 8, right: 8, borderLeft: 'none', borderRight: '1px solid #1a56db' },
-                      { bottom: 8, left: 8, borderTop: 'none', borderBottom: '1px solid #1a56db' },
-                      { bottom: 8, right: 8, borderTop: 'none', borderLeft: 'none', borderBottom: '1px solid #1a56db', borderRight: '1px solid #1a56db' },
-                    ].map((s, i) => <div key={i} className={styles.scanCorner} style={s} />)}
-                  </div>
-                )}
-              </div>
-              <div className={styles.previewMeta}>
-                <span className={styles.previewFileName}>{fileName}</span>
-                <button className={styles.resetBtn} onClick={reset}>New Image</button>
-              </div>
-              {loading && (
-                <div className={styles.loadingBar}>
-                  <div className={styles.loadingBarFill} />
-                  <p className={styles.loadingText}>Running AI inference…</p>
-                </div>
-              )}
-            </div>
+            <p className={styles.doneNote} style={{ color: 'rgba(251,191,36,0.65)' }}>No GPS location available — report saved without map coordinates.</p>
           )}
-
-          {error && (
-            <div className={styles.errorBox} role="alert">
-              <span>!</span> {error}
-              <button className={styles.errorClose} onClick={() => setError(null)}>×</button>
-            </div>
+          {reportId && (
+            <p className={styles.doneId}>Report ID: {reportId}</p>
           )}
-
-          {/* Submitted for review banner */}
-          {result?.pending_review && (
-            <div style={{
-              padding: '14px 16px', borderRadius: 8,
-              background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
-              display: 'flex', gap: 12, alignItems: 'flex-start',
-            }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
-                background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.3)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#4ade80', marginBottom: 3 }}>
-                  Submitted for Admin Review
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'rgba(74,222,128,0.7)', lineHeight: 1.5 }}>
-                  Your detection has been saved as a pending report.
-                  {coords
-                    ? ' It has been pinned to the map at your current location.'
-                    : ' Location was unavailable — report saved without GPS coordinates.'}
-                  {' '}An admin will review it shortly.
-                </div>
-                {result.report_id && (
-                  <div style={{ marginTop: 6, fontSize: '0.7rem', color: 'rgba(74,222,128,0.5)', fontFamily: 'monospace' }}>
-                    Report ID: {result.report_id}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          <div className={styles.doneBtns}>
+            <button className={styles.btnPrimary} style={{ flex: 'none' }} onClick={reset}>
+              Submit Another
+            </button>
+            <Link href="/my-reports" className={styles.btnGhost}>
+              View My Reports
+            </Link>
+          </div>
         </div>
-
-        {/* Results column */}
-        <div className={styles.resultsCol}>
-          {!result && !loading && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
-              </div>
-              <p className={styles.emptyTitle}>Awaiting Detection</p>
-              <p className={styles.emptyText}>
-                Upload a photo to identify waste. Detected results are automatically
-                submitted as a pending report for admin review and community mapping.
-              </p>
-              <div className={styles.classGrid}>
-                {Object.entries(CLASS_META).map(([key, meta]) => (
-                  <div key={key} className={styles.classChip}>
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, display: 'inline-block' }} />
-                    <span>{meta.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {loading && (
-            <div className={styles.loadingState}>
-              <div className={styles.spinner} />
-              <p className={styles.loadingStateText}>Analyzing image with YOLOv8m…</p>
-              <p className={styles.loadingStateSub}>Non-max suppression · bbox extraction · class mapping</p>
-            </div>
-          )}
-
-          {result && !loading && (
-            <div className={styles.resultsCard}>
-              <div className={`${styles.summaryBanner} ${result.total_objects === 0 ? styles.summaryClean : ''}`}>
-                <div className={styles.summaryCount}>{result.total_objects === 0 ? '0' : result.total_objects}</div>
-                <div>
-                  <div className={styles.summaryLabel}>
-                    {result.total_objects === 0 ? 'No Waste Detected' : `Object${result.total_objects > 1 ? 's' : ''} Detected`}
-                  </div>
-                  <div className={styles.summarySubLabel}>
-                    {result.total_objects === 0
-                      ? 'Image appears clean'
-                      : `${Object.keys(classCounts || {}).length} unique categor${Object.keys(classCounts || {}).length > 1 ? 'ies' : 'y'}`}
-                  </div>
-                </div>
-              </div>
-
-              {result.total_objects > 0 && classCounts && (
-                <div className={styles.breakdownRow}>
-                  {Object.entries(classCounts).map(([cls, cnt]) => {
-                    const meta = CLASS_META[cls] || { color: '#1a56db', label: cls };
-                    return (
-                      <div key={cls} className={styles.breakdownPill} style={{ borderColor: meta.color + '50' }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, display: 'inline-block' }} />
-                        <span style={{ color: meta.color }}>{meta.label}</span>
-                        <span className={styles.breakdownCount}>{cnt}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {result.detections.length > 0 && (
-                <div className={styles.detectionList}>
-                  <p className={styles.detectionListTitle}>Detailed Results</p>
-                  {result.detections.map((det, i) => {
-                    const meta = CLASS_META[det.class_name] || { color: '#1a56db', label: det.class_name };
-                    const pct = Math.round(det.confidence * 100);
-                    return (
-                      <div key={i} className={styles.detectionItem} style={{ animationDelay: `${i * 60}ms` }}>
-                        <div className={styles.detectionLeft}>
-                          <span className={styles.detectionIndex}>{i + 1}</span>
-                          <div style={{ width: 12, height: 12, borderRadius: '50%', background: meta.color, flexShrink: 0 }} />
-                          <div>
-                            <div className={styles.detectionClass}>{meta.label}</div>
-                            <div className={styles.detectionRaw}>{det.class_name}</div>
-                          </div>
-                        </div>
-                        <div className={styles.detectionRight}>
-                          <div className={styles.confBar}>
-                            <div className={styles.confBarFill} style={{ width: `${pct}%`, background: meta.color }} />
-                          </div>
-                          <div className={styles.confBadge} style={{ background: meta.color + '22', color: meta.color }}>
-                            {pct}% · {getConfidenceLabel(det.confidence)}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {result.total_objects === 0 && (
-                <p className={styles.noWasteText}>No waste detected. The environment looks clean.</p>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function banner(variant: 'green' | 'amber' | 'muted'): React.CSSProperties {
-  const map = {
-    green: { bg: 'rgba(34,197,94,0.08)', border: 'rgba(34,197,94,0.2)', color: '#4ade80' },
-    amber: { bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.25)', color: '#fbbf24' },
+function gpsBannerStyle(variant: 'green' | 'amber' | 'muted'): React.CSSProperties {
+  const v = {
+    green: { bg: 'rgba(34,197,94,0.08)',   border: 'rgba(34,197,94,0.2)',    color: '#4ade80' },
+    amber: { bg: 'rgba(245,158,11,0.08)',  border: 'rgba(245,158,11,0.25)', color: '#fbbf24' },
     muted: { bg: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.08)', color: 'var(--col-text-muted)' },
   }[variant];
   return {
     display: 'flex', gap: 8, alignItems: 'center',
-    padding: '8px 14px', borderRadius: 6,
-    background: map.bg, border: `1px solid ${map.border}`,
-    color: map.color, fontSize: '0.78rem',
+    padding: '8px 14px', borderRadius: 8,
+    background: v.bg, border: `1px solid ${v.border}`,
+    color: v.color, fontSize: '0.78rem',
   };
 }

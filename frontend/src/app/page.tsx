@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import DarkVeil from '@/components/DarkVeil';
 import styles from './landing.module.css';
 
 const features = [
@@ -119,8 +120,16 @@ export default function LandingPage() {
 
       {/* ── 1. Full-viewport Hero ─────────────────────────────────────────── */}
       <section className={styles.heroFull}>
-        {/* Dark textured background */}
-        <div className={styles.heroBg} />
+        <div className={styles.heroBg}>
+          <DarkVeil
+            hueShift={0}
+            noiseIntensity={0}
+            scanlineIntensity={0}
+            speed={0.5}
+            scanlineFrequency={0}
+            warpAmount={0}
+          />
+        </div>
 
         {/* Left side ornament */}
         <div className={styles.sideOrnLeft}>

@@ -96,6 +96,61 @@ function ReportDetail({ reportId }: { reportId: string }) {
     <main className={styles.detailPage}>
       <Link href="/my-reports" className={styles.backLink}>← My Reports</Link>
 
+      {/* Pending notice */}
+      {report.status === 'pending' && (
+        <div style={{
+          marginBottom: 20, padding: '14px 16px', borderRadius: 8,
+          background: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.25)',
+          display: 'flex', gap: 12, alignItems: 'flex-start',
+        }}>
+          <span style={{ color: '#eab308', fontSize: '1.1rem', lineHeight: 1 }}>⏳</span>
+          <div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#eab308', marginBottom: 3 }}>
+              Pending Admin Review
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'rgba(234,179,8,0.7)', lineHeight: 1.5 }}>
+              Your report is in the review queue. Once an admin approves it, it will appear on the community map.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {report.status === 'rejected' && (
+        <div style={{
+          marginBottom: 20, padding: '14px 16px', borderRadius: 8,
+          background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)',
+          display: 'flex', gap: 12, alignItems: 'flex-start',
+        }}>
+          <span style={{ color: '#ef4444', fontSize: '1.1rem', lineHeight: 1 }}>✕</span>
+          <div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#ef4444', marginBottom: 3 }}>
+              Report Rejected
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'rgba(239,68,68,0.7)', lineHeight: 1.5 }}>
+              An admin has rejected this report. It will not appear on the map.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {report.status === 'approved' && (
+        <div style={{
+          marginBottom: 20, padding: '14px 16px', borderRadius: 8,
+          background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
+          display: 'flex', gap: 12, alignItems: 'flex-start',
+        }}>
+          <span style={{ color: '#4ade80', fontSize: '1.1rem', lineHeight: 1 }}>✓</span>
+          <div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#4ade80', marginBottom: 3 }}>
+              Approved & Live on Map
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'rgba(74,222,128,0.7)', lineHeight: 1.5 }}>
+              Your report has been verified and is now visible on the community map.
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className={styles.detailCard}>
         {report.image_url ? (
           <img src={report.image_url} alt="Report" className={styles.detailImage} />
@@ -124,13 +179,10 @@ function ReportDetail({ reportId }: { reportId: string }) {
 
       <div className={styles.section}>
         <h2 className={styles.sectionTitle}>AI Detections</h2>
-        <p style={{ color: 'var(--col-text-muted)', fontSize: '0.8rem', margin: '0 0 12px' }}>
-          Detection feedback is now collected during report submission.
-        </p>
 
         {report.detections.length === 0 ? (
           <p style={{ color: 'var(--col-text-muted)', fontSize: '0.875rem', margin: 0 }}>
-            No detections were found in this report.
+            No detections were recorded for this report.
           </p>
         ) : (
           <div className={styles.detectionList}>
@@ -156,7 +208,7 @@ function ReportDetail({ reportId }: { reportId: string }) {
 export default function MyReportDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <ProtectedRoute roles={['user', 'admin']}>
+    <ProtectedRoute roles={['user', 'reporter', 'admin']}>
       <ReportDetail reportId={id} />
     </ProtectedRoute>
   );

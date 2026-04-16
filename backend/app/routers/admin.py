@@ -287,10 +287,10 @@ async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
     """Approve a report: set status=approved, notify submitter, log action, update analytics."""
     now_iso = datetime.now(timezone.utc).isoformat()
     try:
-        # Fetch reporter_id + waste for analytics
+        # Fetch reporter_id + fields needed for analytics and map pin
         report_resp = (
             supabase_admin.table("reports")
-            .select("reporter_id, estimated_waste_kg, address, city")
+            .select("reporter_id, estimated_waste_kg, address, city, latitude, longitude, severity, image_url, source_type")
             .eq("id", report_id)
             .single()
             .execute()
@@ -302,6 +302,36 @@ async def approve_report(report_id: str, admin: dict = Depends(require_admin)):
         location = report_resp.data.get("city") or report_resp.data.get("address") or "your location"
 
         supabase_admin.table("reports").update({"status": "approved"}).eq("id", report_id).execute()
+
+        # For user-submitted reports, create map pin on approval (not at submission time)
+        lat = report_resp.data.get("latitude")
+        lng = report_resp.data.get("longitude")
+        if lat and lng:
+            try:
+                # Check if map pin already exists for this report
+                pin_check = supabase_admin.table("map_pins").select("id").eq("report_id", report_id).execute()
+                if not pin_check.data:
+                    # Derive primary_class + total_objects from detections
+                    det_resp = supabase_admin.table("detections").select("class_name").eq("report_id", report_id).execute()
+                    det_rows = det_resp.data or []
+                    total_objects = len(det_rows)
+                    if det_rows:
+                        classes = [d["class_name"] for d in det_rows]
+                        primary_class = max(set(classes), key=classes.count)
+                    else:
+                        primary_class = None
+                    supabase_admin.table("map_pins").insert({
+                        "report_id": report_id,
+                        "latitude": lat,
+                        "longitude": lng,
+                        "severity": report_resp.data.get("severity", "medium"),
+                        "primary_class": primary_class,
+                        "thumbnail_url": report_resp.data.get("image_url"),
+                        "total_objects": total_objects,
+                    }).execute()
+            except Exception as pin_err:
+                # Non-fatal — report is still approved
+                pass
 
         supabase_admin.table("report_actions").insert({
             "report_id": report_id,

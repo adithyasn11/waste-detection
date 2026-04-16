@@ -83,6 +83,14 @@ export default function Navbar() {
                   )}
                 </li>
               ))}
+              {/* My Reports — visible to plain users only (reporters have it in their block below) */}
+              {user.role === 'user' && (
+                <li>
+                  <Link href="/my-reports" className={`${styles.link} ${isActive('/my-reports') ? styles.active : ''}`}>
+                    My Reports
+                  </Link>
+                </li>
+              )}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
                   {reporterLinks.map(({ href, label }) => (
@@ -221,6 +229,11 @@ export default function Navbar() {
                   </Link>
                 )
               ))}
+              {user.role === 'user' && (
+                <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>
+                  My Reports
+                </Link>
+              )}
               {(user.role === 'reporter' || user.role === 'admin') && (
                 <>
                   {reporterLinks.map(({ href, label }) => (

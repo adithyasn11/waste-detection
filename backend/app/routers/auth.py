@@ -4,7 +4,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, field_validator
 from typing import Literal, Optional
 from app.supabase_client import supabase, supabase_admin
-from app.middleware.auth import validate_csrf
+from app.middleware.auth import validate_csrf, verify_jwt_token
 from app.services import storage_service
 from slowapi import Limiter
 from slowapi.util import get_remote_address
