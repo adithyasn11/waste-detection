@@ -100,7 +100,7 @@ try:
         """
         CREATE TABLE map_pins (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          report_id UUID REFERENCES reports(id) ON DELETE CASCADE,
+          report_id UUID UNIQUE REFERENCES reports(id) ON DELETE CASCADE,
           latitude DOUBLE PRECISION NOT NULL,
           longitude DOUBLE PRECISION NOT NULL,
           severity TEXT,
