@@ -22,4 +22,4 @@ COPY . .
 EXPOSE 8000
 
 # Download model from S3 if not present, then start server
-CMD ["sh", "-c", "python download_model.py && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1"]
+CMD ["sh", "-c", "python download_model.py && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1"]
