@@ -1,25 +1,25 @@
 FROM python:3.11-slim
 
-# System libraries required by OpenCV and PyTorch
-RUN apt-get update && apt-get install -y \
+WORKDIR /app
+
+# Install system deps first (minimal set for production)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
-    libsm6 \
-    libxrender1 \
-    libxext6 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+# Upgrade pip for faster installs
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 
-# Install Python deps first (layer cached unless requirements.txt changes)
+# Install Python deps (torch/ultralytics cached efficiently)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy all backend source
+# Copy app source
 COPY . .
 
 EXPOSE 8000
 
-# Download model from S3 if not present, then start server
+# Start with model download + uvicorn
 CMD ["sh", "-c", "python download_model.py && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1"]
