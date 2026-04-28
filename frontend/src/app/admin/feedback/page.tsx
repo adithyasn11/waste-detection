@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import styles from '../admin.module.css';
+import { fmtDateTime } from '@/lib/date-utils';
 import taskStyles from '../cleanup/cleanup.module.css';
+import PageLoader from '@/components/PageLoader';
 
 const API = '/api/admin';
 const LIMIT = 20;
@@ -47,16 +49,7 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-function fmtDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+// fmtDateTime imported from @/lib/date-utils
 
 function shortId(id: string | null | undefined, length = 8): string {
   if (!id) return '-';
@@ -263,7 +256,7 @@ export default function AdminFeedbackPage() {
       </div>
 
       {loading ? (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading feedback...</span></div>
+        <PageLoader visible={true} />
       ) : feedback.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>&#11088;</div>

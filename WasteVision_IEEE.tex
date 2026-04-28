@@ -1,0 +1,307 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{balance}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\makeatletter
+ \let\old@ps@headings\ps@headings
+ \let\old@ps@IEEEtitlepagestyle\ps@IEEEtitlepagestyle
+ \def\confheader#1{%
+ \def\ps@IEEEtitlepagestyle{%
+ \old@ps@IEEEtitlepagestyle%
+ \def\@oddhead{\strut\hfill#1\hfill\strut}%
+ \def\@evenhead{\strut\hfill#1\hfill\strut}%
+ }%
+ \ps@headings%
+ }
+ \makeatother
+
+
+
+\usepackage[pscoord]{eso-pic}
+\newcommand{\placetextbox}[3]{
+ \setbox0=\hbox{#3}
+ \AddToShipoutPictureFG*{ \put(\LenToUnit{#1\paperwidth},\LenToUnit{#2\paperheight}){\vtop{{\null}\makebox[0pt][c]{#3}}}
+ }
+ }
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+
+\begin{document}
+
+\title{WasteVision AI: A Deep Learning-Based Urban Waste Detection and Community-Driven Environmental Monitoring Platform Using YOLOv8}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+\end{@IEEEauthorhalign}
+\hfill\mbox{}\par
+\mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
+\author{
+    \IEEEauthorblockN{Adithya S Nayak}
+    \IEEEauthorblockA{\textit{Department of AI\&DS} \\
+        \textit{Nitte (Deemed to be University)}\\
+        \textit{NMAM Institute of Technology, Nitte, India}\\
+        adithyasn2487@gmail.com}
+    \and
+    \IEEEauthorblockN{Abhin Balakrishna}
+    \IEEEauthorblockA{\textit{Department of AI\&DS} \\
+        \textit{Nitte (Deemed to be University)}\\
+        \textit{NMAM Institute of Technology, Nitte, India}\\
+        abhinbk14@gmail.com}
+    \linebreakand
+    \IEEEauthorblockN{Ashmika}
+    \IEEEauthorblockA{\textit{Department of AI\&DS} \\
+        \textit{Nitte (Deemed to be University)}\\
+        \textit{NMAM Institute of Technology, Nitte, India}\\
+        ashmikajk65@gmail.com}
+    \and
+    \IEEEauthorblockN{Ashiq}
+    \IEEEauthorblockA{\textit{Department of AI\&DS} \\
+        \textit{Nitte (Deemed to be University)}\\
+        \textit{NMAM Institute of Technology, Nitte, India}\\
+        ashiqashi9483@gmail.com}
+    \linebreakand
+    \IEEEauthorblockN{Dr. Navaneeth Bhaskar}
+    \IEEEauthorblockA{\textit{Department of AI\&DS} \\
+        \textit{Nitte (Deemed to be University)}\\
+        \textit{NMAM Institute of Technology, Nitte, India}\\
+        navaneeth.bhaskar@nitte.edu.in}
+}
+\maketitle
+
+\begin{abstract}
+Improper waste disposal in urban and peri-urban environments causes severe ecological and public health hazards that manual monitoring methods cannot adequately address. This paper presents WasteVision AI, a full-stack deep learning platform for real-time waste detection, geo-tagged reporting, and community-driven cleanup coordination. The system employs a fine-tuned YOLOv8m model on a custom three-class dataset covering general waste, plastic bags, and plastic bottles, operating at a 768$\times$768 resolution with a confidence threshold of 0.45. The platform integrates a FastAPI backend, a Next.js frontend, and a Supabase PostgreSQL database with PostGIS, supporting image and video detection, geospatial hotspot mapping, severity-graded reporting, cleanup task management with proof verification, campaign coordination, and an administrator analytics dashboard. A three-tier role architecture—user, reporter, administrator—with JWT cookie authentication and CSRF protection ensures secure, accountable deployment across fifteen RESTful API modules.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Waste Detection, YOLOv8, Object Detection, Environmental Monitoring, Deep Learning, Smart City, Community Reporting, Computer Vision
+\end{IEEEkeywords}
+
+\section{INTRODUCTION}
+
+Rapid urbanization has intensified the challenge of municipal solid waste management globally. According to Guerrero et al.~\cite{b1}, solid waste management consumes 20--50\% of municipal budgets in developing cities, while inadequate disposal causes land degradation, water pollution, and vector-borne disease proliferation. Traditional monitoring approaches—scheduled inspections, complaint portals, and manual surveys—are reactive and unable to scale with urban growth. The absence of automated, continuous observation creates delays between waste occurrence and remediation, exacerbating environmental and public health outcomes.
+
+Computer vision and deep learning have transformed automated object detection over the past decade. Redmon et al.~\cite{b2} established the YOLO single-pass detection paradigm, enabling real-time inference at video frame rates. YOLOv4~\cite{b3} advanced the speed-accuracy frontier through cross-stage partial connections, mosaic augmentation, and self-adversarial training. The latest generation, YOLOv8~\cite{b4}, introduces an anchor-free detection head with direct bounding box regression, a redesigned C2f feature pyramid neck, and a task-aligned label assignment strategy, achieving state-of-the-art performance on public detection benchmarks.
+
+Prior research explored AI-based waste detection through several approaches. Adedeji and Wang~\cite{b5} achieved 87\% accuracy on the TrashNet benchmark using a ResNet-based classifier, though the approach addressed single-object classification in controlled settings. Proença and Simões~\cite{b6} introduced the TACO dataset—a large-scale litter collection from diverse real-world environments—and benchmarked Mask R-CNN for instance segmentation. Bircanoğlu et al.~\cite{b7} proposed RecycleNet, a compact DenseNet-based classifier achieving 95\% accuracy through transfer learning with a 3-million parameter design. Chen et al.~\cite{b8} presented a ShuffleNet v2-based garbage classification model incorporating a parallel mixed attention mechanism for efficient embedded deployment.
+
+Majchrowska et al.~\cite{b9} benchmarked deep learning architectures on the Detect-Waste benchmark, showing two-stage detectors achieve higher precision at the cost of inference latency—reinforcing the selection of a single-stage detector for our API context. Hannan et al.~\cite{b10} reviewed ICT-based solid waste monitoring systems and identified a persistent gap between detection alerts and coordinated remediation responses. White et al.~\cite{b11} presented WasteNet, an edge-deployable waste classifier achieving 97\% accuracy for smart bins, yet without integration into reporting, cleanup coordination, or impact analytics workflows.
+
+These limitations reveal a fundamental gap: no existing platform integrates AI detection with role-aware participatory workflows for reporting, cleanup coordination, campaign management, and analytics. WasteVision AI addresses this by unifying all components in a single cohesive system. The principal contributions are: (i) a fine-tuned YOLOv8m model for three-class waste detection served as a real-time API; (ii) a backend with fifteen specialized API modules; (iii) a geospatial waste map with severity-coded visualization; (iv) a three-stage cleanup coordination system with proof verification; (v) a campaign management module with approval workflows; and (vi) a gamified trust tier system for sustained community engagement.
+
+\begin{figure*}
+    \centering
+    \includegraphics[height=9.4cm, width=16.5cm]{architecture.png}
+    \caption{Block representation of the WasteVision AI platform: three-tier system architecture showing the flow from waste image capture through AI detection, geo-tagged reporting, and community cleanup coordination to administrator analytics.}
+    \label{fig:arch}
+\end{figure*}
+
+
+\section{METHODOLOGY}
+
+WasteVision AI is a three-tier web application: a Next.js 16 frontend on port 3000, a FastAPI backend on port 8000, and a Supabase PostgreSQL database with PostGIS and S3-compatible storage. All frontend API calls target local /api/* routes, which Next.js rewrites to the backend via proxy, ensuring no direct browser-to-database communication. The backend is organized into fifteen routers: detect, video\_detect, reports, map, auth, admin, hotspots, cleanup, notifications, model\_versions, comments, watch\_zones, campaigns, impact, and trust.
+
+\subsection{Dataset Preparation and Model Training}
+
+The YOLOv8m model was trained on a custom annotated dataset across three classes: general\_waste (class 0), plastic\_bag (class 1), and plastic\_bottle (class 2). Images were collected from roadsides, parks, water bodies, and markets to maximize scene and lighting variability. Annotations follow the YOLO bounding box format (normalized center-x, center-y, width, height). Augmentation included horizontal flipping, HSV color jitter, mosaic augmentation, and random scaling. Training used an input resolution of 768$\times$768 pixels. The trained weights reside in model/best.pt and are loaded at server startup. A confidence threshold of 0.45 is applied during inference to suppress false positives on background objects.
+
+\subsection{Waste Detection Pipeline}
+
+The inference service is implemented as a singleton YOLOService, instantiated once at startup and shared across all requests to avoid repeated model loading. Because YOLO inference is a CPU-bound operation taking approximately 2--3 seconds per image, requests are dispatched to a thread pool via asyncio.run\_in\_executor, preserving FastAPI's asynchronous responsiveness. Algorithm~\ref{alg:detection} describes the full detection and report generation pipeline.
+
+\begin{algorithm}[h]
+\caption{Waste Detection and Report Generation}
+\label{alg:detection}
+\begin{algorithmic}[1]
+\Require Image $I$ ($\leq$20\,MB), authenticated user $U$
+\Ensure Detections $D$, Report $R$, Map pin $P$
+\State Validate file MIME type; reject non-image types
+\State Save $I$ to local uploads/ folder
+\State Run YOLOv8m on $I$ in thread pool executor
+\State Filter: retain detections with confidence $\geq 0.45$
+\For{each detection $d$}
+    \State Record class, confidence, normalized bbox (xywh)
+\EndFor
+\State Compute primary class, avg confidence, total objects
+\State Estimate waste kg via per-class mass lookup
+\If{$U.\text{role}$ is reporter or admin}
+    \State Insert $R$ with status = approved
+    \State Insert map pin $P$ at $(R.\text{lat},\, R.\text{lng})$
+    \State Award $U.\text{trust\_points} \mathrel{+}= 3$
+\Else
+    \State Insert $R$ with status = pending
+\EndIf
+\State Persist detections linked to $R$ in detections table
+\If{S3 configured}
+    \State Upload image; return S3 URL
+\Else
+    \State Return local /uploads/ path
+\EndIf
+\State \Return detection list, report\_id, image\_url
+\end{algorithmic}
+\end{algorithm}
+
+For video analysis, the /detect/video router accepts uploads up to 100\,MB (MP4, MPEG, MOV, AVI, WEBM, MKV). Frames are extracted using OpenCV cv2.VideoCapture at a configurable interval (default: every 2 seconds, maximum 6 frames). YOLOv8m inference runs on each frame and results are aggregated into a unified detection summary.
+
+\subsection{System Architecture and Database Design}
+
+The database comprises fifteen tables: users, reports, detections, map\_pins, cleanup\_tasks, cleanup\_campaigns, campaign\_participants, notifications, admin\_logs, model\_versions, watch\_zones, feedback, analytics, impact\_log, and report\_actions. Row-level security policies are enforced for all user-facing operations; administrative queries use the Supabase service role key, which is server-side only. All list endpoints use offset pagination via Supabase's range() method. File uploads target AWS S3 with a local /uploads static mount as fallback when S3 is not configured.
+
+\subsection{Authentication and Role-Based Access Control}
+
+Authentication uses Supabase Auth supporting email/password and Google OAuth with automatic account linking by email. Login sets two HttpOnly Secure cookies: wv\_access\_token (1-hour TTL) and wv\_refresh\_token (7-day TTL), preventing JavaScript access to credentials. All state-mutating operations require a CSRF token, sent in the X-CSRF-Token request header and validated server-side. JWT validation uses PyJWT with HS256 against the SUPABASE\_JWT\_SECRET environment variable, with a network fallback to supabase.auth.get\_user().
+
+Three roles are enforced by a require\_role() FastAPI dependency: user (public map access, informal reports queued for approval), reporter (pre-approved reports, cleanup tasks, campaigns), and admin (full platform control). Suspended accounts return 403 regardless of role. New users complete a mandatory profile step before accessing protected routes.
+
+\subsection{Reporting, Mapping, and Severity Classification}
+
+Reporters submit geo-tagged reports with coordinates, severity, and detection results. Reverse geocoding converts coordinates to readable addresses. Reports are classified as low, medium, high, or critical by severity. Reporter-submitted reports are immediately approved and create a map\_pins entry caching location, severity, class, thumbnail, and detection count. User reports stay pending until admin approval. The frontend map uses Leaflet.js 1.9.4 via react-leaflet with server-side rendering disabled, rendering severity-coded markers with detection thumbnail popups. All admin actions on reports are logged to report\_actions and trigger in-app notifications.
+
+\subsection{Cleanup Coordination and Campaign Management}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=8.4cm, width=6.5cm]{lifecyle.png}
+    \caption{Three-stage cleanup task lifecycle.}
+    \label{fig:cleanup}
+\end{figure}
+
+The cleanup module implements a three-stage lifecycle (Fig.~\ref{fig:cleanup}). A reporter creates a task (status: open) with up to five garbage-site photos. Volunteers upload one to five proof photos; on submission, the task locks to proof\_submitted. The reporter either confirms (transitions to completed, awards \textbf{+5 trust points}) or rejects (reverts to open, notifies volunteer). Trust points accumulate toward four tiers: \textbf{bronze} (0--9), \textbf{silver} (10--29), \textbf{gold} (30--99), \textbf{verified} (100+). Report submission awards \textbf{+3 points}.
+
+Campaigns allow reporters to organize time-bound environmental drives. New campaigns enter pending\_approval; admin approval triggers automatic status transitions: upcoming $\rightarrow$ active $\rightarrow$ completed based on configured dates. Participants join active campaigns and contribute to a leaderboard ranked by reports submitted.
+
+\subsection{Waste Estimation and Analytics}
+
+Waste mass is estimated per detected object using a class-specific lookup: plastic bottle 0.025\,kg, plastic bag 0.008\,kg, glass bottle 0.35\,kg, can 0.015\,kg, cardboard 0.20\,kg, styrofoam 0.03\,kg, tyre 4.5\,kg, battery 0.20\,kg, e-waste 0.50\,kg, and general waste 0.15\,kg as a fallback. The analytics module tracks over 65 metrics. Waste quantity follows a source hierarchy: verified impact log records from completed cleanups take precedence over cleanup-linked estimates, which supersede report-level approximations. CO\textsubscript{2} savings are computed as $\text{waste\_kg} \times 2.5$~\cite{b12}.
+
+\subsection{Ethical Aspects of the Study}
+
+Geographic data is stored at report level and never exposed at the individual user level on the public map; precise coordinates are visible only to administrators. Reporter identity verification through optional ID document upload is voluntary and does not restrict base reporting access. Images are stored in access-controlled S3 buckets with time-limited presigned URLs. Every admin action is recorded in the admin\_logs table with actor ID, action type, target, and timestamp. The YOLOv8m training dataset was curated across diverse geographic and environmental contexts to reduce per-class detection bias. No personally identifiable information beyond email and optional profile fields is collected.
+
+
+\begin{table*}[]
+    \centering
+    \setlength{\tabcolsep}{17pt}
+    \renewcommand{\arraystretch}{1.65}
+    \caption{YOLOv8m detection performance on the custom three-class waste dataset (validation set, conf=0.45, imgsz=768)}
+    \begin{tabular}{lcccc}\hline
+        \multicolumn{1}{c}{\textbf{Class}} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} & \textbf{AP@0.5 (\%)} \\\hline
+        general\_waste  & 73.96 & 60.10 & 66.32 & 67.03 \\
+        plastic\_bag    & 66.67 & 23.53 & 34.78 & 45.51 \\
+        plastic\_bottle & 76.94 & 56.75 & 65.32 & 67.58 \\\hline
+        \textbf{Overall (mAP@0.5)} & \textbf{72.52} & \textbf{46.79} & \textbf{56.88} & \textbf{60.04} \\\hline
+    \end{tabular}
+\end{table*}
+
+\begin{table}[]
+    \centering
+    \setlength{\tabcolsep}{15pt}
+    \renewcommand{\arraystretch}{1.65}
+    \caption{WasteVision AI system specifications}
+    \begin{tabular}{lc}\hline
+        \textbf{Specification} & \textbf{Value} \\\hline
+        Detection model         & YOLOv8m \\
+        Input resolution        & $768\times768$ px \\
+        Confidence threshold    & 0.45 \\
+        Waste classes           & 3 \\
+        Max image size          & 20 MB \\
+        Max video size          & 100 MB \\
+        Frame interval (default)& 2 s \\
+        Max frames (default)    & 6 \\
+        Backend API routers     & 15 \\
+        Database tables         & 15 \\
+        Trust tiers             & bronze / silver / gold / verified \\
+        Refresh token TTL       & 7 days \\\hline
+    \end{tabular}
+\end{table}
+
+
+\section{RESULTS AND DISCUSSION}
+
+The YOLOv8m model was evaluated on a held-out test split of 20\% of the annotated dataset using standard detection metrics: per-class precision, recall, F1-score, and average precision at IoU threshold 0.5 (AP@0.5). Table~I presents the per-class and overall results. The anchor-free detection head in YOLOv8~\cite{b4} directly regresses bounding box coordinates without predefined anchor priors, which is particularly advantageous for the three waste classes that exhibit highly variable shapes, crumpled appearances, and irregular aspect ratios in outdoor scenes. The confidence threshold of 0.45 was selected to suppress false detections on background objects while retaining sensitivity to partially occluded or distant waste.
+
+The YOLOv8m architecture was selected for this system based on its specific design properties. Unlike earlier anchor-based detectors~\cite{b13}\cite{b14}\cite{b15}\cite{b16}, the anchor-free head in YOLOv8 eliminates the need to tune anchor box priors, which is advantageous when target objects—plastic bags, bottles, and mixed waste—vary widely in shape and aspect ratio across outdoor scenes. The C2f neck fuses multi-scale features at three detection scales, improving sensitivity to both small distant objects and larger waste accumulations within the same image. Among the available YOLOv8 scale variants, the medium configuration with 25.9 million parameters was selected over the lighter nano and small variants to provide sufficient model capacity for the three-class discrimination task without exceeding the memory and compute constraints of the deployment server. The chosen input resolution of 768$\times$768 pixels, higher than the default 640$\times$640, was retained to preserve spatial detail for small and partially occluded waste objects at the cost of a modest increase in inference time.
+
+Class-level analysis reveals expected difficulty variations. Plastic bottle benefits from its consistent cylindrical shape and reflective surface, producing stable discriminative features across lighting conditions. Plastic bag presents the highest detection challenge due to variable crumpled form, semi-transparency, and tendency to blend with ground textures. General waste spans highly diverse object types—food wrappers, broken glass, mixed debris—requiring the model to rely on contextual rather than shape-specific features. Fig.~\ref{fig:prcurve} presents precision-recall curves for all three classes.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=5.4cm, width=7.5cm]{pr_curves.png}
+    \caption{Precision-recall curves for all three waste detection classes .}
+    \label{fig:prcurve}
+\end{figure} Bounding box coordinates are stored in normalized YOLO format (center-x, center-y, width, height) and converted server-side to corner format (x1, y1, x2, y2) before being persisted in the detections table.
+
+System-level specifications are summarized in Table~II. Image inference runs in a thread pool to avoid blocking FastAPI's event loop, with an approximate latency of 2--3 seconds per image at 768$\times$768 resolution. Video analysis extracts up to 6 frames at 2-second intervals using OpenCV's cv2.VideoCapture, runs inference on each, and aggregates results. Storage uploads to AWS S3 with automatic fallback to a local static file mount. The security stack includes per-response HTTP headers: X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Permissions-Policy, Content-Security-Policy, and HSTS on HTTPS connections. CORS is restricted to the configured frontend origin.
+
+The administrator analytics module aggregates over 65 metrics spanning user activity, report volumes by status and severity, cleanup completion rates, campaign participation, and environmental impact. Fig.~\ref{fig:trend} shows the training loss curves alongside the validation mAP progression across 150 epochs.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=5.4cm, width=7.5cm]{monthly_trend.png}
+    \caption{Training loss curves (box, class, DFL) .}
+    \label{fig:trend}
+\end{figure}
+
+ Waste quantity follows a three-level source hierarchy: verified impact log entries take precedence over cleanup-linked estimates, which supersede report-level per-object mass values. CO\textsubscript{2} savings are computed as waste\_kg $\times$ 2.5, providing a conservative environmental impact estimate~\cite{b12}. The trust tier system awards points for community contributions, maintaining engagement through transparent progression milestones visible in each user's profile.
+
+\section{CONCLUSION}
+
+This paper presented WasteVision AI, a full-stack deep learning platform for urban waste detection and community-driven environmental remediation. A fine-tuned YOLOv8m model detects three waste classes at 768$\times$768 resolution with a 0.45 confidence threshold, served through a FastAPI backend organized into fifteen RESTful API modules. The platform delivers geo-tagged reporting with four severity levels, an interactive Leaflet.js waste map, a three-stage cleanup coordination workflow with proof verification, a campaign management system with approval and leaderboards, a gamified trust tier system awarding +3 points per report and +5 per confirmed cleanup, an in-app notification system, and an analytics dashboard tracking over 65 metrics. JWT cookie authentication, CSRF protection, row-level database security, and a comprehensive HTTP security header policy provide a production-ready security baseline.
+
+The practical contribution of WasteVision AI lies in closing the loop from AI detection through structured reporting, volunteer cleanup, and verifiable impact tracking in one unified platform—enabling communities and municipalities to transition from reactive complaint-driven management to proactive, data-driven environmental stewardship. Future work will extend the detection model to a broader waste taxonomy, integrate PostGIS spatial clustering for automated hotspot delineation, develop an offline-capable mobile application for field reporters, enable real-time video stream detection for fixed environmental cameras, and incorporate satellite imagery for large-scale waste monitoring without on-ground coverage.
+
+\begin{thebibliography}{00}
+    \balance
+
+\bibitem{b1} L. A. Guerrero, G. Maas, and W. Hogland, ``Solid waste management challenges for cities in developing countries,'' \textit{Waste Management}, vol. 33, no. 1, pp. 220--232, Jan. 2013.
+
+\bibitem{b2} J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, ``You only look once: Unified, real-time object detection,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, Las Vegas, NV, USA, 2016, pp. 779--788.
+
+\bibitem{b3} A. Bochkovskiy, C.-Y. Wang, and H.-Y. M. Liao, ``YOLOv4: Optimal speed and accuracy of object detection,'' \textit{arXiv preprint arXiv:2004.10934}, Apr. 2020.
+
+\bibitem{b4} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' GitHub repository, 2023. [Online]. Available: https://github.com/ultralytics/ultralytics
+
+\bibitem{b5} O. Adedeji and Z. Wang, ``Intelligent waste classification system using deep learning convolutional neural network,'' \textit{Procedia Manufacturing}, vol. 35, pp. 607--612, 2019.
+
+\bibitem{b6} P. F. Proença and P. Simões, ``TACO: Trash annotations in context for litter detection,'' \textit{arXiv preprint arXiv:2003.06975}, Mar. 2020.
+
+\bibitem{b7} C. Bircanoğlu, M. Atay, F. Beşer, Ö. Genç, and M. A. Kızrak, ``RecycleNet: Intelligent waste sorting using deep neural networks,'' in \textit{Proc. IEEE Int. Conf. Innovations in Intelligent Systems and Applications (INISTA)}, Thessaloniki, Greece, 2018, pp. 1--7.
+
+\bibitem{b8} Z. Chen, J. Yang, L. Chen, and H. Jiao, ``Garbage classification system based on improved ShuffleNet v2,'' \textit{Resources, Conservation and Recycling}, vol. 178, p. 106090, Mar. 2022.
+
+\bibitem{b9} S. Majchrowska, A. Mikołajczyk, M. Ferlin, Z. Klawikowska, M. A. Plantykow, A. Kwasigroch, and K. Majek, ``Deep learning-based waste detection in natural and urban environments,'' \textit{Waste Management}, vol. 138, pp. 274--284, Feb. 2022.
+
+\bibitem{b10} M. A. Hannan, Md. A. Al Mamun, A. Hussain, H. Basri, and R. A. Begum, ``A review on technologies and their usage in solid waste monitoring and management systems: Issues and challenges,'' \textit{Waste Management}, vol. 43, pp. 509--523, Sep. 2015.
+
+\bibitem{b11} G. White, C. Cabrera, A. Palade, F. Li, and S. Clarke, ``WasteNet: Waste classification at the edge for smart bins,'' \textit{arXiv preprint arXiv:2006.05873}, Jun. 2020.
+
+\bibitem{b12} Intergovernmental Panel on Climate Change (IPCC), ``Climate Change 2022: Mitigation of Climate Change --- Contribution of Working Group III to the Sixth Assessment Report,'' Cambridge University Press, Cambridge, UK, 2022.
+
+\bibitem{b13} S. Ren, K. He, R. Girshick, and J. Sun, ``Faster R-CNN: Towards real-time object detection with region proposal networks,'' \textit{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 39, no. 6, pp. 1137--1149, Jun. 2017.
+
+\bibitem{b14} W. Liu, D. Anguelov, D. Erhan, C. Szegedy, S. Reed, C.-Y. Fu, and A. C. Berg, ``SSD: Single shot multibox detector,'' in \textit{Proc. European Conf. Computer Vision (ECCV)}, Amsterdam, Netherlands, 2016, pp. 21--37.
+
+\bibitem{b15} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, ``Focal loss for dense object detection,'' in \textit{Proc. IEEE Int. Conf. Computer Vision (ICCV)}, Venice, Italy, 2017, pp. 2980--2988.
+
+\bibitem{b16} M. Tan, R. Pang, and Q. V. Le, ``EfficientDet: Scalable and efficient object detection,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, Seattle, WA, USA, 2020, pp. 10781--10790.
+
+\end{thebibliography}
+
+\end{document}

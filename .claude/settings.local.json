@@ -50,7 +50,27 @@
       "mcp__plugin_supabase_supabase__apply_migration",
       "Bash(./venv/Scripts/python -c \"from app.routers.hotspots import _fetch_user_profiles, _cluster_into_hotspots; print\\('OK'\\)\")",
       "Bash(node -e \"console.log\\(require\\('./node_modules/next/package.json'\\).version\\)\")",
-      "Bash(venv/Scripts/python -c ' *)"
+      "Bash(venv/Scripts/python -c ' *)",
+      "WebSearch",
+      "Bash(backend/venv/Scripts/python generate_figures.py)",
+      "Bash(backend/venv/Scripts/python -c ' *)",
+      "Bash(PYTHONIOENCODING=utf-8 backend/venv/Scripts/python generate_figures.py)",
+      "Read(//d/runs/detect/**)",
+      "Read(//d/dataset/**)",
+      "Bash(cp \"/d/runs/detect/val/BoxPR_curve.png\" \"D:/waste management/pr_curves.png\")",
+      "Bash(cp \"/d/runs/detect/val/confusion_matrix_normalized.png\" \"D:/waste management/confusion_matrix.png\")",
+      "Bash(PYTHONIOENCODING=utf-8 backend/venv/Scripts/pip install pandas -q)",
+      "WebFetch(domain:api.anthropic.com)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(echo \"DONE:$?\")",
+      "Bash(sed -i \"s|import styles from '\\\\./hotspots.module.css';|import PageLoader from '@/components/PageLoader';\\\\nimport styles from './hotspots.module.css';|\" \"D:/waste management/frontend/src/app/reporter/hotspots/page.tsx\")",
+      "Bash(sed -i \"s|import styles from '\\\\./watch-zones.module.css';|import PageLoader from '@/components/PageLoader';\\\\nimport styles from './watch-zones.module.css';|\" \"D:/waste management/frontend/src/app/reporter/watch-zones/page.tsx\")",
+      "Bash(xargs grep *)",
+      "Bash(node -e ' *)",
+      "Bash(rm \"D:/waste management/frontend/src/app/campaigns/[id]/page.tsx\")",
+      "Bash(rmdir \"D:/waste management/frontend/src/app/campaigns/[id]\")",
+      "Bash(rm \"D:/waste management/frontend/src/app/my-reports/[id]/page.tsx\")",
+      "Bash(rmdir \"D:/waste management/frontend/src/app/my-reports/[id]\")"
     ]
   }
 }

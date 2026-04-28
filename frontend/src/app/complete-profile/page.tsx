@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import PageLoader from '@/components/PageLoader';
 import type { CompleteProfilePayload } from '@/context/AuthContext';
 import { Toast } from '@/components/Toast';
 import styles from './complete-profile.module.css';
@@ -40,7 +41,7 @@ export default function CompleteProfilePage() {
     if (!user) { window.location.replace('/auth/login'); return; }
     if (user.profile_complete) {
       window.location.replace(
-        user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/reporter' : '/map'
+        user.role === 'admin' ? '/admin' : user.role === 'reporter' ? '/reporter' : '/'
       );
       return;
     }
@@ -106,7 +107,7 @@ export default function CompleteProfilePage() {
 
       await completeProfile(payload);
       setUploadStep('Done! Redirecting…');
-      router.replace(role === 'reporter' ? '/pending-verification' : '/map');
+      router.replace(role === 'reporter' ? '/pending-verification' : '/');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setSaving(false);
@@ -114,15 +115,7 @@ export default function CompleteProfilePage() {
     }
   }
 
-  if (!ready) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.loadingCenter}>
-          <div className={styles.spinner} />
-        </div>
-      </div>
-    );
-  }
+  if (!ready) return <PageLoader visible={true} />;
 
   return (
     <div className={styles.page}>

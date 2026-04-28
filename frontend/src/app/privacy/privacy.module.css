@@ -1,0 +1,221 @@
+/* ════════════════════════════════════════════════════════════════════
+   Privacy — WasteVision AI  ·  Luxury British Edition
+   ════════════════════════════════════════════════════════════════════ */
+
+.page {
+  min-height: 100vh;
+  background: var(--col-bg);
+}
+
+/* ── Hero — full-width centred, matching Features page ───────────── */
+.hero {
+  min-height: 68vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 120px 40px 80px;
+  position: relative;
+  background:
+    radial-gradient(ellipse 900px 500px at 50% 55%, rgba(201,169,110,0.05) 0%, transparent 68%),
+    var(--col-bg);
+}
+
+/* corner marks */
+.hero::before, .hero::after {
+  content: '';
+  position: absolute;
+  width: 20px; height: 20px;
+  border-color: rgba(201,169,110,0.18);
+  border-style: solid;
+}
+.hero::before { top: 24px; left: 24px; border-width: 1px 0 0 1px; }
+.hero::after  { bottom: 24px; right: 24px; border-width: 0 1px 1px 0; }
+
+.heroEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 36px;
+}
+.heroEyebrowLine { width: 32px; height: 1px; background: var(--col-primary); opacity: 0.35; flex-shrink: 0; }
+.heroEyebrowText {
+  font-family: var(--font-script);
+  font-style: italic;
+  font-size: 20px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.03em;
+}
+
+.heroTitle {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(52px, 7vw, 100px);
+  color: var(--col-text);
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  margin: 0;
+  animation: fadeInUp 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.heroAccent { color: var(--col-primary); }
+
+.heroRule {
+  width: 48px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,169,110,0.4), transparent);
+  margin: 32px auto;
+}
+
+.heroSub {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 15.5px;
+  color: rgba(240,234,226,0.72);
+  max-width: 520px;
+  line-height: 1.9;
+  margin: 0 0 28px;
+  letter-spacing: 0.01em;
+  animation: fadeInUp 0.7s 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.heroMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.heroMetaItem {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.heroMetaDot { color: var(--col-text-dim); opacity: 0.4; font-size: 12px; }
+
+/* ── Body ─────────────────────────────────────────────────────────── */
+.body {
+  border-top: 1px solid var(--col-border);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 0 64px;
+  padding: 60px;
+  border-bottom: 1px solid var(--col-border);
+  transition: background 0.25s;
+}
+.section:hover { background: rgba(201,169,110,0.015); }
+
+@media (max-width: 860px) {
+  .section { grid-template-columns: 1fr; gap: 20px 0; padding: 40px 28px; }
+}
+
+.sectionLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.sectionNum {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.12em;
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 26px;
+  color: var(--col-text);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.sectionRight {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.para {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 14.5px;
+  color: rgba(240,234,226,0.72);
+  line-height: 1.9;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+/* ── Contact ──────────────────────────────────────────────────────── */
+.contact {
+  background: var(--col-surface);
+  border-top: 1px solid var(--col-border);
+  padding: 96px 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.contact::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 40px; bottom: 40px;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, rgba(201,169,110,0.18) 30%, rgba(201,169,110,0.18) 70%, transparent);
+}
+
+.contactInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 60px;
+}
+
+.contactEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.contactEyebrowLine { width: 24px; height: 1px; background: var(--col-primary); opacity: 0.4; flex-shrink: 0; }
+.contactEyebrowText {
+  font-family: var(--font-script);
+  font-style: italic;
+  font-size: 20px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.contactText {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 15px;
+  color: rgba(240,234,226,0.72);
+  max-width: 480px;
+  line-height: 1.9;
+  margin: 0 0 28px;
+  letter-spacing: 0.01em;
+}
+
+.contactEmail {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 28px;
+  color: var(--col-primary);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: opacity 0.22s;
+}
+.contactEmail:hover { opacity: 0.72; }
+
+@media (max-width: 768px) {
+  .hero { padding: 80px 28px 60px; }
+  .contactInner { padding: 0 28px; }
+}

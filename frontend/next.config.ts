@@ -20,6 +20,7 @@ const s3Patterns = S3_BUCKET
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  compress: true,
   images: {
     remotePatterns: [
       ...s3Patterns,
@@ -27,13 +28,13 @@ const nextConfig: NextConfig = {
       { protocol: "https" as const, hostname: "*.supabase.co" },
     ],
   },
-  // Allow large uploads through the proxy (images 20MB, videos 150MB)
   experimental: {
+    optimizePackageImports: ['@supabase/supabase-js', 'leaflet', 'react-leaflet'],
     serverActions: {
       bodySizeLimit: '150mb',
     },
-    proxyClientMaxBodySize: 150 * 1024 * 1024, // 150MB — allow large video uploads through proxy
-    proxyTimeout: 300_000, // 5 minutes — video YOLO inference can take 30-120s
+    proxyClientMaxBodySize: 150 * 1024 * 1024,
+    proxyTimeout: 300_000,
   },
   async rewrites() {
     return [

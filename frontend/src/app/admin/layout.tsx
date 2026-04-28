@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getCsrfToken } from '@/lib/auth-utils';
+import PageLoader from '@/components/PageLoader';
 import styles from './admin.module.css';
 
 const navSections = [
@@ -173,16 +174,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.replace('/auth/login');
   }
 
-  if (isLoading || !authorized) {
-    return (
-      <div className={styles.authGate}>
-        <div className={styles.authGateInner}>
-          <div className={styles.spinner} />
-          <span>Verifying admin access…</span>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading || !authorized) return <PageLoader visible={true} />;
 
   const initials = user?.full_name
     ? user.full_name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()

@@ -1,139 +1,186 @@
+/* ════════════════════════════════════════════════════════════════════
+   Footer — WasteVision AI
+   ════════════════════════════════════════════════════════════════════ */
+
 .footer {
   position: relative;
-  z-index: 1;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  margin-top: 80px;
-  background: #0a0a0a;
+  background:
+    radial-gradient(ellipse 460px 180px at 14% 0%, rgba(201,169,110,0.08), transparent 70%),
+    #0d0b0f;
+  border-top: 1px solid rgba(201,169,110,0.18);
+}
+
+.frame {
+  max-width: 1200px;
+  margin: 0 auto;
+  border-left: 1px solid rgba(201,169,110,0.1);
+  border-right: 1px solid rgba(201,169,110,0.1);
+  background: linear-gradient(180deg, rgba(14,12,16,0.95), rgba(10,9,12,0.95));
+}
+
+.topLine {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,169,110,0.5), transparent);
 }
 
 .inner {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 56px 28px 36px;
-}
-
-.grid {
+  padding: 48px 44px 34px;
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 52px;
-  align-items: flex-start;
-  margin-bottom: 48px;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 36px;
 }
-
-@media (max-width: 640px) {
-  .grid {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-}
-
-/* ── Brand column ──────────────────────────────────────────────────────── */
 
 .brand {
-  max-width: 260px;
-}
-
-.brandLogo {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  font-weight: 800;
-  font-size: 1.05rem;
-  color: var(--col-text);
-  text-decoration: none;
-  margin-bottom: 14px;
 }
 
-.brandIcon {
-  font-size: 1.35rem;
-  color: var(--col-text);
-  font-family: 'Playfair Display', serif;
-  font-weight: 700;
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.brandAccent {
-  color: var(--col-primary);
+.brandDiamond {
+  width: 7px;
+  height: 7px;
+  background: var(--col-primary);
+  transform: rotate(45deg);
+  opacity: 0.85;
 }
+
+.brandName {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--col-text);
+  letter-spacing: -0.015em;
+}
+
+.brandAccent { color: var(--col-primary); }
 
 .brandBadge {
-  font-size: 0.57rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: var(--r-sm);
-  background: var(--col-primary);
-  color: #fff;
-  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--col-primary);
+  opacity: 0.72;
+}
+
+.brandTagline {
+  margin: 2px 0 0;
+  font-family: var(--font-script);
+  font-size: 15px;
+  font-style: italic;
+  color: rgba(240,234,226,0.62);
 }
 
 .brandDesc {
-  font-size: 0.84rem;
-  color: var(--col-text-muted);
-  line-height: 1.72;
+  margin: 0;
+  max-width: 360px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(240,234,226,0.52);
 }
 
-/* ── Link columns ──────────────────────────────────────────────────────── */
+.links,
+.stack {
+  display: flex;
+  flex-direction: column;
+}
 
-.colTitle {
-  font-size: 0.65rem;
-  font-weight: 700;
-  color: var(--col-text-muted);
-  margin-bottom: 16px;
+.linksLabel {
+  margin-bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
+  color: var(--col-primary);
+  opacity: 0.75;
 }
 
-.colLink {
-  display: block;
-  font-size: 0.86rem;
-  color: var(--col-text-muted);
-  margin-bottom: 10px;
+.linksGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+
+.link {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: rgba(240,234,226,0.72);
   text-decoration: none;
-  transition: color var(--t-fast);
+  transition: color 0.2s ease;
 }
 
-.colLink:hover {
-  color: var(--col-text);
-}
+.link:hover { color: var(--col-primary); }
 
-/* ── Bottom bar ────────────────────────────────────────────────────────── */
-
-.bottom {
-  border-top: 1px solid var(--col-border);
-  padding-top: 24px;
+.chips {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-}
-
-.statusRow {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
-  display: inline-block;
-  animation: pulseDot 3s ease-in-out infinite;
+.chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(201,169,110,0.26);
+  background: rgba(201,169,110,0.05);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(240,234,226,0.7);
 }
 
-@keyframes pulseDot {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.4; }
+.stackText {
+  margin: 12px 0 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(240,234,226,0.46);
 }
 
-.statusText {
-  font-size: 0.78rem;
-  color: var(--col-text-dim);
-  letter-spacing: 0.04em;
+.bottomBar {
+  padding: 14px 44px;
+  border-top: 1px solid rgba(201,169,110,0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
-.copyright {
-  font-size: 0.78rem;
-  color: var(--col-text-dim);
+.copy {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(240,234,226,0.58);
+}
+
+.copyDim {
+  font-family: var(--font-script);
+  font-size: 14px;
+  font-style: italic;
+  color: rgba(240,234,226,0.42);
+}
+
+@media (max-width: 980px) {
+  .inner {
+    grid-template-columns: 1fr;
+    gap: 26px;
+    padding: 36px 24px 24px;
+  }
+
+  .linksGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .bottomBar {
+    padding: 12px 24px;
+  }
 }

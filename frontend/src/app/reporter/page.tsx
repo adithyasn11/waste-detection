@@ -1,15 +1,30 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+
+interface Stats {
+  reports_submitted: number;
+  cleanups_completed: number;
+  total_waste_kg: number;
+  plastic_bottles_equivalent: number;
+}
+
+const ANIM = `
+  @keyframes _rFadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+`;
 
 const quickLinks = [
   {
     href: '/reporter/submit',
     label: 'Submit Report',
-    desc: 'Upload images & run AI detection',
+    desc: 'Upload images, run AI detection, and log a new waste sighting in the field.',
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
         <polyline points="14 2 14 8 20 8" />
         <line x1="12" y1="18" x2="12" y2="12" />
@@ -20,9 +35,9 @@ const quickLinks = [
   {
     href: '/reporter/map',
     label: 'Live Map',
-    desc: 'Browse all geotagged reports',
+    desc: 'Browse all geotagged waste reports and explore the community intelligence layer.',
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
         <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6" />
         <line x1="9" y1="3" x2="9" y2="18" />
         <line x1="15" y1="6" x2="15" y2="21" />
@@ -32,9 +47,9 @@ const quickLinks = [
   {
     href: '/reporter/hotspots',
     label: 'Hotspot Analysis',
-    desc: 'View waste concentration data',
+    desc: 'Identify high-density waste zones and surface patterns in the data.',
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
         <circle cx="12" cy="10" r="3" />
       </svg>
@@ -43,9 +58,9 @@ const quickLinks = [
   {
     href: '/reporter/my-reports',
     label: 'My Reports',
-    desc: 'View your submission history',
+    desc: 'Review your submission history, statuses, and AI detection results.',
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
       </svg>
@@ -53,77 +68,261 @@ const quickLinks = [
   },
 ];
 
+function StatCard({ value, label, delay }: { value: string; label: string; delay: number }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        flex: 1, minWidth: 120,
+        border: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
+        borderTop: `1px solid ${hovered ? 'rgba(201,169,110,0.5)' : '#1E1B21'}`,
+        borderRadius: 2,
+        padding: '18px 22px',
+        background: hovered ? 'rgba(201,169,110,0.03)' : 'transparent',
+        transition: 'border-color 0.22s, background 0.22s',
+        animation: `_rFadeUp 0.5s ease ${delay}ms both`,
+      }}
+    >
+      <div style={{
+        fontFamily: 'var(--font-display)', fontWeight: 300,
+        fontSize: 'clamp(1.8rem,3vw,2.6rem)', letterSpacing: '-0.04em',
+        color: '#F0EAE2', lineHeight: 1, marginBottom: 8,
+      }}>
+        {value}
+      </div>
+      <div style={{
+        fontFamily: 'var(--font-mono)', fontSize: 9,
+        letterSpacing: '0.18em', textTransform: 'uppercase',
+        color: 'rgba(240,234,226,0.35)',
+      }}>
+        {label}
+      </div>
+    </div>
+  );
+}
+
+function ActionCard({ href, label, desc, icon, delay }: {
+  href: string; label: string; desc: string;
+  icon: React.ReactNode; delay: number;
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <Link
+      href={href}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: 'flex', flexDirection: 'column', gap: 14,
+        padding: '24px 24px 20px',
+        background: hovered ? '#141217' : 'var(--col-card)',
+        borderTop: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
+        borderRight: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
+        borderBottom: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
+        borderLeft: `2px solid ${hovered ? 'var(--col-primary)' : 'rgba(201,169,110,0.28)'}`,
+        borderRadius: 2,
+        textDecoration: 'none',
+        transition: 'background 0.22s, border-color 0.22s',
+        cursor: 'pointer',
+        animation: `_rFadeUp 0.5s ease ${delay}ms both`,
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Faint corner glow on hover */}
+      {hovered && (
+        <div style={{
+          position: 'absolute', top: 0, right: 0,
+          width: 120, height: 120,
+          background: 'radial-gradient(circle at top right, rgba(201,169,110,0.07), transparent 70%)',
+          pointerEvents: 'none',
+        }} />
+      )}
+
+      {/* Icon */}
+      <div style={{
+        width: 38, height: 38,
+        background: hovered ? 'rgba(201,169,110,0.1)' : 'rgba(201,169,110,0.06)',
+        border: `1px solid ${hovered ? 'rgba(201,169,110,0.3)' : 'rgba(201,169,110,0.15)'}`,
+        borderRadius: 2,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: 'var(--col-primary)',
+        transition: 'background 0.22s, border-color 0.22s',
+        flexShrink: 0,
+      }}>
+        {icon}
+      </div>
+
+      {/* Text */}
+      <div style={{ flex: 1 }}>
+        <div style={{
+          fontFamily: 'var(--font-body)', fontSize: 15, fontWeight: 600,
+          color: '#F0EAE2', marginBottom: 6, letterSpacing: '-0.01em',
+        }}>
+          {label}
+        </div>
+        <div style={{
+          fontFamily: 'var(--font-body)', fontSize: 13,
+          color: 'rgba(240,234,226,0.52)', lineHeight: 1.65,
+        }}>
+          {desc}
+        </div>
+      </div>
+
+      {/* Arrow */}
+      <div style={{
+        alignSelf: 'flex-end',
+        fontFamily: 'var(--font-mono)', fontSize: 11,
+        color: 'var(--col-primary)', letterSpacing: '0.1em',
+        opacity: hovered ? 1 : 0.45,
+        transition: 'opacity 0.22s, transform 0.22s',
+        transform: hovered ? 'translateX(3px)' : 'translateX(0)',
+      }}>
+        →
+      </div>
+    </Link>
+  );
+}
+
 export default function ReporterDashboard() {
   const { user } = useAuth();
   const firstName = user?.full_name?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Reporter';
+  const [stats, setStats] = useState<Stats | null>(null);
+
+  useEffect(() => {
+    fetch('/api/impact/me', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.summary) setStats(d.summary); })
+      .catch(() => {});
+  }, []);
+
+  const fmt = (n: number | undefined, decimals = 0) =>
+    n == null ? '—' : decimals > 0 ? n.toFixed(decimals) : String(n);
 
   return (
-    <div style={{ padding: '40px 36px', maxWidth: 860 }}>
-      {/* Header */}
-      <div style={{ marginBottom: 36 }}>
-        <p style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--col-primary)', marginBottom: 10 }}>
-          Your Dashboard
-        </p>
-        <h1 style={{ fontSize: '1.9rem', fontWeight: 800, color: 'var(--col-text)', letterSpacing: '-0.03em', lineHeight: 1.15, marginBottom: 8 }}>
-          Welcome back, {firstName}
-        </h1>
-        <p style={{ fontSize: '0.87rem', color: 'var(--col-text-muted)', lineHeight: 1.6 }}>
-          Upload images, map hotspots, and contribute to a cleaner environment.
-        </p>
+    <div style={{
+      padding: '32px 36px',
+      maxWidth: 1000,
+      height: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 0,
+      background: 'radial-gradient(ellipse 700px 400px at 60% 0%, rgba(201,169,110,0.05), transparent 65%), var(--col-bg)',
+      overflow: 'hidden',
+      boxSizing: 'border-box',
+    }}>
+      <style>{ANIM}</style>
+
+      {/* ── Section 1: Hero ── */}
+      <div style={{ marginBottom: 20, animation: '_rFadeUp 0.5s ease 0ms both', flexShrink: 0 }}>
+        <div style={{
+          fontFamily: 'var(--font-mono)', fontSize: 9,
+          letterSpacing: '0.24em', textTransform: 'uppercase',
+          color: 'var(--col-primary)', opacity: 0.75, marginBottom: 8,
+        }}>
+          Reporter Portal
+        </div>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+          <h1 style={{
+            fontFamily: 'var(--font-display)', fontWeight: 300,
+            fontSize: 'clamp(1.8rem, 3vw, 2.4rem)',
+            letterSpacing: '-0.04em', lineHeight: 1.05,
+            color: 'var(--col-text)', margin: 0,
+          }}>
+            Welcome back, {firstName}<span style={{ color: 'var(--col-primary)' }}>.</span>
+          </h1>
+          <span style={{
+            fontFamily: 'var(--font-mono)', fontSize: 10,
+            color: 'rgba(240,234,226,0.35)', letterSpacing: '0.08em', flexShrink: 0,
+          }}>
+            Your field intelligence dashboard
+          </span>
+        </div>
+        <div style={{ height: 1, background: 'var(--col-primary)', opacity: 0.1 }} />
       </div>
 
-      {/* Quick actions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginBottom: 32 }}>
-        {quickLinks.map((item) => (
-          <Link
+      {/* ── Section 2: Stats ── */}
+      <div style={{
+        display: 'flex', gap: 8,
+        marginBottom: 16, flexShrink: 0,
+      }}>
+        <StatCard value={fmt(stats?.reports_submitted)} label="Reports Filed" delay={60} />
+        <StatCard value={fmt(stats?.cleanups_completed)} label="Cleanups Done" delay={120} />
+        <StatCard value={stats?.total_waste_kg != null ? `${fmt(stats.total_waste_kg, 1)} kg` : '—'} label="Waste Removed" delay={180} />
+        <StatCard value={fmt(stats?.plastic_bottles_equivalent)} label="Bottles Diverted" delay={240} />
+      </div>
+
+      {/* ── Section 3: Quick actions ── */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(4, 1fr)',
+        gap: 10,
+        marginBottom: 14,
+        flex: 1,
+        minHeight: 0,
+      }}>
+        {quickLinks.map((item, i) => (
+          <ActionCard
             key={item.href}
             href={item.href}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: '18px 18px',
-              background: 'var(--col-card)',
-              border: '1px solid var(--col-border)',
-              borderRadius: 8,
-              textDecoration: 'none',
-              transition: 'border-color 0.15s, background 0.15s',
-            }}
-            onMouseEnter={e => {
-              (e.currentTarget as HTMLElement).style.borderColor = 'var(--col-border-mid)';
-              (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)';
-            }}
-            onMouseLeave={e => {
-              (e.currentTarget as HTMLElement).style.borderColor = 'var(--col-border)';
-              (e.currentTarget as HTMLElement).style.background = 'var(--col-card)';
-            }}
-          >
-            <span style={{ color: 'var(--col-primary)', display: 'flex' }}>{item.icon}</span>
-            <div>
-              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--col-text)', marginBottom: 3 }}>{item.label}</div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--col-text-dim)' }}>{item.desc}</div>
-            </div>
-          </Link>
+            label={item.label}
+            desc={item.desc}
+            icon={item.icon}
+            delay={160 + i * 60}
+          />
         ))}
       </div>
 
-      {/* Primary CTA */}
-      <Link
-        href="/reporter/submit"
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          padding: '10px 24px', borderRadius: 6,
-          background: 'var(--col-primary)', color: '#fff',
-          fontSize: '0.84rem', fontWeight: 600, textDecoration: 'none',
-          letterSpacing: '0.01em',
-        }}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-        New Report
-      </Link>
+      {/* ── Section 4: CTA strip ── */}
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 16, flexWrap: 'wrap',
+        border: '1px solid #1E1B21',
+        borderLeft: '2px solid var(--col-primary)',
+        borderRadius: 2,
+        padding: '14px 20px',
+        background: 'rgba(201,169,110,0.03)',
+        flexShrink: 0,
+        animation: '_rFadeUp 0.5s ease 420ms both',
+      }}>
+        <div>
+          <div style={{
+            fontFamily: 'var(--font-body)', fontSize: 14, fontWeight: 600,
+            color: '#F0EAE2', marginBottom: 3,
+          }}>
+            Ready to make an impact?
+          </div>
+          <div style={{
+            fontFamily: 'var(--font-mono)', fontSize: 9,
+            letterSpacing: '0.14em', textTransform: 'uppercase',
+            color: 'rgba(240,234,226,0.3)',
+          }}>
+            Every report brings us closer to a cleaner environment
+          </div>
+        </div>
+        <Link
+          href="/reporter/submit"
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 8,
+            padding: '11px 22px', borderRadius: 2,
+            background: 'var(--col-primary)',
+            color: '#09080A',
+            fontFamily: 'var(--font-body)', fontSize: 12,
+            fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
+            textDecoration: 'none',
+            flexShrink: 0,
+            transition: 'background 0.18s',
+          }}
+          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = '#D4B87A'; }}
+          onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'var(--col-primary)'; }}
+        >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          New Report
+        </Link>
+      </div>
     </div>
   );
 }

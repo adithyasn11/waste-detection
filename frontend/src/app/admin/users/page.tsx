@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { getUsers, updateUser, type AdminUser } from '@/lib/admin-api';
+import { fmtDate as istFmtDate, timeAgo as istTimeAgo } from '@/lib/date-utils';
 import { useAuth } from '@/context/AuthContext';
 import styles from '../admin.module.css';
+import PageLoader from '@/components/PageLoader';
 
 const LIMIT = 20;
 
@@ -160,7 +162,7 @@ export default function AdminUsersPage() {
       </div>
 
       {loading ? (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading users...</span></div>
+        <PageLoader visible={true} />
       ) : (
         <>
           <div className={styles.tableWrap}>
@@ -255,7 +257,7 @@ export default function AdminUsersPage() {
                           <span style={{ textTransform: 'capitalize', fontSize: '0.78rem' }}>{u.trust_tier || 'bronze'}</span>
                           <span style={{ color: 'var(--col-text-dim)', fontSize: '0.7rem', marginLeft: 4 }}>({u.trust_points}pts)</span>
                         </td>
-                        <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{new Date(u.created_at).toLocaleDateString()}</td>
+                        <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{istFmtDate(u.created_at)}</td>
                         <td style={{ fontSize: '0.75rem', color: 'var(--col-text-muted)' }}>{timeAgo(u.last_seen_at)}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 4 }}>

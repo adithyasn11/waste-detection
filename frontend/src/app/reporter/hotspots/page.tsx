@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
+import { fmtDate as istFmtDate } from '@/lib/date-utils';
+import PageLoader from '@/components/PageLoader';
 import styles from './hotspots.module.css';
 
 const API_URL = '/api';
@@ -86,10 +88,7 @@ function HotspotsContent() {
     return styles.severityLow;
   };
 
-  const formatDate = (d: string | null) => {
-    if (!d) return '';
-    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  };
+  const formatDate = (d: string | null) => istFmtDate(d);
 
   return (
     <div className={styles.page}>
@@ -138,10 +137,7 @@ function HotspotsContent() {
 
       {/* States */}
       {loading && (
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <span>Loading hotspots...</span>
-        </div>
+        <PageLoader visible={true} />
       )}
 
       {error && <div className={styles.error}>{error}</div>}

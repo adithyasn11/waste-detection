@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { getCsrfToken } from '@/lib/auth-utils';
 import ImageViewer from '@/components/ImageViewer';
+import { fmtDate as istFmtDate, fmtDateTime as istFmtDateTime, timeAgo as istTimeAgo, fmtDateShort as istFmtDateShort } from '@/lib/date-utils';
 
 const MapPicker = dynamic(() => import('@/components/MapPicker'), { ssr: false });
 
@@ -67,26 +68,9 @@ const TABS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function fmtDate(s: string | null) {
-  if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-function fmtDateShort(s: string | null) {
-  if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function timeAgo(s: string | null) {
-  if (!s) return '—';
-  const diff = Date.now() - new Date(s).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
+const fmtDate = istFmtDateTime;      // was showing date+time
+const fmtDateShort = istFmtDateShort;
+const timeAgo = istTimeAgo;
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 

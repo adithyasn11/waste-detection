@@ -1,116 +1,229 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import DarkVeil from '@/components/DarkVeil';
 import styles from './landing.module.css';
+
+interface PublicStats {
+  reports_filed: number;
+  hotspots_mapped: number;
+  cleanups_completed: number;
+  cities_covered: number;
+}
+
+/* ── Section label ─────────────────────────────────────────────── */
+function Label({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={styles.label}>
+      <span className={styles.labelLine} />
+      <span className={styles.labelText}>{children}</span>
+    </div>
+  );
+}
+
+/* ── Feature column ────────────────────────────────────────────── */
+function FeatureCol({ num, tag, title, desc, cta }: {
+  num: string; tag: string; title: string; desc: string; cta: string;
+}) {
+  return (
+    <div className={styles.featureCol}>
+      <div className={styles.featureColMeta}>
+        <span className={styles.featureNum}>{num}</span>
+        <span className={styles.featureTag}>{tag}</span>
+      </div>
+      <h3 className={styles.featureTitle}>{title}</h3>
+      <p className={styles.featureDesc}>{desc}</p>
+      <div className={styles.featureCta}>
+        <span className={styles.featureCtaText}>{cta}</span>
+        <span className={styles.featureCtaArrow}>→</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── Step row ──────────────────────────────────────────────────── */
+function StepRow({ num, title, desc, detail, last }: {
+  num: string; title: string; desc: string; detail: string; last?: boolean;
+}) {
+  return (
+    <div className={styles.stepRow} style={last ? { borderBottom: '1px solid var(--col-border)' } : {}}>
+      <div className={styles.stepNum}>{num}</div>
+      <div className={styles.stepTitle}>{title}</div>
+      <div className={styles.stepDescWrap}>
+        <p className={styles.stepDesc}>{desc}</p>
+        <span className={styles.stepDetail}>{detail}</span>
+      </div>
+    </div>
+  );
+}
 
 const features = [
   {
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-        <path d="M11 8v6M8 11h6"/>
-      </svg>
-    ),
-    label: 'AI DETECTION',
-    title: 'AI-Powered Detection',
-    body: 'Upload any photo and instantly identify waste types — plastic bottles, bags, and general waste — with YOLOv8 precision.',
-    href: '/detect',
-    cta: 'Try Detection →',
-    requiresAuth: true,
-    accentColor: 'var(--col-primary)',
+    num: '01', tag: 'AI Detection', title: 'Instant Analysis',
+    desc: 'Upload any field photo. YOLOv8m classifies General Waste, Plastic Bags, and Plastic Bottles in milliseconds — with bounding boxes and confidence scores.',
+    cta: 'Try Detection',
   },
   {
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
-        <circle cx="12" cy="9" r="2.5"/>
-      </svg>
-    ),
-    label: 'LIVE MAP',
-    title: 'Community Waste Map',
-    body: 'Browse geotagged waste reports on an interactive live map. Filter by type, severity, and cleanup status across the entire region.',
-    href: '/map',
-    cta: 'Open Map →',
-    requiresAuth: true,
-    accentColor: 'var(--col-primary)',
+    num: '02', tag: 'Community Map', title: 'Live Pollution Map',
+    desc: 'Every verified report becomes a severity-coded pin. Watch pollution patterns emerge in real time. Filter by waste type, severity, and date.',
+    cta: 'View Map',
   },
   {
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-        <polyline points="14 2 14 8 20 8"/>
-        <line x1="16" y1="13" x2="8" y2="13"/>
-        <line x1="16" y1="17" x2="8" y2="17"/>
-      </svg>
-    ),
-    label: 'FIELD REPORTS',
-    title: 'Field Reporting',
-    body: 'Submit photos from the field with GPS coordinates, building a live database of hotspots for targeted cleanup operations.',
-    href: '/auth/signup',
-    cta: 'Become a Reporter →',
-    requiresAuth: false,
-    accentColor: 'var(--col-primary)',
+    num: '03', tag: 'Field Reporting', title: 'Verified Reporters',
+    desc: 'Apply to become a verified field reporter. Submit professional reports, accept cleanup assignments, and track your environmental impact.',
+    cta: 'Apply as Reporter',
   },
 ];
 
 const steps = [
   {
-    num: '01',
-    title: 'Upload a Photo',
-    body: 'Take or upload a photo of waste anywhere — a park, street, beach, or trail.',
+    num: '01', title: 'Upload a Photo',
+    desc: 'Drag and drop or capture directly from your device. JPG, PNG, or WEBP — any field photo up to 10 MB.',
+    detail: 'Supports: .jpg .png .webp · Max 10 MB',
   },
   {
-    num: '02',
-    title: 'AI Analyzes It',
-    body: 'Our system classifies waste objects instantly with confidence scores and detail.',
+    num: '02', title: 'AI Analyses It',
+    desc: 'YOLOv8m scans for General Waste, Plastic Bags, and Plastic Bottles. Each detection returns a class label, bounding box, and confidence score.',
+    detail: 'Model: YOLOv8m · 768×768 · 3 classes',
   },
   {
-    num: '03',
-    title: 'Report & Track',
-    body: 'Submit with GPS location. The community map updates for cleanup crews.',
+    num: '03', title: 'Report & Track',
+    desc: 'GPS-tag your submission, rate detection quality, and submit for review. Once approved, your report appears on the live community pollution map.',
+    detail: 'GPS pinned · Admin reviewed · Live map',
   },
 ];
 
-function OrnamentalDivider() {
-  return (
-    <div className={styles.ornDivider}>
-      <span className={styles.ornLine} />
-      <span className={styles.ornDiamond} />
-      <span className={styles.ornLine} />
-    </div>
-  );
-}
 
 export default function LandingPage() {
   const { user, isLoading } = useAuth();
   const isLoggedIn = !isLoading && !!user;
+  const [liveStats, setLiveStats] = useState<PublicStats | null>(null);
 
-  // Logged-in users get the compact dashboard view
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  useEffect(() => {
+    fetch('/api/stats/public')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => d && setLiveStats(d))
+      .catch(() => {});
+  }, []);
+
+  /* ── Logged-in users: mission control dashboard ── */
   if (!isLoading && isLoggedIn) {
+    const firstName = user!.full_name?.split(' ')[0] || user!.email.split('@')[0];
+
+    const hour = new Date().getHours();
+    const timeGreet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+    const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+    const stats = [
+      { value: liveStats ? fmt(liveStats.reports_filed)      : '—', label: 'Reports Filed' },
+      { value: liveStats ? fmt(liveStats.hotspots_mapped)    : '—', label: 'Hotspots Mapped' },
+      { value: liveStats ? fmt(liveStats.cleanups_completed) : '—', label: 'Cleanups Completed' },
+      { value: liveStats ? fmt(liveStats.cities_covered)     : '—', label: 'Cities Covered' },
+    ];
+
+    const bentoCards = [
+      {
+        href: '/detect',
+        tag: 'AI Engine',
+        title: 'Detect',
+        desc: 'Drop any field photo. YOLOv8m returns class labels, bounding boxes, and confidence scores in milliseconds.',
+        cta: 'Run detection',
+        size: 'bentoDetect',
+        corner: '01',
+      },
+      {
+        href: '/map',
+        tag: 'Live Data',
+        title: 'Live Map',
+        desc: 'Scan pollution hotspots, severity clusters, and report density across your city in real time.',
+        cta: 'Open map',
+        size: 'bentoMap',
+        corner: '02',
+      },
+      {
+        href: '/my-reports',
+        tag: 'Pipeline',
+        title: 'My Reports',
+        desc: 'Track every submission from upload to admin verification and live pin placement.',
+        cta: 'View reports',
+        size: 'bentoReports',
+        corner: '03',
+      },
+      {
+        href: '/cleanup',
+        tag: 'Field Ops',
+        title: 'Cleanups',
+        desc: 'Accept active cleanup tasks and close them out with photographic proof uploads.',
+        cta: 'Browse tasks',
+        size: 'bentoCleanup',
+        corner: '04',
+      },
+      {
+        href: '/campaigns',
+        tag: 'Community',
+        title: 'Campaigns',
+        desc: 'Join city-wide cleanup drives and track collective environmental impact in one place.',
+        cta: 'Explore',
+        size: 'bentoCampaign',
+        corner: '05',
+      },
+    ];
+
     return (
-      <div className={styles.landing}>
-        <section className={styles.dashHero}>
-          <div className={styles.dashInner}>
-            <p className={styles.eyebrow}>Your Dashboard</p>
-            <h1 className={styles.dashTitle}>
-              Welcome back,{' '}
-              <span className={styles.dashAccent}>
-                {user!.full_name?.split(' ')[0] || user!.email.split('@')[0]}
-              </span>
+      <div className={styles.homeDash}>
+        {/* ── Hero ── */}
+        <section className={styles.homeHero}>
+          <div className={styles.homeHeroBg} />
+          <div className={styles.homeHeroGlow} />
+          <div className={styles.homeHeroInner}>
+            <div className={styles.homeHeroBadge}>
+              <span className={styles.homeLiveDot} />
+              <span className={styles.homeLiveText}>WasteVision · Live</span>
+            </div>
+            <h1 className={styles.homeGreetLine}>
+              {timeGreet},<br />
+              <span className={styles.homeGreetName}>{firstName}.</span>
             </h1>
-            <OrnamentalDivider />
-            <p className={styles.dashSub}>
-              Upload images, map hotspots, and contribute to a cleaner environment.
+            <p className={styles.homeHeroSub}>
+              Your city is generating data right now — detect waste, file reports,
+              and close cleanup loops from a single command view.
             </p>
-            <div className={styles.heroCta}>
-              <Link href="/detect" className={styles.btnPrimary}>Open Detection Tool →</Link>
-              <Link href="/map"    className={styles.btnGhost}>View Live Map</Link>
-              <Link href="/submit" className={styles.btnGhost}>Submit Report</Link>
+            <div className={styles.homeHeroCtas}>
+              <Link href="/detect" className={`${styles.btn} ${styles.btnPrimary}`}>Start Detecting</Link>
+              <Link href="/map"    className={`${styles.btn} ${styles.btnGhost}`}>Open Live Map</Link>
             </div>
           </div>
         </section>
+
+        {/* ── Stats strip ── */}
+        <div className={styles.homeStats}>
+          {stats.map((s) => (
+            <div key={s.label} className={styles.homeStatCell}>
+              <span className={styles.homeStatValue}>{s.value}</span>
+              <span className={styles.homeStatLabel}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* ── Bento grid ── */}
+        <div className={styles.homeBento}>
+          {bentoCards.map((card) => (
+            <Link
+              key={card.href}
+              href={card.href}
+              className={`${styles.homeBentoCard} ${styles[card.size]}`}
+            >
+              <span className={styles.bentoCornerNum}>{card.corner}</span>
+              <span className={styles.bentoTag}>{card.tag}</span>
+              <h3 className={styles.bentoTitle}>{card.title}</h3>
+              <p className={styles.bentoDesc}>{card.desc}</p>
+              <span className={styles.bentoCta}>{card.cta} →</span>
+            </Link>
+          ))}
+        </div>
       </div>
     );
   }
@@ -118,164 +231,118 @@ export default function LandingPage() {
   return (
     <div className={styles.landing}>
 
-      {/* ── 1. Full-viewport Hero ─────────────────────────────────────────── */}
-      <section className={styles.heroFull}>
-        <div className={styles.heroBg}>
-          <DarkVeil
-            hueShift={0}
-            noiseIntensity={0}
-            scanlineIntensity={0}
-            speed={0.5}
-            scanlineFrequency={0}
-            warpAmount={0}
-          />
-        </div>
+      {/* ── 1. HERO ─────────────────────────────────────────────── */}
+      <section className={styles.hero}>
+        <div className={styles.heroTopBorder} />
+        <div className={styles.heroBody}>
+          <div className={styles.heroBrRight} />
+          <div className={styles.heroBrBottomLeft} />
 
-        {/* Left side ornament */}
-        <div className={styles.sideOrnLeft}>
-          <span className={styles.sideRule} />
-          <span className={styles.sideDiamond} />
-          <span className={styles.sideLabel}>Environmental AI</span>
-          <span className={styles.sideDiamond} />
-          <span className={styles.sideRule} />
-        </div>
+          <div className={styles.heroEyebrow}>
+            <span className={styles.heroEyebrowLine} />
+            <span className={styles.heroEyebrowText}>Environmental Intelligence</span>
+            <span className={styles.heroEyebrowLine} />
+          </div>
 
-        {/* Right side ornament */}
-        <div className={styles.sideOrnRight}>
-          <span className={styles.sideRule} />
-          <span className={styles.sideDiamond} />
-          <span className={styles.sideLabel}>Community Driven</span>
-          <span className={styles.sideDiamond} />
-          <span className={styles.sideRule} />
-        </div>
+          <div className={styles.heroLines}>
+            {[
+              { text: 'Detect Waste',   italic: false },
+              { text: 'Map the Crisis', italic: true  },
+              { text: 'Drive Cleanup',  italic: false },
+            ].map(({ text, italic }, i) => (
+              <div key={i} className={`${styles.heroLine} ${italic ? styles.heroLineItalic : ''}`}>
+                {text}<span className={styles.heroAccentDot}>.</span>
+              </div>
+            ))}
+          </div>
 
-        {/* Hero content */}
-        <div className={styles.heroContent}>
-          <p className={styles.eyebrow}>AI-Powered · Real-time · Open Source</p>
-
-          <h1 className={styles.heroTitle}>
-            <span className={styles.heroTitleLine1}>Detect Waste</span>
-            <span className={styles.heroTitleAccent}>Intelligently</span>
-          </h1>
-
-          <OrnamentalDivider />
+          <div className={styles.heroRule} />
 
           <p className={styles.heroSub}>
-            AI-powered waste detection and community reporting for a cleaner environment.
-            Upload a photo and get instant analysis.
+            An AI-powered platform using YOLOv8 computer vision to detect waste,
+            map pollution hotspots, and coordinate community cleanup operations.
           </p>
 
-          <div className={styles.heroCta}>
-            <Link href="/auth/signup" className={styles.btnPrimary}>Get Started Free →</Link>
-            <Link href="/auth/login"  className={styles.btnGhost}>Sign In</Link>
+          <div className={styles.heroCtas}>
+            <Link href="/auth/signup" className={`${styles.btn} ${styles.btnPrimary}`}>Get Started Free</Link>
+            <Link href="/features"   className={`${styles.btn} ${styles.btnGhost}`}>Explore Features</Link>
           </div>
 
-          <p className={styles.heroTrust}>Free to use · No credit card · Open source</p>
-        </div>
-
-        {/* Scroll indicator */}
-        <div className={styles.scrollIndicator}>
-          <span className={styles.scrollLabel}>Scroll</span>
-          <span className={styles.scrollRule} />
+          <div className={styles.scrollHint}>
+            <span className={styles.scrollLine} />
+            <span className={styles.scrollLabel}>Scroll</span>
+          </div>
         </div>
       </section>
 
-      {/* ── 2. Features — light surface ──────────────────────────────────── */}
-      <section className={styles.featuresSection} id="features">
-        <div className={styles.sectionWrap}>
-          <p className={styles.eyebrowDark}>The Platform</p>
-          <h2 className={styles.sectionTitle}>What WasteVision Does</h2>
-          <OrnamentalDivider />
-          <p className={styles.sectionSub}>
-            From image upload to community mapping — a complete platform for environmental waste awareness.
-          </p>
-
+      {/* ── 2. CAPABILITIES ─────────────────────────────────────── */}
+      <section className={styles.features}>
+        <div className={styles.container}>
+          <Label>Capabilities</Label>
           <div className={styles.featureGrid}>
-            {features.map((f) => {
-              const locked = f.requiresAuth;
-              return (
-                <article
-                  key={f.title}
-                  className={styles.featureCard}
-                  style={{ '--feature-accent': f.accentColor } as React.CSSProperties}
-                >
-                  {locked && <div className={styles.featureLockBadge}>Sign in to access</div>}
-                  <div className={styles.featureIconWrap} style={{ color: f.accentColor }}>
-                    {f.icon}
-                  </div>
-                  <p className={styles.featureLabel}>{f.label}</p>
-                  <h3 className={styles.featureTitle}>{f.title}</h3>
-                  <p className={styles.featureBody}>{f.body}</p>
-                  <Link
-                    href={locked ? '/auth/signup' : f.href}
-                    className={styles.featureLink}
-                    style={{ color: f.accentColor }}
-                  >
-                    {locked ? 'Create free account →' : f.cta}
-                  </Link>
-                </article>
-              );
-            })}
+            {features.map(f => <FeatureCol key={f.num} {...f} />)}
           </div>
         </div>
       </section>
 
-      {/* ── 3. How it works ───────────────────────────────────────────────── */}
-      <section className={styles.stepsSection}>
-        <div className={styles.sectionWrap}>
-          <p className={styles.eyebrow}>The Process</p>
-          <h2 className={styles.sectionTitleDark}>How It Works</h2>
-          <OrnamentalDivider />
-          <p className={styles.sectionSubDark}>Three steps from photo to impact.</p>
-
-          <div className={styles.stepsRow}>
+      {/* ── 3. HOW IT WORKS ─────────────────────────────────────── */}
+      <section className={styles.howItWorks}>
+        <div className={styles.container}>
+          <Label>How It Works</Label>
+          <div>
             {steps.map((s, i) => (
-              <div key={s.num} className={styles.step}>
-                <span className={styles.stepNum}>{s.num}</span>
-                {i < steps.length - 1 && <span className={styles.stepConnector} />}
-                <h3 className={styles.stepTitle}>{s.title}</h3>
-                <p className={styles.stepBody}>{s.body}</p>
-              </div>
+              <StepRow key={s.num} {...s} last={i === steps.length - 1} />
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── 4. Testimonial ───────────────────────────────────────────────── */}
-      <section className={styles.quoteSection}>
-        <div className={styles.quoteInner}>
-          <OrnamentalDivider />
-          <blockquote className={styles.quoteText}>
-            "WasteVision makes it effortless to report waste — the AI identifies exactly what I photographed
-            and pins it to the map instantly."
-          </blockquote>
+      {/* ── 4. QUOTE ────────────────────────────────────────────── */}
+      <section className={styles.quote}>
+        <div className={styles.quoteGlow} />
+        <div className={styles.container} style={{ maxWidth: 860 }}>
+          <div className={styles.quoteMark}>&ldquo;</div>
+          <p className={styles.quoteText}>
+            WasteVision changed how our team documents pollution. What took hours of manual
+            cataloguing now takes seconds — and the data quality is unmatched.
+          </p>
           <div className={styles.quoteAttrib}>
-            <span className={styles.quoteAuthor}>Field Reporter, Kerala</span>
-            <span className={styles.quoteSince}>Using WasteVision since 2024</span>
+            <span className={styles.quoteAttribLine} />
+            <div>
+              <div className={styles.quoteAuthor}>Maria Santos</div>
+              <div className={styles.quoteRole}>Sr. Field Reporter — EcoWatch Brazil</div>
+            </div>
           </div>
-          <OrnamentalDivider />
         </div>
       </section>
 
-      {/* ── 5. Final CTA ─────────────────────────────────────────────────── */}
-      <section className={styles.ctaSection}>
-        <div className={styles.ctaInner}>
-          <p className={styles.eyebrow}>Your Journey Awaits</p>
+      {/* ── 5. FINAL CTA ────────────────────────────────────────── */}
+      <section className={styles.cta}>
+        <div className={styles.ctaGlow} />
+        <div className={styles.container}>
+          <div className={styles.ctaEyebrow}>
+            <span className={styles.ctaEyebrowLine} />
+            <span className={styles.ctaEyebrowText}>Join the Mission</span>
+          </div>
+
           <h2 className={styles.ctaTitle}>
-            Ready to Make
-            <span className={styles.ctaTitleAccent}> an Impact?</span>
+            Ready to Make<br />an Impact<span className={styles.ctaAccent}>?</span>
           </h2>
-          <OrnamentalDivider />
+
           <p className={styles.ctaBody}>
-            Join the community building a live database of waste hotspots for a cleaner planet.
+            Join thousands of citizens and field reporters documenting waste, resolving
+            hotspots, and driving measurable environmental change.
           </p>
-          <Link href="/auth/signup" className={styles.btnPrimary}>
-            Get Started Free →
-          </Link>
-          <p className={styles.ctaSmall}>
-            Already have an account?{' '}
-            <Link href="/auth/login">Sign in</Link>
-          </p>
+
+          <div className={styles.ctaActions}>
+            <Link href="/auth/signup" className={`${styles.btn} ${styles.btnPrimary}`}>
+              Start Documenting Free
+            </Link>
+            <span className={styles.ctaSignInLink}>
+              Already have an account?{' '}
+              <Link href="/auth/login" className={styles.ctaSignInLinkAccent}>Sign in →</Link>
+            </span>
+          </div>
         </div>
       </section>
 

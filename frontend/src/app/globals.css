@@ -1,50 +1,65 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+/* Fonts are loaded via next/font/google in layout.tsx — no @import needed */
 
 :root {
-  /* ── Palette: Pure Black & White + Blue accent ── */
-  --col-bg:          #080808;
-  --col-surface:     #111111;
-  --col-card:        #161616;
-  --col-border:      rgba(255, 255, 255, 0.07);
-  --col-border-mid:  rgba(255, 255, 255, 0.13);
-  --col-border-hover: rgba(26, 86, 219, 0.45);
+  /* ── Design token palette ── */
+  --col-bg:          #09080A;
+  --col-surface:     #0E0D0F;
+  --col-card:        #141217;
+  --col-border:      #1E1B21;
+  --col-border-mid:  #2E2933;
+  --col-border-hover: rgba(201,169,110,0.45);
 
-  --col-primary:     #1a56db;
-  --col-primary-dim: rgba(26, 86, 219, 0.18);
-  --col-primary-dark:#1346be;
+  /* Accent: warm gold */
+  --col-primary:     #C9A96E;
+  --col-primary-dim: rgba(201,169,110,0.06);
+  --col-primary-dark:#D9BB84;
+  --col-primary-faint: rgba(201,169,110,0.03);
 
-  /* No gradients — solid only */
+  --col-accent:      #C9A96E;
+  --col-accent-glow: rgba(201,169,110,0.10);
+  --col-accent-glow-rich: rgba(201,169,110,0.16);
+  --col-accent-dim:  rgba(201,169,110,0.06);
+
   --grad-primary: var(--col-primary);
   --grad-accent:  var(--col-primary);
-  --grad-danger:  #dc2626;
+  --grad-danger:  #E05252;
 
-  --col-accent:   var(--col-primary);
-  --col-danger:   #dc2626;
-  --col-warning:  #d97706;
+  --col-danger:   #E05252;
+  --col-warning:  #C4883A;
+  --col-success:  #C9A96E;
 
-  /* Text scale */
-  --col-text:      #f0f0f0;
-  --col-text-muted:#8a8a8a;
-  --col-text-dim:  #3d3d3d;
+  /* Severity */
+  --col-sev-low:      #C9A96E;
+  --col-sev-medium:   #C4883A;
+  --col-sev-high:     #D4694A;
+  --col-sev-critical: #E05252;
 
-  /* Shadows — no glow, just depth */
-  --shadow-sm:  0 1px 4px rgba(0, 0, 0, 0.5);
-  --shadow-md:  0 4px 16px rgba(0, 0, 0, 0.55);
-  --shadow-lg:  0 12px 40px rgba(0, 0, 0, 0.65);
-  --shadow-glow: 0 0 0 3px rgba(26, 86, 219, 0.2);
-  --shadow-glow-accent: 0 0 0 3px rgba(26, 86, 219, 0.15);
+  /* Text scale — refined warmth */
+  --col-text:      #F0EAE2;
+  --col-text-muted:#A8A4A0;
+  --col-text-dim:  #6B6568;
 
-  /* Radii — sharp, luxury-minimal */
-  --r-sm:   2px;
-  --r-md:   4px;
-  --r-lg:   6px;
-  --r-xl:   8px;
+  /* Shadows */
+  --shadow-sm:  0 1px 4px rgba(0,0,0,0.7);
+  --shadow-md:  0 4px 24px rgba(0,0,0,0.65);
+  --shadow-lg:  0 16px 56px rgba(0,0,0,0.75);
+  --shadow-glow: 0 0 0 1px rgba(201,169,110,0.14), 0 0 24px rgba(201,169,110,0.08);
+  --shadow-glow-accent: 0 0 0 1px rgba(201,169,110,0.10);
+  --shadow-gold: 0 0 40px rgba(201,169,110,0.22);
+
+  /* Radii — near-square per design */
+  --r-sm:   1px;
+  --r-md:   2px;
+  --r-lg:   3px;
+  --r-xl:   6px;
   --r-full: 9999px;
 
   /* Transitions */
   --t-fast: 0.18s ease;
-  --t-base: 0.3s ease;
-  --t-slow: 0.5s ease;
+  --t-base: 0.30s ease;
+  --t-slow: 0.50s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* Typography font variables are set by next/font on the html element (layout.tsx) */
 }
 
 *, *::before, *::after {
@@ -53,10 +68,16 @@
   padding: 0;
 }
 
-html { scroll-behavior: smooth; }
+/* Fallback font vars — next/font class on <html> (same element) wins due to later source order */
+html {
+  --font-display: Georgia, serif;
+  --font-body:    -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'Courier New', monospace;
+  --font-script:  Georgia, serif;
+}
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-body);
   background-color: var(--col-bg);
   color: var(--col-text);
   min-height: 100vh;
@@ -66,30 +87,40 @@ body {
   overflow-x: hidden;
 }
 
+/* ── Film grain overlay — adds physical materiality ── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23grain)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+  opacity: 0.028;
+  mix-blend-mode: overlay;
+}
+
 /* ─── Scrollbar ─── */
-::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: var(--col-bg); }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+::-webkit-scrollbar-thumb {
+  background: rgba(201,169,110,0.14);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(201,169,110,0.28); }
 
-/* ─── Animations ─── */
+/* ─── Global keyframes ─── */
 @keyframes spinnerAnim {
-  0%   { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(26, 86, 219, 0.15); }
-  50%       { box-shadow: 0 0 0 4px rgba(26, 86, 219, 0.3); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50%       { transform: translateY(-6px); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-10px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -98,10 +129,11 @@ body {
   100% { background-position:  200% center; }
 }
 
-@keyframes scanLine {
-  0%   { top: 0%; }
-  50%  { top: 100%; }
-  100% { top: 0%; }
+/* Gold sweep shimmer — used on primary buttons */
+@keyframes goldSweep {
+  0%   { transform: translateX(-150%) skewX(-15deg); opacity: 0; }
+  40%  { opacity: 0.6; }
+  100% { transform: translateX(300%) skewX(-15deg); opacity: 0; }
 }
 
 @keyframes progressFill {
@@ -109,6 +141,191 @@ body {
   to   { width: var(--progress); }
 }
 
-.animate-fadeInUp   { animation: fadeInUp 0.45s ease both; }
-.animate-float      { animation: float 3.5s ease-in-out infinite; }
-.animate-pulse-glow { animation: pulse-glow 2.5s ease-in-out infinite; }
+/* Auth shake animation */
+@keyframes wv-shake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-7px); }
+  40%       { transform: translateX(7px); }
+  60%       { transform: translateX(-4px); }
+  80%       { transform: translateX(4px); }
+}
+
+@keyframes wv-popIn {
+  from { transform: scale(0.72); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
+}
+
+@keyframes wv-checkDraw {
+  from { stroke-dashoffset: 35; }
+  to   { stroke-dashoffset: 0;  }
+}
+
+/* Subtle horizontal slide-in */
+@keyframes wv-slideInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* Slow diamond pulse */
+@keyframes wv-diamondPulse {
+  0%, 100% { opacity: 0.28; transform: rotate(45deg) scale(1); }
+  50%       { opacity: 0.40; transform: rotate(45deg) scale(1.04); }
+}
+
+.animate-fadeInUp { animation: fadeInUp 0.48s ease both; }
+
+/* ════════════════════════════════════════════════════════════════════
+   Luxury page shell — shared across all app pages
+   Apply class="lx-page" to the page root, lx-hero to the hero, etc.
+   ════════════════════════════════════════════════════════════════════ */
+
+.lx-page {
+  min-height: 100vh;
+  background: var(--col-bg);
+}
+
+.lx-hero {
+  padding: 96px 60px 64px;
+  max-width: 1200px;
+  margin: 0 auto;
+  background:
+    radial-gradient(ellipse 600px 350px at 60% 50%, rgba(201,169,110,0.045) 0%, transparent 65%),
+    transparent;
+}
+
+.lx-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.lx-eyebrow-line {
+  width: 24px; height: 1px;
+  background: var(--col-primary);
+  opacity: 0.4;
+  flex-shrink: 0;
+}
+.lx-eyebrow-text {
+  font-family: var(--font-script);
+  font-style: italic;
+  font-size: 19px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.lx-title {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(32px, 4.5vw, 64px);
+  color: var(--col-text);
+  letter-spacing: -0.038em;
+  line-height: 1.08;
+  margin: 0 0 16px;
+}
+
+.lx-title-accent { color: var(--col-primary); }
+
+.lx-rule {
+  width: 60px; height: 1px;
+  background: linear-gradient(90deg, rgba(201,169,110,0.4), transparent);
+  margin: 20px 0;
+}
+
+.lx-subtitle {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 15px;
+  color: rgba(240,234,226,0.72);
+  max-width: 520px;
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+}
+
+.lx-section {
+  border-top: 1px solid var(--col-border);
+  padding: 64px 60px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.lx-card {
+  background: var(--col-surface);
+  border: 1px solid var(--col-border);
+  padding: 36px 40px;
+  position: relative;
+}
+
+.lx-card-hover {
+  transition: background 0.28s, border-color 0.28s;
+}
+.lx-card-hover:hover {
+  background: var(--col-card);
+  border-color: var(--col-border-mid);
+}
+
+.lx-label {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.lx-value {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 48px;
+  color: var(--col-text);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.lx-btn-primary {
+  display: inline-block;
+  font-family: var(--font-script);
+  font-style: italic;
+  font-size: 17px;
+  padding: 7px 28px 9px;
+  background: var(--col-primary);
+  color: #0C0A0E;
+  border: none;
+  border-radius: 1px;
+  cursor: pointer;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: background 0.28s, box-shadow 0.28s;
+  white-space: nowrap;
+}
+.lx-btn-primary:hover {
+  background: var(--col-primary-dark);
+  box-shadow: 0 0 28px rgba(201,169,110,0.22);
+}
+
+.lx-btn-ghost {
+  display: inline-block;
+  font-family: var(--font-script);
+  font-style: italic;
+  font-size: 17px;
+  padding: 7px 24px 9px;
+  background: transparent;
+  color: rgba(240,234,226,0.75);
+  border: 1px solid rgba(201,169,110,0.2);
+  border-radius: 1px;
+  cursor: pointer;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: border-color 0.28s, color 0.28s, background 0.28s;
+  white-space: nowrap;
+}
+.lx-btn-ghost:hover {
+  border-color: rgba(201,169,110,0.3);
+  color: var(--col-text);
+  background: rgba(201,169,110,0.025);
+}
+
+@media (max-width: 768px) {
+  .lx-hero { padding: 80px 28px 48px; }
+  .lx-section { padding: 48px 28px; }
+  .lx-card { padding: 24px; }
+}

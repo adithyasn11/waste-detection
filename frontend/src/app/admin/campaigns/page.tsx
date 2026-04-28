@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
+import { fmtDate, fmtDateTime, timeAgo as istTimeAgo } from '@/lib/date-utils';
 import styles from '../admin.module.css';
 import taskStyles from '../cleanup/cleanup.module.css';
+import PageLoader from '@/components/PageLoader';
 
 type CampaignStatus = 'upcoming' | 'active' | 'completed' | 'cancelled' | 'pending_approval';
 
@@ -96,32 +98,7 @@ const STATUS_TABS = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
-function fmtDate(d: string | null | undefined): string {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function fmtDateTime(d: string | null | undefined): string {
-  if (!d) return '—';
-  return new Date(d).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function timeAgo(d: string | null | undefined): string {
-  if (!d) return '—';
-  const diff = Date.now() - new Date(d).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
-}
+const timeAgo = istTimeAgo;
 
 function initials(name: string | null, email: string | null): string {
   if (name) {
@@ -270,12 +247,7 @@ function UserProfileModal({ userId, onClose }: { userId: string; onClose: () => 
           </button>
         </div>
 
-        {loading && (
-          <div className={taskStyles.profileLoading}>
-            <div className={styles.spinner} />
-            <span>Loading profile…</span>
-          </div>
-        )}
+        <PageLoader visible={loading} />
         {error && <div className={taskStyles.profileError}>{error}</div>}
 
         {profile && !loading && (
@@ -763,10 +735,7 @@ function CampaignDetailModal({
 
           <div className={taskStyles.detailBody}>
             {loading && (
-              <div className={styles.loading}>
-                <div className={styles.spinner} />
-                <span>Loading campaign details…</span>
-              </div>
+              <PageLoader visible={true} />
             )}
             {error && <div className={styles.error}>{error}</div>}
 
@@ -1184,10 +1153,7 @@ export default function AdminCampaignsPage() {
       </div>
 
       {loading && (
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <span>Loading campaigns…</span>
-        </div>
+        <PageLoader visible={true} />
       )}
 
       {!loading && !error && campaigns.length === 0 && (

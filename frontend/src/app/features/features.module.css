@@ -1,0 +1,449 @@
+/* ════════════════════════════════════════════════════════════════════
+   Features — WasteVision AI  ·  Luxury British Edition
+   ════════════════════════════════════════════════════════════════════ */
+
+.page {
+  min-height: 100vh;
+  background: var(--col-bg);
+  overflow-x: hidden;
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────── */
+.hero {
+  min-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120px 40px 80px;
+  text-align: center;
+  position: relative;
+  background:
+    radial-gradient(ellipse 900px 500px at 50% 55%, rgba(201,169,110,0.055) 0%, transparent 68%),
+    var(--col-bg);
+}
+
+/* corner marks */
+.hero::before, .hero::after {
+  content: '';
+  position: absolute;
+  width: 20px; height: 20px;
+  border-color: rgba(201,169,110,0.18);
+  border-style: solid;
+}
+.hero::before { top: 24px; left: 24px; border-width: 1px 0 0 1px; }
+.hero::after  { bottom: 24px; right: 24px; border-width: 0 1px 1px 0; }
+
+.heroEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 36px;
+}
+.heroLine {
+  width: 32px; height: 1px;
+  background: var(--col-primary);
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+.heroEyebrowText {
+  font-family: var(--font-body);
+  
+  font-size: 20px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.03em;
+}
+
+.heroTitle {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: clamp(48px, 6.5vw, 96px);
+  color: var(--col-text);
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  margin: 0;
+  animation: fadeInUp 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.heroAccent { color: var(--col-primary); }
+
+.heroRule {
+  width: 48px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,169,110,0.4), transparent);
+  margin: 32px auto;
+}
+
+.heroSub {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 15.5px;
+  color: rgba(240,234,226,0.72);
+  max-width: 580px;
+  line-height: 1.9;
+  margin: 0 0 40px;
+  letter-spacing: 0.01em;
+  animation: fadeInUp 0.7s 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.heroCtas {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  animation: fadeInUp 0.7s 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* ── Feature grid ─────────────────────────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 1px;
+  background: var(--col-border);
+  border-top: 1px solid var(--col-border);
+  border-bottom: 1px solid var(--col-border);
+}
+
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 580px) { .grid { grid-template-columns: 1fr; } }
+
+.card {
+  background: var(--col-bg);
+  padding: 52px 44px 48px;
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid transparent;
+  transition: background 0.32s, border-top-color 0.32s;
+  position: relative;
+  overflow: hidden;
+  cursor: default;
+}
+
+/* shimmer sweep on hover */
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 55%;
+  background: linear-gradient(105deg, transparent 20%, rgba(201,169,110,0.04) 50%, transparent 80%);
+  transform: translateX(-130%) skewX(-8deg);
+  transition: transform 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  pointer-events: none;
+}
+
+.card:hover { background: var(--col-surface); border-top-color: var(--col-primary); }
+.card:hover::before { transform: translateX(230%) skewX(-8deg); }
+
+.cardMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.cardNum {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.1em;
+  transition: color 0.25s;
+}
+.card:hover .cardNum { color: var(--col-primary); }
+
+.cardTag {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.cardTitle {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 34px;
+  color: var(--col-text);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  margin: 0 0 18px;
+}
+
+.cardBody {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 14px;
+  color: rgba(240,234,226,0.72);
+  line-height: 1.95;
+  margin: 0;
+  flex: 1;
+  letter-spacing: 0.005em;
+}
+
+.cardFooter {
+  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardDetail {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--col-text-dim);
+  letter-spacing: 0.1em;
+}
+
+.cardCta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-body);
+  
+  font-size: 17px;
+  color: var(--col-text-dim);
+  text-decoration: none;
+  transition: color 0.25s;
+}
+.cardCtaArrow {
+  font-size: 12px;
+  font-family: sans-serif;
+  font-style: normal;
+  transition: color 0.25s, transform 0.25s;
+}
+.card:hover .cardCta,
+.card:hover .cardCtaArrow { color: var(--col-primary); }
+.card:hover .cardCtaArrow { transform: translateX(3px); }
+
+/* ── Roles section ────────────────────────────────────────────────── */
+.roles {
+  background: var(--col-surface);
+  border-top: 1px solid var(--col-border);
+  padding: 104px 0;
+}
+
+.rolesInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 60px;
+}
+
+.rolesEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 40px;
+}
+.rolesEyebrowLine { width: 24px; height: 1px; background: var(--col-primary); opacity: 0.4; flex-shrink: 0; }
+.rolesEyebrowText {
+  font-family: var(--font-body);
+  
+  font-size: 20px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.rolesTitle {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: clamp(36px, 4.5vw, 64px);
+  color: var(--col-text);
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  margin: 0 0 56px;
+}
+
+.rolesGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 1px;
+  background: var(--col-border);
+}
+@media (max-width: 800px) { .rolesGrid { grid-template-columns: 1fr; gap: 1px 0; } }
+
+.roleCard {
+  background: var(--col-surface);
+  padding: 44px 36px;
+  transition: background 0.28s;
+}
+.roleCard:hover { background: var(--col-bg); }
+
+.roleCardTop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.roleDiamond {
+  display: block;
+  width: 7px; height: 7px;
+  background: var(--col-primary);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.roleName {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 28px;
+  color: var(--col-text);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.roleDesc {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 13.5px;
+  color: rgba(240,234,226,0.7);
+  line-height: 1.85;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.roleRule {
+  height: 1px;
+  background: linear-gradient(90deg, var(--col-border-mid), transparent);
+  margin: 24px 0;
+}
+
+.roleAccess {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roleAccessItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: rgba(240,234,226,0.68);
+  font-weight: 300;
+}
+
+.roleDot {
+  display: block;
+  width: 3px; height: 3px;
+  border-radius: 50%;
+  background: var(--col-primary);
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+/* ── CTA band ─────────────────────────────────────────────────────── */
+.ctaBand {
+  background: var(--col-bg);
+  border-top: 1px solid var(--col-border);
+  padding: 120px 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.ctaGlow {
+  position: absolute;
+  left: -100px; bottom: -80px;
+  width: 700px; height: 500px;
+  background: radial-gradient(ellipse, rgba(201,169,110,0.08) 0%, transparent 62%);
+  pointer-events: none;
+}
+
+.ctaInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 60px;
+}
+
+.ctaEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 36px;
+}
+.ctaEyebrowLine { width: 24px; height: 1px; background: var(--col-primary); opacity: 0.45; flex-shrink: 0; }
+.ctaEyebrowText {
+  font-family: var(--font-body);
+  
+  font-size: 20px;
+  color: var(--col-primary);
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.ctaTitle {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: clamp(48px, 6.5vw, 96px);
+  color: var(--col-text);
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  margin: 0 0 48px;
+}
+.ctaAccent { color: var(--col-primary); }
+
+.ctaActions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ── Shared buttons ───────────────────────────────────────────────── */
+.btnPrimary {
+  display: inline-block;
+  font-family: var(--font-body);
+  
+  font-size: 18px;
+  padding: 8px 34px 10px;
+  background: var(--col-primary);
+  color: #0C0A0E;
+  border-radius: 1px;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: background 0.28s, box-shadow 0.28s;
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.btnPrimary::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 40%;
+  background: linear-gradient(105deg, transparent, rgba(255,255,255,0.2), transparent);
+  transform: translateX(-200%) skewX(-15deg);
+}
+.btnPrimary:hover { background: var(--col-primary-dark); box-shadow: 0 0 32px rgba(201,169,110,0.24); }
+.btnPrimary:hover::after { animation: goldSweep 0.6s ease forwards; }
+
+.btnGhost {
+  display: inline-block;
+  font-family: var(--font-body);
+  
+  font-size: 18px;
+  padding: 8px 28px 10px;
+  background: transparent;
+  color: rgba(240,234,226,0.78);
+  border: 1px solid rgba(201,169,110,0.22);
+  border-radius: 1px;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: border-color 0.28s, color 0.28s, background 0.28s;
+  white-space: nowrap;
+}
+.btnGhost:hover {
+  border-color: rgba(201,169,110,0.4);
+  color: var(--col-text);
+  background: rgba(201,169,110,0.04);
+}
+
+/* ── Responsive ───────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .rolesInner, .ctaInner { padding: 0 28px; }
+  .roles { padding: 64px 0; }
+  .card { padding: 36px 28px; }
+}

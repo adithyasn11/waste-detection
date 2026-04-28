@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import styles from '../admin.module.css';
+import PageLoader from '@/components/PageLoader';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -116,13 +117,8 @@ function initials(name: string | null, email: string | null): string {
   return '?';
 }
 
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleString('en-US', {
-    year: 'numeric', month: 'short', day: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
-}
+import { fmtDateTime as _istFmtDateTime } from '@/lib/date-utils';
+function formatDate(dateStr: string | null): string { return _istFmtDateTime(dateStr); }
 
 // ── Reporter Profile Modal ─────────────────────────────────────────────────
 
@@ -651,12 +647,8 @@ export default function AdminHotspotsPage() {
         </button>
       </div>
 
-      {loading ? (
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <span>Calculating hotspots…</span>
-        </div>
-      ) : hotspots.length === 0 ? (
+      <PageLoader visible={loading} />
+      {!loading && hotspots.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">

@@ -2,12 +2,14 @@
 
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { fmtDate as istFmtDate, fmtDateTime as istFmtDateTime } from '@/lib/date-utils';
 import {
   getReports, approveReport, rejectReport, flagReport,
   deleteReport, deleteReporterReport,
   type AdminReport, type ReporterProfile,
 } from '@/lib/admin-api';
 import styles from '../admin.module.css';
+import PageLoader from '@/components/PageLoader';
 
 const LIMIT = 20;
 
@@ -107,7 +109,7 @@ function ProfilePanel({ profile, onClose }: { profile: ReporterProfile; onClose:
           <Row label="Location" value={profile.location} />
           <Row label="Phone" value={profile.phone} />
           <Row label="Trust Points" value={profile.trust_points != null ? profile.trust_points : undefined} />
-          <Row label="Member Since" value={profile.member_since ? new Date(profile.member_since).toLocaleDateString() : undefined} />
+          <Row label="Member Since" value={profile.member_since ? istFmtDate(profile.member_since) : undefined} />
           <Row label="User ID" value={<span style={{ fontFamily: 'monospace', fontSize: '0.65rem', opacity: 0.6 }}>{profile.id}</span>} />
         </div>
       </div>
@@ -269,7 +271,7 @@ function DetailModal({ report, section, actionLoading, onClose, onApprove, onOpe
                   ? report.source_type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
                   : <span style={{ color: 'var(--col-text-muted)', fontStyle: 'italic', fontSize: '0.75rem' }}>Unknown</span>
               } />
-              <Row label="Submitted" value={new Date(report.created_at).toLocaleString()} />
+              <Row label="Submitted" value={istFmtDateTime(report.created_at)} />
             </div>
 
             {/* Detections breakdown */}
@@ -593,7 +595,7 @@ function UserReportsSection() {
         ))}
       </div>
       {loading ? (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading...</span></div>
+        <PageLoader visible={true} />
       ) : reports.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyTitle}>No user reports found</div>
@@ -679,7 +681,7 @@ function ReporterReportsSection() {
       </div>
       {error && <div className={styles.error}>{error}</div>}
       {loading ? (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading...</span></div>
+        <PageLoader visible={true} />
       ) : reports.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyTitle}>No reporter submissions yet</div>
@@ -710,7 +712,7 @@ function ReporterReportsSection() {
 
 export default function AdminReportsPage() {
   return (
-    <Suspense fallback={<div className={styles.loading}><div className={styles.spinner} /><span>Loading...</span></div>}>
+    <Suspense fallback={<PageLoader visible={true} />}>
       <AdminReportsContent />
     </Suspense>
   );

@@ -1,0 +1,113 @@
+/* ══════════════════════════════════════════════════════════════════
+   PageLoader — LOADING word bounce
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Fullscreen overlay — appears instantly (no fade-in) ────────── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: #09080A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* NO entrance animation — must appear the exact frame it mounts */
+}
+
+.overlay.exit {
+  animation: loaderOut 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+/* ── Corner bracket ornaments ──────────────────────────────────── */
+.corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-color: rgba(201, 169, 110, 0.22);
+  border-style: solid;
+  animation: cornerFade 1.8s ease-in-out infinite alternate;
+}
+.cornerTL { top: 36px;    left: 36px;    border-width: 1px 0 0 1px; }
+.cornerTR { top: 36px;    right: 36px;   border-width: 1px 1px 0 0; animation-delay: 0.2s; }
+.cornerBL { bottom: 36px; left: 36px;    border-width: 0 0 1px 1px; animation-delay: 0.4s; }
+.cornerBR { bottom: 36px; right: 36px;   border-width: 0 1px 1px 0; animation-delay: 0.6s; }
+
+/* ── Word row — clips letters below baseline ──────────────────── */
+.loaderRow {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  /* Clip the translateY(4rem) start position so letters are hidden below */
+  overflow: hidden;
+  /* Pad above so the row has room to show full letter height */
+  padding-top: 5rem;
+  /* Tight bottom so the clip edge is right at the baseline */
+  padding-bottom: 0;
+  gap: 0;
+}
+
+/* ── Individual letter span ────────────────────────────────────── */
+.letterSpan {
+  display: inline-flex;
+  align-items: flex-end;
+  padding: 0 2px;
+  /* Start below visible area, animate up */
+  transform: translateY(4rem);
+  animation: letterBounce 0.9s alternate infinite cubic-bezier(0.86, 0, 0.07, 1);
+  will-change: transform;
+}
+
+/* I gets a little extra breathing room */
+.letterI {
+  padding: 0 5px;
+}
+
+/* ── Staggered delays — 70 ms per letter ───────────────────────── */
+.letterSpan:nth-child(1)  { animation-delay: calc(70ms * 0); }
+.letterSpan:nth-child(2)  { animation-delay: calc(70ms * 1); }
+.letterSpan:nth-child(3)  { animation-delay: calc(70ms * 2); }
+.letterSpan:nth-child(4)  { animation-delay: calc(70ms * 3); }
+.letterSpan:nth-child(5)  { animation-delay: calc(70ms * 4); }
+.letterSpan:nth-child(6)  { animation-delay: calc(70ms * 5); }
+.letterSpan:nth-child(7)  { animation-delay: calc(70ms * 6); }
+
+/* ── SVG size ───────────────────────────────────────────────────── */
+.letterSvg {
+  height: 4rem;
+  width: auto;
+  display: block;
+}
+
+/* ── Text fallback for letters without an SVG glyph ─────────────── */
+.letterText {
+  font-family: var(--font-display), 'Georgia', serif;
+  font-size: 4rem;
+  font-weight: 300;
+  line-height: 1;
+  color: white;
+  letter-spacing: -0.02em;
+  /* Sit on the same baseline as SVG letters */
+  display: inline-flex;
+  align-items: flex-end;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   Keyframes
+   ══════════════════════════════════════════════════════════════════ */
+
+@keyframes letterBounce {
+  0%   { transform: translateY(4rem); }
+  100% { transform: translateY(0);    }
+}
+
+@keyframes loaderOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes cornerFade {
+  from { opacity: 0.12; }
+  to   { opacity: 0.4;  }
+}

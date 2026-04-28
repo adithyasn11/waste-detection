@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
+import { fmtDate as istFmtDate } from '@/lib/date-utils';
 import styles from '../admin.module.css';
+import PageLoader from '@/components/PageLoader';
 
 interface ModelVersion {
   id: string;
@@ -162,7 +164,7 @@ export default function AdminModelsPage() {
       {error && <div className={styles.error}>{error}</div>}
 
       {loading ? (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading models...</span></div>
+        <PageLoader visible={true} />
       ) : models.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>&#129302;</div>
@@ -198,7 +200,7 @@ export default function AdminModelsPage() {
               </div>
               <div className={styles.cardFooter} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.7rem', color: 'var(--col-text-dim)' }}>
-                  Registered {new Date(m.created_at).toLocaleDateString()}
+                  Registered {istFmtDate(m.created_at)}
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {!m.is_active && (

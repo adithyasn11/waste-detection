@@ -27,6 +27,13 @@ export default function Navbar() {
   const router = useRouter();
   const { user, isLoading, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const h = () => setScrolled(window.scrollY > 12);
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
+  }, []);
 
   // Close menu on route change
   useEffect(() => {
@@ -58,11 +65,19 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className={styles.nav}>
+      <nav
+        className={styles.nav}
+        style={{
+          background: scrolled ? 'rgba(9,8,10,0.96)' : 'transparent',
+          backdropFilter: scrolled ? 'blur(12px)' : 'none',
+          WebkitBackdropFilter: scrolled ? 'blur(12px)' : 'none',
+          borderBottom: `1px solid ${scrolled ? 'var(--col-border)' : 'transparent'}`,
+        }}
+      >
         <div className={styles.inner}>
-          {/* Logo */}
+          {/* Logo — diamond + serif wordmark */}
           <Link href="/" className={styles.logo}>
-            <span className={styles.logoIcon}>W</span>
+            <span className={styles.logoDiamond} />
             <span className={styles.logoText}>
               Waste<span className={styles.logoAccent}>Vision</span>
             </span>
@@ -155,17 +170,12 @@ export default function Navbar() {
                   )}
                 </Link>
                 <button onClick={handleLogout} className={styles.logoutBtn}>Logout</button>
-                {!isPendingReporter && (
-                  <div className={styles.status}>
-                    <span className={styles.dot} />
-                    <span className={styles.statusText}>Live</span>
-                  </div>
-                )}
               </>
             ) : (
               <>
-                <Link href="/about" className={`${styles.link} ${isActive('/about') ? styles.active : ''}`}>About</Link>
-                <Link href="/#features" className={styles.link}>Features</Link>
+                <Link href="/about"    className={`${styles.link} ${isActive('/about')    ? styles.active : ''}`}>About</Link>
+                <Link href="/features" className={`${styles.link} ${isActive('/features') ? styles.active : ''}`}>Features</Link>
+                <Link href="/privacy"  className={`${styles.link} ${isActive('/privacy')  ? styles.active : ''}`}>Privacy</Link>
                 <Link href="/auth/login" className={`${styles.link} ${isActive('/auth/login') ? styles.active : ''}`}>Sign In</Link>
                 <Link href="/auth/signup" className={`${styles.ctaBtn} ${isActive('/auth/signup') ? styles.active : ''}`}>Get Started</Link>
               </>
@@ -268,8 +278,9 @@ export default function Navbar() {
             </>
           ) : (
             <>
-              <Link href="/about" className={`${styles.drawerLink} ${isActive('/about') ? styles.drawerLinkActive : ''}`}>About</Link>
-              <Link href="/#features" className={styles.drawerLink}>Features</Link>
+              <Link href="/about"    className={`${styles.drawerLink} ${isActive('/about')    ? styles.drawerLinkActive : ''}`}>About</Link>
+              <Link href="/features" className={`${styles.drawerLink} ${isActive('/features') ? styles.drawerLinkActive : ''}`}>Features</Link>
+              <Link href="/privacy"  className={`${styles.drawerLink} ${isActive('/privacy')  ? styles.drawerLinkActive : ''}`}>Privacy</Link>
               <div className={styles.drawerDivider} />
               <Link href="/auth/login" className={styles.drawerLink}>Sign In</Link>
               <Link href="/auth/signup" className={styles.drawerCta}>Get Started Free →</Link>

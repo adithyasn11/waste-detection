@@ -3,7 +3,9 @@
 import { useState, useRef, useEffect, useCallback, DragEvent } from 'react';
 import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import PageLoader from '@/components/PageLoader';
 import { getCsrfToken } from '@/lib/auth-utils';
+import { usePageTransitionLoader } from '@/lib/usePageTransitionLoader';
 import styles from './detect.module.css';
 
 const API_URL = '/api';
@@ -24,16 +26,16 @@ interface DetectResult {
 }
 
 const CLASS_META: Record<string, { color: string; label: string }> = {
-  general_waste:  { color: '#f59e0b', label: 'General Waste' },
-  plastic_bag:    { color: '#ef4444', label: 'Plastic Bag' },
-  plastic_bottle: { color: '#3b82f6', label: 'Plastic Bottle' },
+  general_waste: { color: 'var(--col-primary)', label: 'General Waste' },
+  plastic_bag: { color: 'var(--col-primary)', label: 'Plastic Bag' },
+  plastic_bottle: { color: 'var(--col-primary)', label: 'Plastic Bottle' },
 };
 
 const SEVERITY_COLOR: Record<string, string> = {
-  low: '#4ade80', medium: '#fbbf24', high: '#fb923c', critical: '#f87171',
+  low: 'var(--col-primary)', medium: 'var(--col-primary)', high: 'var(--col-primary)', critical: 'var(--col-primary)',
 };
 const SEVERITY_BG: Record<string, string> = {
-  low: 'rgba(34,197,94,0.15)', medium: 'rgba(217,119,6,0.15)', high: 'rgba(249,115,22,0.15)', critical: 'rgba(220,38,38,0.15)',
+  low: 'rgba(201,169,110,0.14)', medium: 'rgba(201,169,110,0.14)', high: 'rgba(201,169,110,0.14)', critical: 'rgba(201,169,110,0.14)',
 };
 
 function confLabel(c: number) {
@@ -108,6 +110,7 @@ type Step = 'upload' | 'review' | 'done';
 
 function DetectContent() {
   const { coords, accuracy, locError } = useGPS();
+  const loaderVisible = usePageTransitionLoader(false);
 
   // upload / detect state
   const [dragOver, setDragOver]   = useState(false);
@@ -234,22 +237,33 @@ function DetectContent() {
 
   return (
     <div className={styles.page}>
+      <PageLoader visible={loaderVisible} />
 
-      {/* Hero */}
-      <section className={styles.hero}>
-        <div className={styles.heroGlow} />
-        <div className={styles.heroBadge}>
-          <span className={styles.heroBadgeDot} />
-          Powered by YOLOv8m · 3-class detection
+      {/* Compact top bar */}
+      <div className={styles.topBar}>
+        <div className={styles.topBarLeft}>
+          <span className={styles.topBarDot} />
+          <span className={styles.topBarTitle}>AI Detect</span>
+          <span className={styles.topBarSub}>YOLOv8m · 3-class</span>
         </div>
-        <h1 className={styles.heroTitle}>
-          AI Waste<span className={styles.heroTitleAccent}> Detection</span>
-        </h1>
-        <p className={styles.heroSub}>
-          Upload a photo, our model identifies waste instantly. Review the results,
-          add details and submit — an admin will verify before it appears on the map.
-        </p>
-      </section>
+        {/* Step indicator inline */}
+        <div className={styles.stepBar}>
+          {(['upload', 'review', 'done'] as Step[]).map((s, i) => (
+            <div key={s} className={`${styles.stepItem} ${i < stepIdx ? styles.stepDone : ''} ${i === stepIdx ? styles.stepActive : ''}`}>
+              <div className={styles.stepNum}>
+                {i < stepIdx ? (
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                ) : i + 1}
+              </div>
+              <span className={styles.stepLabel}>
+                {s === 'upload' ? 'Upload' : s === 'review' ? 'Review' : 'Done'}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* GPS banner */}
       <div className={styles.gpsBanner}>
@@ -276,24 +290,6 @@ function DetectContent() {
             <span>Acquiring your location for map pinpointing…</span>
           </div>
         )}
-      </div>
-
-      {/* Step indicator */}
-      <div className={styles.stepBar}>
-        {(['upload', 'review', 'done'] as Step[]).map((s, i) => (
-          <div key={s} className={`${styles.stepItem} ${i < stepIdx ? styles.stepDone : ''} ${i === stepIdx ? styles.stepActive : ''}`}>
-            <div className={styles.stepNum}>
-              {i < stepIdx ? (
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              ) : i + 1}
-            </div>
-            <span className={styles.stepLabel}>
-              {s === 'upload' ? 'Upload Photo' : s === 'review' ? 'Review & Rate' : 'Submitted'}
-            </span>
-          </div>
-        ))}
       </div>
 
       {/* ── Step 1 & 2: two-column layout ── */}
@@ -439,7 +435,7 @@ function DetectContent() {
                   {result.summary.total_objects > 0 && classCounts && (
                     <div className={styles.breakdownRow}>
                       {Object.entries(classCounts).map(([cls, cnt]) => {
-                        const meta = CLASS_META[cls] || { color: '#1a56db', label: cls };
+                        const meta = CLASS_META[cls] || { color: 'var(--col-primary)', label: cls };
                         return (
                           <div key={cls} className={styles.pill} style={{ borderColor: meta.color + '50' }}>
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, display: 'inline-block' }} />
@@ -455,7 +451,7 @@ function DetectContent() {
                     <div className={styles.detList}>
                       <p className={styles.detTitle}>Detailed Results</p>
                       {result.detections.map((det, i) => {
-                        const meta = CLASS_META[det.class_name] || { color: '#1a56db', label: det.class_name };
+                        const meta = CLASS_META[det.class_name] || { color: 'var(--col-primary)', label: det.class_name };
                         const pct = Math.round(det.confidence * 100);
                         return (
                           <div key={i} className={styles.detRow} style={{ animationDelay: `${i * 55}ms` }}>
@@ -492,7 +488,7 @@ function DetectContent() {
 
                   {/* Star rating */}
                   <div className={styles.fieldGroup}>
-                    <label className={styles.fieldLabel}>Detection Quality <span style={{ color: '#ef4444' }}>*</span></label>
+                    <label className={styles.fieldLabel}>Detection Quality <span style={{ color: 'var(--col-primary)' }}>*</span></label>
                     <div className={styles.ratingRow}>
                       {[1, 2, 3, 4, 5].map((v) => (
                         <button
@@ -502,7 +498,7 @@ function DetectContent() {
                           onMouseEnter={() => setHoveredStar(v)}
                           onMouseLeave={() => setHoveredStar(0)}
                           onClick={() => setDetectionRating(v)}
-                          style={{ color: v <= (hoveredStar || detectionRating) ? '#fbbf24' : 'var(--col-text-dim)' }}
+                          style={{ color: v <= (hoveredStar || detectionRating) ? 'var(--col-primary)' : 'var(--col-text-dim)' }}
                           aria-label={`${v} star`}
                         >★</button>
                       ))}
@@ -557,7 +553,7 @@ function DetectContent() {
                   </div>
 
                   {submitError && (
-                    <div style={{ fontSize: '0.8rem', color: '#f87171', padding: '8px 12px', background: 'rgba(220,38,38,0.08)', borderRadius: 6, border: '1px solid rgba(220,38,38,0.2)' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--col-primary)', padding: '8px 12px', background: 'rgba(201,169,110,0.1)', borderRadius: 6, border: '1px solid rgba(201,169,110,0.24)' }}>
                       {submitError}
                     </div>
                   )}
@@ -583,7 +579,7 @@ function DetectContent() {
       {step === 'done' && (
         <div className={styles.doneWrap}>
           <div className={styles.doneIcon}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--col-primary)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
               <polyline points="20 6 9 17 4 12" />
             </svg>
           </div>
@@ -595,7 +591,7 @@ function DetectContent() {
           {coords ? (
             <p className={styles.doneNote}>Location recorded — your report will be pinned on the map after approval.</p>
           ) : (
-            <p className={styles.doneNote} style={{ color: 'rgba(251,191,36,0.65)' }}>No GPS location available — report saved without map coordinates.</p>
+            <p className={styles.doneNote} style={{ color: 'rgba(201,169,110,0.8)' }}>No GPS location available — report saved without map coordinates.</p>
           )}
           {reportId && (
             <p className={styles.doneId}>Report ID: {reportId}</p>
@@ -618,9 +614,9 @@ function DetectContent() {
 
 function gpsBannerStyle(variant: 'green' | 'amber' | 'muted'): React.CSSProperties {
   const v = {
-    green: { bg: 'rgba(34,197,94,0.08)',   border: 'rgba(34,197,94,0.2)',    color: '#4ade80' },
-    amber: { bg: 'rgba(245,158,11,0.08)',  border: 'rgba(245,158,11,0.25)', color: '#fbbf24' },
-    muted: { bg: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.08)', color: 'var(--col-text-muted)' },
+    green: { bg: 'rgba(201,169,110,0.08)', border: 'rgba(201,169,110,0.22)', color: 'var(--col-primary)' },
+    amber: { bg: 'rgba(201,169,110,0.08)', border: 'rgba(201,169,110,0.22)', color: 'var(--col-primary)' },
+    muted: { bg: 'rgba(201,169,110,0.06)', border: 'rgba(201,169,110,0.18)', color: 'rgba(240,234,226,0.82)' },
   }[variant];
   return {
     display: 'flex', gap: 8, alignItems: 'center',

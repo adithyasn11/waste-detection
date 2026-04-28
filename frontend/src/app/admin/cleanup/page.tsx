@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
 import styles from '../admin.module.css';
 import taskStyles from './cleanup.module.css';
+import PageLoader from '@/components/PageLoader';
 
 const API = '/api/admin';
 const LIMIT = 20;
@@ -123,13 +124,8 @@ function timeAgo(dateStr: string | null): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleString('en-US', {
-    year: 'numeric', month: 'short', day: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
-}
+import { fmtDateTime as _istFmtDateTime } from '@/lib/date-utils';
+function formatDate(dateStr: string | null): string { return _istFmtDateTime(dateStr); }
 
 function initials(name: string | null, email: string | null): string {
   if (name) {
@@ -183,11 +179,7 @@ function UserProfileModal({ userId, onClose }: { userId: string; onClose: () => 
           </button>
         </div>
 
-        {loading && (
-          <div className={taskStyles.profileLoading}>
-            <div className={styles.spinner} /><span>Loading profile…</span>
-          </div>
-        )}
+        <PageLoader visible={loading} />
         {error && <div className={taskStyles.profileError}>{error}</div>}
 
         {profile && !loading && (
@@ -715,12 +707,8 @@ export default function AdminCleanupPage() {
         ))}
       </div>
 
-      {loading ? (
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <span>Loading tasks…</span>
-        </div>
-      ) : tasks.length === 0 ? (
+      <PageLoader visible={loading} />
+      {!loading && tasks.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">

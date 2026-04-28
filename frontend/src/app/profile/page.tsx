@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import PageLoader from '@/components/PageLoader';
 import styles from './profile.module.css';
 
 function getInitials(name: string, email: string) {
@@ -34,14 +35,7 @@ export default function ProfilePage() {
     }
   }, [user, isLoading, router]);
 
-  if (isLoading || !user) {
-    return (
-      <div className={styles.loadingWrap}>
-        <div className={styles.spinner} />
-        <span>Loading profile…</span>
-      </div>
-    );
-  }
+  if (isLoading || !user) return <PageLoader visible={true} />;
 
   const initials = getInitials(user.full_name, user.email);
   const isPendingReporter = user.role === 'reporter' && !user.reporter_verified;

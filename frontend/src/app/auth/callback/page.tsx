@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import styles from '../auth.module.css';
+import PageLoader from '@/components/PageLoader';
 
 const API_URL = '/api';
 
@@ -137,7 +138,7 @@ function CallbackContent() {
         else if (verificationRevoked) router.replace('/verification-revoked');
         else router.replace('/pending-verification');
       }
-      else router.replace('/map');
+      else router.replace('/');
     }
 
     if (!hasInitialized.current) {
@@ -180,31 +181,12 @@ function CallbackContent() {
     );
   }
 
-  return (
-    <div className={styles.authPage}>
-      <div className={styles.authGlow} />
-      <div className={styles.authCard}>
-        <div style={{ textAlign: 'center', padding: '8px 0' }}>
-          <div className={styles.spinner} />
-          <h2 className={styles.cardTitle} style={{ marginBottom: '8px' }}>
-            Completing sign-in…
-          </h2>
-          <p style={{ color: 'var(--col-text-muted)', fontSize: '0.875rem' }}>
-            Please wait while we set up your account.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
+  return <PageLoader visible={true} />;
 }
 
 export default function CallbackPage() {
   return (
-    <Suspense fallback={
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
-        Loading…
-      </div>
-    }>
+    <Suspense fallback={<PageLoader visible={true} />}>
       <CallbackContent />
     </Suspense>
   );

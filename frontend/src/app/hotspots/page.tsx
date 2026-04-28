@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { getCsrfToken } from '@/lib/auth-utils';
+import PageLoader from '@/components/PageLoader';
 import styles from './hotspots.module.css';
 
 const API_URL = '/api';
@@ -138,12 +139,7 @@ function HotspotsContent() {
       </div>
 
       {/* States */}
-      {loading && (
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <span>Loading hotspots...</span>
-        </div>
-      )}
+      <PageLoader visible={loading} />
 
       {error && <div className={styles.error}>{error}</div>}
 

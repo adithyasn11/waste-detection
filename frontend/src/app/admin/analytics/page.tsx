@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import styles from '../admin.module.css';
+import PageLoader from '@/components/PageLoader';
 
 interface AnalyticsData {
   total_reports: number;
@@ -102,7 +103,7 @@ export default function AdminAnalyticsPage() {
   useEffect(() => { load(); }, [load]);
 
   if (loading) {
-    return <div className={styles.loading}><div className={styles.spinner} /><span>Loading analytics...</span></div>;
+    return <PageLoader visible={true} />;
   }
 
   if (error) {

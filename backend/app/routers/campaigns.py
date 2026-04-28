@@ -24,6 +24,8 @@ def _sync_status():
         now = datetime.now(timezone.utc).isoformat()
         supabase_admin.table("cleanup_campaigns").update({"status": "active"}).eq("status", "upcoming").lte("starts_at", now).gt("ends_at", now).execute()
         supabase_admin.table("cleanup_campaigns").update({"status": "completed"}).eq("status", "active").lt("ends_at", now).execute()
+        # Campaigns that expired while still 'upcoming' (never polled during active window)
+        supabase_admin.table("cleanup_campaigns").update({"status": "completed"}).eq("status", "upcoming").lte("ends_at", now).execute()
     except Exception as e:
         logger.warning(f"_sync_status error: {e}")
 

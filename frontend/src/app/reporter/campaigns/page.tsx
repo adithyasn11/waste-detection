@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { getCsrfToken } from '@/lib/auth-utils';
 import ImageViewer from '@/components/ImageViewer';
+import { fmtDate, fmtDateTime } from '@/lib/date-utils';
 import dynamic from 'next/dynamic';
 const MapPicker = dynamic(() => import('@/components/MapPicker'), { ssr: false });
 
@@ -70,19 +71,7 @@ const TABS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function fmtDate(d: string) {
-  return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function fmtDateTime(d: string) {
-  return new Date(d).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+// fmtDate and fmtDateTime imported from @/lib/date-utils
 
 function countdown(target: string): string {
   const diff = new Date(target).getTime() - Date.now();

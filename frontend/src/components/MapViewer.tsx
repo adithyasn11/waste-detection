@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -13,27 +13,17 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png',
 });
 
-// Custom red icon for user's current position
-const userIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
-
 const SEVERITY_COLORS: Record<string, string> = {
-  critical: '#ef4444',
-  high: '#f59e0b',
-  medium: '#3b82f6',
-  low: '#22c55e',
+  critical: '#dc2626',
+  high: '#f97316',
+  medium: '#eab308',
+  low: '#16a34a',
 };
 
 const CLASS_LABELS: Record<string, string> = {
-  general_waste: 'General Waste',
-  plastic_bag: 'Plastic Bag',
-  plastic_bottle: 'Plastic Bottle',
+  general_waste:   'General Waste',
+  plastic_bag:     'Plastic Bag',
+  plastic_bottle:  'Plastic Bottle',
 };
 
 interface Pin {
@@ -47,29 +37,143 @@ interface Pin {
   address?: string | null;
 }
 
-const API_URL = '/api';
+// ── Phase machine ─────────────────────────────────────────────────
+// tiles → waiting for first visible tile batch to load
+// ready → initial map paint is complete; geolocation can continue in background
+type Phase = 'tiles' | 'ready';
 
-// Inner component that can call useMap() — must be rendered inside MapContainer
+const API_URL = '/api';
+const PINS_CACHE_KEY = 'wv_map_pins_cache_v1';
+const PINS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface PinCachePayload {
+  pins: Pin[];
+  cachedAt: number;
+  fingerprint: string;
+}
+
+function createPinsFingerprint(pins: Pin[]): string {
+  return pins
+    .slice()
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+    .map((pin) => [
+      pin.id,
+      pin.latitude,
+      pin.longitude,
+      pin.primary_class ?? '',
+      pin.severity,
+      pin.total_objects,
+      pin.thumbnail_url ?? '',
+      pin.address ?? '',
+    ].join('|'))
+    .join('::');
+}
+
+function readPinsCache(): PinCachePayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PINS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PinCachePayload>;
+    if (!Array.isArray(parsed.pins) || typeof parsed.cachedAt !== 'number') return null;
+    return {
+      pins: parsed.pins as Pin[],
+      cachedAt: parsed.cachedAt,
+      fingerprint: typeof parsed.fingerprint === 'string' ? parsed.fingerprint : createPinsFingerprint(parsed.pins as Pin[]),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePinsCache(pins: Pin[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload: PinCachePayload = {
+      pins,
+      cachedAt: Date.now(),
+      fingerprint: createPinsFingerprint(pins),
+    };
+    window.localStorage.setItem(PINS_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // non-fatal cache write failure
+  }
+}
+
+// ── Smoothly recentre map once we have the user's coordinates ─────
 function RecenterOnUser({ position }: { position: [number, number] | null }) {
   const map = useMap();
-  const didCenter = useRef(false);
+  const centred = useRef(false);
   useEffect(() => {
-    if (position && !didCenter.current) {
+    if (position && !centred.current) {
+      centred.current = true;
       map.setView(position, 14, { animate: true });
-      didCenter.current = true;
     }
   }, [position, map]);
   return null;
 }
 
-export default function MapViewer() {
-  const [pins, setPins] = useState<Pin[]>([]);
-  const [userPos, setUserPos] = useState<[number, number] | null>(null);
-  const [locationError, setLocationError] = useState('');
-  const [loading, setLoading] = useState(true);
+interface MapViewerProps {
+  /** Called once the map is fully centred on the user and tiles are loaded */
+  onReady?: () => void;
+}
 
-  // Get user's real location using watchPosition for maximum accuracy.
-  // Keeps refining until accuracy ≤ 20 m or 15 s elapses.
+export default function MapViewer({ onReady }: MapViewerProps) {
+  const [pins,          setPins]          = useState<Pin[]>([]);
+  const [userPos,       setUserPos]       = useState<[number, number] | null>(null);
+  const [locationError, setLocationError] = useState('');
+  const [phase,         setPhase]         = useState<Phase>('tiles');
+
+  // Prevent onReady from firing more than once
+  const readyFiredRef  = useRef(false);
+  // Safety-net timer — show map even if tile events are delayed
+  const safetyRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Safety timeout ───────────────────────────────────────────────
+  useEffect(() => {
+    safetyRef.current = setTimeout(() => setPhase('ready'), 8_000);
+    return () => {
+      if (safetyRef.current) clearTimeout(safetyRef.current);
+    };
+  }, []);
+
+  // ── Fire onReady once phase reaches 'ready' ──────────────────────
+  useEffect(() => {
+    if (phase === 'ready' && !readyFiredRef.current) {
+      readyFiredRef.current = true;
+      if (safetyRef.current) clearTimeout(safetyRef.current);
+      onReady?.();
+    }
+  }, [phase, onReady]);
+
+  // ── Called by TileLayer's load event ────────────────────────────
+  // Fires whenever all tiles in the current viewport finish loading.
+  // This controls first paint readiness; geolocation refinement continues after.
+  const handleTilesLoad = useCallback(() => {
+    setPhase('ready');
+  }, []);
+
+  const syncPinsFromBackend = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/map/pins`, { credentials: 'include', cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (data?.status !== 'success' || !Array.isArray(data.pins)) return;
+
+      const nextPins = data.pins as Pin[];
+      const nextFingerprint = createPinsFingerprint(nextPins);
+      const cached = readPinsCache();
+
+      if (!cached || cached.fingerprint !== nextFingerprint) {
+        setPins(nextPins);
+      }
+      writePinsCache(nextPins);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  // ── Geolocation ─────────────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) {
       setLocationError('Geolocation not supported by your browser.');
@@ -81,12 +185,20 @@ export default function MapViewer() {
     let settled = false;
 
     const stopWatch = () => {
-      if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
     };
 
-    const timeout = setTimeout(() => {
-      if (!settled) { settled = true; stopWatch(); }
-    }, 15000);
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(geoTimeout);
+      stopWatch();
+    };
+
+    const geoTimeout = setTimeout(() => settle(), 15_000);
 
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
@@ -95,97 +207,105 @@ export default function MapViewer() {
           bestAccuracy = accuracy;
           setUserPos([latitude, longitude]);
         }
-        if (accuracy <= 20 && !settled) {
-          settled = true;
-          clearTimeout(timeout);
-          stopWatch();
-        }
+        if (accuracy <= 20) settle();
       },
       (err) => {
-        clearTimeout(timeout);
-        stopWatch();
         if (err.code === err.PERMISSION_DENIED) {
-          setLocationError('Location permission denied. Map is centered on the first report.');
+          setLocationError('Location permission denied. Map centred on nearest report.');
         } else {
-          setLocationError('Could not get your location. Map is centered on the first report.');
+          setLocationError('Could not get your location. Map centred on nearest report.');
         }
+        settle();
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
 
-    return () => { clearTimeout(timeout); stopWatch(); };
+    return () => {
+      clearTimeout(geoTimeout);
+      stopWatch();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fetch report pins
+  // ── Fetch report pins ────────────────────────────────────────────
   useEffect(() => {
-    fetch(`${API_URL}/map/pins`, { credentials: 'include' })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.status === 'success') setPins(data.pins || []);
-      })
-      .catch(() => {/* non-fatal */})
-      .finally(() => setLoading(false));
-  }, []);
+    const cached = readPinsCache();
+    const now = Date.now();
+    const cacheFresh = !!cached && (now - cached.cachedAt) < PINS_CACHE_TTL_MS;
 
-  // Default center: user location → first pin → fallback world center
-  const validPins = pins.filter((p) => p.latitude != null && p.longitude != null);
+    if (cached) {
+      setPins(cached.pins);
+    }
+    if (!cacheFresh) {
+      syncPinsFromBackend();
+    }
+
+    const intervalId = setInterval(() => {
+      syncPinsFromBackend();
+    }, PINS_CACHE_TTL_MS);
+
+    return () => clearInterval(intervalId);
+  }, [syncPinsFromBackend]);
+
+  const validPins = pins.filter(p => p.latitude != null && p.longitude != null);
   const defaultCenter: [number, number] =
     userPos ??
-    (validPins.length > 0
-      ? [validPins[0].latitude, validPins[0].longitude]
-      : [20, 0]);
+    (validPins.length > 0 ? [validPins[0].latitude, validPins[0].longitude] : [20, 0]);
+  const defaultZoom = userPos ? 14 : validPins.length > 0 ? 12 : 3;
 
   return (
     <div style={{ position: 'relative', height: '100%', width: '100%' }}>
       {locationError && (
         <div style={{
           position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)',
-          zIndex: 1000, background: 'rgba(30,30,40,0.92)', border: '1px solid rgba(245,158,11,0.4)',
-          borderRadius: 6, padding: '7px 14px',
-          color: '#fbbf24', fontSize: '0.75rem', pointerEvents: 'none',
-          maxWidth: 360, textAlign: 'center',
+          zIndex: 1000, background: 'rgba(30,30,40,0.92)',
+          border: '1px solid rgba(201,169,110,0.4)', borderRadius: 6,
+          padding: '7px 14px', color: 'var(--col-primary)', fontSize: '0.75rem',
+          pointerEvents: 'none', maxWidth: 360, textAlign: 'center',
         }}>
           {locationError}
         </div>
       )}
 
-      {loading && (
-        <div style={{
-          position: 'absolute', top: '50%', left: '50%',
-          transform: 'translate(-50%,-50%)', zIndex: 999,
-          color: 'var(--col-text-muted)', fontSize: '0.85rem',
-        }}>
-          Loading map…
-        </div>
-      )}
-
       <MapContainer
         center={defaultCenter}
-        zoom={userPos ? 14 : (validPins.length > 0 ? 12 : 3)}
+        zoom={defaultZoom}
         style={{ height: '100%', width: '100%' }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          eventHandlers={{ load: handleTilesLoad }}
         />
 
-        {/* Smoothly recenter once userPos is resolved */}
+        {/* Recentre + trigger new tile load once user position is known */}
         <RecenterOnUser position={userPos} />
 
-        {/* User's current location marker */}
         {userPos && (
-          <Marker position={userPos} icon={userIcon}>
+          <Marker
+            position={userPos}
+            icon={L.divIcon({
+              className: '',
+              html: `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="42" viewBox="0 0 28 40">
+                <path d="M14 0C6.27 0 0 6.27 0 14c0 9.33 14 26 14 26S28 23.33 28 14C28 6.27 21.73 0 14 0z"
+                  fill="#dc2626" stroke="white" stroke-width="1.5"/>
+                <circle cx="14" cy="14" r="5" fill="white" opacity="0.95"/>
+              </svg>`,
+              iconSize: [30, 42],
+              iconAnchor: [15, 42],
+              popupAnchor: [0, -42],
+            })}
+          >
             <Popup>
               <div style={{ minWidth: 120, fontFamily: 'sans-serif' }}>
-                <strong style={{ color: '#ef4444' }}>Your Location</strong>
+                <strong style={{ color: 'var(--col-primary)' }}>Your Location</strong>
               </div>
             </Popup>
           </Marker>
         )}
 
-        {/* Report pins */}
         {validPins.map((pin) => {
-          const color = SEVERITY_COLORS[pin.severity] || '#3b82f6';
+          const color = SEVERITY_COLORS[pin.severity] || '#dc2626';
           const svgIcon = L.divIcon({
             className: '',
             html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40">
@@ -193,8 +313,8 @@ export default function MapViewer() {
                 fill="${color}" stroke="white" stroke-width="1.5"/>
               <circle cx="14" cy="14" r="5" fill="white" opacity="0.9"/>
             </svg>`,
-            iconSize: [28, 40],
-            iconAnchor: [14, 40],
+            iconSize:    [28, 40],
+            iconAnchor:  [14, 40],
             popupAnchor: [0, -42],
           });
 
@@ -218,14 +338,16 @@ export default function MapViewer() {
                     }}>
                       {pin.severity}
                     </span>
-                    <span style={{ color: '#555' }}>{pin.total_objects} object{pin.total_objects !== 1 ? 's' : ''}</span>
+                    <span style={{ color: '#555' }}>
+                      {pin.total_objects} object{pin.total_objects !== 1 ? 's' : ''}
+                    </span>
                   </div>
                   {pin.thumbnail_url && (
                     <img
                       src={pin.thumbnail_url}
                       alt="Report"
                       style={{ width: '100%', borderRadius: 4, marginTop: 8, objectFit: 'cover', maxHeight: 100 }}
-                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                      onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                     />
                   )}
                 </div>

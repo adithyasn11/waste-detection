@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import PageLoader from '@/components/PageLoader';
 import styles from './reporter.module.css';
 
 const navSections = [
@@ -165,16 +166,7 @@ export default function ReporterLayout({ children }: { children: React.ReactNode
   }
 
   if (isLoading || !authorized) {
-    return (
-      <div className={styles.authGate}>
-        <div className={styles.authGateInner}>
-          <div className={styles.spinner} />
-          <span style={{ fontFamily: 'Inter, sans-serif', letterSpacing: '0.05em', fontSize: '0.75rem', textTransform: 'uppercase', color: 'rgba(200,169,110,0.45)' }}>
-            Verifying access
-          </span>
-        </div>
-      </div>
-    );
+    return <PageLoader visible={true} />;
   }
 
   const initials = user?.full_name

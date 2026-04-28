@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { getCsrfToken } from '@/lib/auth-utils';
+import { fmtDate as istFmtDate, timeAgo as istTimeAgo } from '@/lib/date-utils';
+import PageLoader from '@/components/PageLoader';
 import styles from './watch-zones.module.css';
 
 const API_URL = '/api';
@@ -93,19 +95,8 @@ interface FormState {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function formatDate(d: string | null) {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function timeAgo(d: string) {
-  const diff = Date.now() - new Date(d).getTime();
-  const days = Math.floor(diff / 86_400_000);
-  if (days === 0) return 'today';
-  if (days === 1) return 'yesterday';
-  if (days < 30) return `${days}d ago`;
-  return `${Math.floor(days / 30)}mo ago`;
-}
+const formatDate = istFmtDate;
+const timeAgo = istTimeAgo;
 
 function radiusLabel(m: number) {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
@@ -739,9 +730,7 @@ export default function WatchZonesPage() {
         />
       )}
 
-      {loading && (
-        <div className={styles.loading}><div className={styles.spinner} /><span>Loading watch zones…</span></div>
-      )}
+      <PageLoader visible={loading} />
 
       {!loading && error && <div className={styles.error}>{error}</div>}
 

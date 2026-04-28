@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { getStats, getReports, getLogs, type AdminStats, type AdminReport, type AdminLog } from '@/lib/admin-api';
+import PageLoader from '@/components/PageLoader';
 import styles from './admin.module.css';
 
 function timeAgo(dateStr: string): string {
@@ -69,7 +70,7 @@ export default function AdminDashboardPage() {
   useEffect(() => { load(); }, [load]);
 
   if (loading) {
-    return <div className={styles.loading}><div className={styles.spinner} /><span>Loading dashboard...</span></div>;
+    return <PageLoader visible={true} />;
   }
 
   if (error) {

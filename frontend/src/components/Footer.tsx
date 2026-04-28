@@ -4,80 +4,69 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import styles from './Footer.module.css';
 
-const productLinks = [
-  { href: '/',          label: 'Home' },
-  { href: '/about',     label: 'About' },
-  { href: '/#features', label: 'Features' },
-];
-
-const appLinks = [
-  { href: '/map',      label: 'Live Map' },
-  { href: '/detect',   label: 'AI Detection' },
-  { href: '/stats',    label: 'Statistics' },
-  { href: '/hotspots', label: 'Hotspots' },
-  { href: '/reports',  label: 'Reports' },
-];
-
-const accountLinks = [
-  { href: '/auth/login',           label: 'Sign In' },
-  { href: '/auth/signup',          label: 'Create Account' },
-  { href: '/auth/forgot-password', label: 'Reset Password' },
-];
-
 export default function Footer() {
   const { user, isLoading } = useAuth();
+  const isLoggedIn = !isLoading && !!user;
+
+  const publicLinks = [
+    { label: 'About',    href: '/about' },
+    { label: 'Features', href: '/features' },
+    { label: 'Privacy',  href: '/privacy' },
+  ];
+
+  const authLinks = [
+    { label: 'About',   href: '/about' },
+    { label: 'Detect',  href: '/detect' },
+    { label: 'Map',     href: '/map' },
+    { label: 'Privacy', href: '/privacy' },
+  ];
+
+  const links = isLoggedIn ? authLinks : publicLinks;
 
   return (
     <footer className={styles.footer}>
-      <div className={styles.inner}>
-        <div className={styles.grid}>
-          {/* Brand */}
+      <div className={styles.frame}>
+        <div className={styles.topLine} />
+        <div className={styles.inner}>
           <div className={styles.brand}>
-            <Link href="/" className={styles.brandLogo}>
-              <span className={styles.brandIcon}>W</span>
-              <span>Waste<span className={styles.brandAccent}>Vision</span></span>
+            <div className={styles.brandRow}>
+              <span className={styles.brandDiamond} />
+              <span className={styles.brandName}>
+                Waste<span className={styles.brandAccent}>Vision</span>
+              </span>
               <span className={styles.brandBadge}>AI</span>
-            </Link>
+            </div>
+            <p className={styles.brandTagline}>Environmental Intelligence</p>
             <p className={styles.brandDesc}>
-              AI-powered waste detection and community mapping for a cleaner planet.
+              AI-powered waste detection and environmental reporting for cleaner communities.
             </p>
           </div>
 
-          {/* Platform — always visible */}
-          <FooterCol title="Platform" links={productLinks} />
+          <nav className={styles.links}>
+            <span className={styles.linksLabel}>Navigate</span>
+            <div className={styles.linksGrid}>
+              {links.map(l => (
+                <Link key={l.label} href={l.href} className={styles.link}>{l.label}</Link>
+              ))}
+            </div>
+          </nav>
 
-          {/* Conditional column */}
-          {!isLoading && (
-            user
-              ? <FooterCol title="App" links={appLinks} />
-              : <FooterCol title="Account" links={accountLinks} />
-          )}
+          <div className={styles.stack}>
+            <span className={styles.linksLabel}>Platform</span>
+            <div className={styles.chips}>
+              <span className={styles.chip}>YOLOv8</span>
+              <span className={styles.chip}>Next.js</span>
+              <span className={styles.chip}>Supabase</span>
+            </div>
+            <p className={styles.stackText}>Making the world cleaner, one detection at a time.</p>
+          </div>
         </div>
 
-        {/* Bottom bar */}
-        <div className={styles.bottom}>
-          <div className={styles.statusRow}>
-            <span className={styles.dot} />
-            <span className={styles.statusText}>Open source · MIT License</span>
-          </div>
-          <span className={styles.copyright}>
-            © {new Date().getFullYear()} WasteVision AI — Educational &amp; environmental research
-          </span>
+        <div className={styles.bottomBar}>
+          <span className={styles.copy}>© {new Date().getFullYear()} WasteVision AI</span>
+          <span className={styles.copyDim}>Built with purpose.</span>
         </div>
       </div>
     </footer>
-  );
-}
-
-function FooterCol({ title, links }: { title: string; links: { href: string; label: string }[] }) {
-  return (
-    <div>
-      <p className={styles.colTitle}>{title}</p>
-      {links.map(({ href, label }) => (
-        <Link key={href} href={href} className={styles.colLink}>
-          {label}
-        </Link>
-      ))}
-    </div>
   );
 }

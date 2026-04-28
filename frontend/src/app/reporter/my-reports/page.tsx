@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import { fmtDate as istFmtDate } from '@/lib/date-utils';
 
 interface Report {
   id: string;
@@ -133,9 +134,7 @@ function ReportCard({ report, onOpenMedia }: {
   const thumbUrl = report.image_url;
   const playUrl = isVideo ? report.video_url : report.image_url;
   const sevColor = SEVERITY_COLOR[report.severity] || '#888';
-  const date = new Date(report.created_at).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric',
-  });
+  const date = istFmtDate(report.created_at);
 
   return (
     <div style={{
