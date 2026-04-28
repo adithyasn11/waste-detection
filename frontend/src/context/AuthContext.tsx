@@ -212,6 +212,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function initAuth() {
       try {
+        // Supabase may return OAuth hash tokens to "/" when callback URLs are
+        // misconfigured. Forward to the callback route so the existing flow can
+        // finalize session provisioning.
+        if (typeof window !== 'undefined' && window.location.pathname !== '/auth/callback') {
+          const hash = window.location.hash.replace(/^#/, '');
+          const query = new URLSearchParams(window.location.search);
+          const hashParams = new URLSearchParams(hash);
+          const hasOAuthPayload =
+            Boolean(hashParams.get('access_token')) ||
+            Boolean(hashParams.get('error')) ||
+            Boolean(query.get('code'));
+
+          if (hasOAuthPayload) {
+            window.location.replace(`/auth/callback${window.location.search}${window.location.hash}`);
+            return;
+          }
+        }
+
         // Fast path: already known to be suspended — skip all API calls to
         // prevent a provision loop on every /suspended page reload.
         if (typeof document !== 'undefined' && document.cookie.includes('wv_suspended=1')) {
