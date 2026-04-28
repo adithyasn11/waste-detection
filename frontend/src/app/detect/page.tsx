@@ -61,7 +61,7 @@ function useGPS() {
 
   useEffect(() => {
     if (!navigator.geolocation) {
-      setLocErr('Geolocation not supported. Report will be saved without GPS.');
+      setLocErr('Geolocation not supported. Enable location services to submit map-pinned reports.');
       return;
     }
     let watchId: number | null = null;
@@ -83,8 +83,8 @@ function useGPS() {
       (err) => {
         clearTimeout(timer); stop();
         setLocErr(err.code === err.PERMISSION_DENIED
-          ? 'Location permission denied. Report will be saved without GPS coordinates.'
-          : 'Could not determine your location. Report will be saved without GPS.');
+          ? 'Location permission denied. Allow location access to submit a map-pinned report.'
+          : 'Could not determine your location. Please retry once GPS is available.');
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
@@ -182,6 +182,10 @@ function DetectContent() {
   const handleSubmit = async () => {
     if (!result || !file) return;
     if (detectionRating < 1) { setSubmitError('Please rate the AI detection (1–5 stars) before submitting.'); return; }
+    if (!coords) {
+      setSubmitError('Location is required to submit. Wait for GPS lock and try again.');
+      return;
+    }
     setSubmitting(true); setSubmitError('');
 
     const body: Record<string, unknown> = {
@@ -199,7 +203,8 @@ function DetectContent() {
       detection_feedback: detectionFeedback || null,
       source_type:        'user_submit',
     };
-    if (coords) { body.latitude = coords.lat; body.longitude = coords.lng; }
+    body.latitude = coords.lat;
+    body.longitude = coords.lng;
 
     try {
       const res = await fetch(`${API_URL}/reports/user-submit`, {
@@ -563,7 +568,7 @@ function DetectContent() {
                     <button
                       className={styles.btnPrimary}
                       onClick={handleSubmit}
-                      disabled={submitting || detectionRating < 1}
+                      disabled={submitting || detectionRating < 1 || !coords}
                     >
                       {submitting ? 'Submitting…' : 'Submit for Review →'}
                     </button>
@@ -591,7 +596,7 @@ function DetectContent() {
           {coords ? (
             <p className={styles.doneNote}>Location recorded — your report will be pinned on the map after approval.</p>
           ) : (
-            <p className={styles.doneNote} style={{ color: 'rgba(201,169,110,0.8)' }}>No GPS location available — report saved without map coordinates.</p>
+            <p className={styles.doneNote} style={{ color: 'rgba(201,169,110,0.8)' }}>Location is required for map pinning.</p>
           )}
           {reportId && (
             <p className={styles.doneId}>Report ID: {reportId}</p>

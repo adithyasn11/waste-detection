@@ -12,6 +12,49 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
 
+def _persist_map_pin(
+    *,
+    report_id: str,
+    latitude: float,
+    longitude: float,
+    severity: str,
+    primary_class: Optional[str],
+    thumbnail_url: Optional[str],
+    total_objects: int,
+    address: Optional[str],
+) -> None:
+    payload = {
+        "report_id": report_id,
+        "latitude": latitude,
+        "longitude": longitude,
+        "severity": severity,
+        "primary_class": primary_class,
+        "thumbnail_url": thumbnail_url,
+        "total_objects": total_objects,
+        "address": address,
+    }
+    try:
+        supabase_admin.table("map_pins").upsert(payload, on_conflict="report_id").execute()
+        return
+    except Exception as first_err:
+        logger.warning(f"Map pin upsert failed for report {report_id}: {first_err}")
+
+    # Compatibility fallback for older map_pins schemas without newer columns.
+    try:
+        minimal_payload = {
+            "report_id": report_id,
+            "latitude": latitude,
+            "longitude": longitude,
+            "severity": severity,
+            "primary_class": primary_class,
+            "thumbnail_url": thumbnail_url,
+            "total_objects": total_objects,
+        }
+        supabase_admin.table("map_pins").upsert(minimal_payload, on_conflict="report_id").execute()
+    except Exception as second_err:
+        raise HTTPException(status_code=500, detail=f"Map pin persistence failed: {second_err}")
+
+
 # ── Submit / Create ───────────────────────────────────────────────────────────
 
 @router.post("/submit", dependencies=[Depends(validate_csrf)])
@@ -113,19 +156,16 @@ async def submit_report(report: ReportCreateSchema, user=Depends(require_role("r
             # Non-fatal — report still succeeds
 
     # Create a map pin so the report appears on the public map
-    try:
-        supabase_admin.table("map_pins").insert({
-            "report_id": report_id,
-            "latitude": report.latitude,
-            "longitude": report.longitude,
-            "severity": report.severity,
-            "primary_class": report.primary_class,
-            "thumbnail_url": report.thumbnail_url or report.media_url,
-            "total_objects": report.total_objects,
-        }).execute()
-    except Exception:
-        # Map pin failure is non-fatal
-        pass
+    _persist_map_pin(
+        report_id=report_id,
+        latitude=report.latitude,
+        longitude=report.longitude,
+        severity=report.severity,
+        primary_class=report.primary_class,
+        thumbnail_url=report.thumbnail_url or report.media_url,
+        total_objects=report.total_objects,
+        address=address,
+    )
 
     # Award trust points — best effort, never blocks the response
     award_points(verified_reporter_id, "report_submitted")
@@ -197,7 +237,7 @@ async def my_reports(user=Depends(require_role("user", "reporter", "admin")), li
     try:
         res = (
             supabase.table("reports")
-            .select("id, image_url, video_url, media_type, source_type, latitude, longitude, address, city, state, country, severity, status, is_flagged, estimated_waste_kg, description, detection_rating, created_at")
+            .select("id, image_url, video_url, media_type, source_type, latitude, longitude, address, city, state, country, severity, status, estimated_waste_kg, description, detection_rating, created_at")
             .eq("reporter_id", user["id"])
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
@@ -315,6 +355,12 @@ async def user_submit_report(report: UserReportCreateSchema, user=Depends(requir
     """
     if not supabase:
         raise HTTPException(status_code=500, detail="Database connection not configured")
+
+    if report.latitude is None or report.longitude is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Location is required. Please enable GPS/location access and resubmit.",
+        )
 
     # Reverse-geocode if we have real coordinates
     address = report.address

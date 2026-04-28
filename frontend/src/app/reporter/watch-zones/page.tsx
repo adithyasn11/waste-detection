@@ -286,6 +286,12 @@ function ZoneModal({
     address: r.address,
     city: r.city,
     created_at: r.created_at,
+    description: r.description,
+    estimated_waste_kg: r.estimated_waste_kg,
+    total_objects: r.total_objects,
+    primary_class: r.primary_class,
+    image_url: r.image_url,
+    reporter_name: r.reporter?.full_name ?? null,
   }));
 
   const maxSev = stats ? Math.max(...Object.values(stats.severity_breakdown), 1) : 1;
@@ -296,7 +302,7 @@ function ZoneModal({
       <div className={styles.overlay} style={{ zIndex: 9500 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <div className={styles.modal} style={{ maxWidth: 680 }}>
           {/* Interactive map with all report pins */}
-          <div className={styles.modalMapWrap} style={{ height: 280 }}>
+          <div className={styles.modalMapWrap} style={{ height: 340 }}>
             <ZoneReportsMap
               lat={zone.latitude}
               lng={zone.longitude}
@@ -306,7 +312,7 @@ function ZoneModal({
                 const r = reports.find((r) => r.id === id);
                 if (r) setSelectedReport(r);
               }}
-              height={280}
+              height={340}
             />
           </div>
 

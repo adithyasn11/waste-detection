@@ -1,30 +1,59 @@
 .page {
-  max-width: 1100px;
-  padding: 32px 36px 60px;
+  width: 100%;
+  padding: clamp(24px, 3vw, 40px);
+  padding-bottom: 60px;
+  box-sizing: border-box;
 }
 
 .header {
   margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--col-border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
+.headerLeft {}
+
 .title {
-  font-size: 2rem;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
   font-weight: 700;
   color: var(--col-text);
-  margin: 0 0 4px;
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
 }
 
 .subtitle {
   color: var(--col-text-muted);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   margin: 0;
+}
+
+.headerBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: rgba(201,169,110,0.06);
+  border: 1px solid rgba(201,169,110,0.2);
+  border-radius: 100px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--col-primary);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  align-self: flex-start;
 }
 
 /* ── Layout ── */
 .content {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 24px;
+  gap: 28px;
   align-items: start;
 }
 

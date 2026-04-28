@@ -53,11 +53,11 @@ const SPIN = `@keyframes _cspin { to { transform: rotate(360deg); } }
 @keyframes _pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }`;
 
 const STATUS_CFG = {
-  upcoming:         { bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  label: 'Upcoming' },
-  active:           { bg: 'rgba(52,211,153,0.1)',  text: '#34d399', border: 'rgba(52,211,153,0.25)',  label: 'Active' },
-  completed:        { bg: 'rgba(148,163,184,0.1)', text: '#94a3b8', border: 'rgba(148,163,184,0.25)', label: 'Completed' },
-  cancelled:        { bg: 'rgba(220,38,38,0.1)',   text: '#f87171', border: 'rgba(220,38,38,0.25)',   label: 'Cancelled' },
-  pending_approval: { bg: 'rgba(251,191,36,0.1)',  text: '#fbbf24', border: 'rgba(251,191,36,0.25)',  label: 'Pending Approval' },
+  upcoming:         { bg: 'rgba(96,165,250,0.1)',   text: '#60a5fa', border: 'rgba(96,165,250,0.25)',   label: 'Upcoming' },
+  active:           { bg: 'rgba(200,169,110,0.12)', text: '#c8a96e', border: 'rgba(200,169,110,0.3)',   label: 'Active' },
+  completed:        { bg: 'rgba(148,163,184,0.08)', text: '#94a3b8', border: 'rgba(148,163,184,0.2)',   label: 'Completed' },
+  cancelled:        { bg: 'rgba(248,113,113,0.08)', text: '#f87171', border: 'rgba(248,113,113,0.2)',   label: 'Cancelled' },
+  pending_approval: { bg: 'rgba(251,191,36,0.1)',   text: '#fbbf24', border: 'rgba(251,191,36,0.25)',   label: 'Pending Approval' },
 } as const;
 
 const TABS = [
@@ -662,9 +662,9 @@ function CampaignDetailModal({
       >
         <div
           onClick={e => e.stopPropagation()}
-          style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 14, width: '100%', maxWidth: 720, maxHeight: '92vh', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}
+          style={{ background: '#0D0B0F', border: '1px solid #2a2530', borderRadius: 14, width: '100%', maxWidth: 800, maxHeight: '92vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', boxShadow: '0 40px 120px rgba(0,0,0,0.9)' }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 24px 16px', borderBottom: '1px solid var(--col-border)', gap: 14, position: 'sticky', top: 0, background: 'var(--col-card)', zIndex: 1, borderRadius: '14px 14px 0 0' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 24px 16px', borderBottom: '1px solid #1e1a24', gap: 14, position: 'sticky', top: 0, background: '#0D0B0F', zIndex: 1, borderRadius: '14px 14px 0 0' }}>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                 <StatusBadge status={campaign.status} />
@@ -737,7 +737,7 @@ function CampaignDetailModal({
                 <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
                   Map Preview
                 </div>
-                <MapPicker lat={campaign.latitude} lng={campaign.longitude} onChange={() => {}} readOnly height={220} />
+                <MapPicker lat={campaign.latitude} lng={campaign.longitude} onChange={() => {}} readOnly height={280} />
               </div>
             )}
 
@@ -766,7 +766,7 @@ function CampaignDetailModal({
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: '10px 12px', background: 'var(--col-surface)', border: '1px solid var(--col-border)', borderRadius: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: '10px 12px', background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 8 }}>
               {[
                 { label: 'Participants', value: campaign.participant_count },
                 { label: 'Reports', value: campaign.total_reports },
@@ -781,7 +781,7 @@ function CampaignDetailModal({
             </div>
           </div>
 
-          <div style={{ padding: '14px 24px', borderTop: '1px solid var(--col-border)', display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', background: 'var(--col-card)', position: 'sticky', bottom: 0 }}>
+          <div style={{ padding: '14px 24px', borderTop: '1px solid #1e1a24', display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', background: '#0D0B0F', position: 'sticky', bottom: 0, borderRadius: '0 0 14px 14px' }}>
             {canViewParticipants && (
               <button
                 onClick={() => onViewParticipants(campaign)}
@@ -857,11 +857,22 @@ function CampaignCard({
     )}
     <div
       onClick={() => onOpen(campaign)}
+      onMouseEnter={e => {
+        (e.currentTarget as HTMLDivElement).style.background = '#131118';
+        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)';
+        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 12px 40px rgba(0,0,0,0.5)';
+      }}
+      onMouseLeave={e => {
+        (e.currentTarget as HTMLDivElement).style.background = '#0D0B0F';
+        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)';
+        (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
+      }}
       style={{
-      background: 'var(--col-card)',
-      border: `1px solid ${isActive && campaign.is_joined ? 'rgba(52,211,153,0.3)' : isOwner ? 'rgba(200,169,110,0.2)' : 'var(--col-border)'}`,
+      background: '#0D0B0F',
+      border: `1px solid ${isActive && campaign.is_joined ? 'rgba(200,169,110,0.3)' : isOwner ? 'rgba(200,169,110,0.25)' : '#1e1a24'}`,
       borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 420,
       cursor: 'pointer',
+      transition: 'background 0.18s, border-color 0.18s, transform 0.18s, box-shadow 0.18s',
     }}>
       {/* Banner */}
       {campaign.banner_url ? (
@@ -886,24 +897,26 @@ function CampaignCard({
         </div>
       ) : (
         <div style={{
-          height: 90, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 20px', flexShrink: 0,
+          height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          padding: '0 20px', flexShrink: 0, position: 'relative', overflow: 'hidden',
           background: isOwner
-            ? 'linear-gradient(135deg,rgba(200,169,110,0.12),rgba(200,169,110,0.04))'
+            ? 'linear-gradient(135deg,rgba(200,169,110,0.1) 0%,rgba(200,169,110,0.03) 100%)'
             : isActive
-              ? 'linear-gradient(135deg,rgba(52,211,153,0.09),rgba(16,185,129,0.03))'
-              : 'linear-gradient(135deg,rgba(255,255,255,0.04),transparent)',
+              ? 'linear-gradient(135deg,rgba(200,169,110,0.07) 0%,transparent 100%)'
+              : 'linear-gradient(135deg,rgba(255,255,255,0.03) 0%,transparent 100%)',
+          borderBottom: '1px solid #1e1a24',
         }}>
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2}
-            strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.15 }}>
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-          </svg>
-          {isOwner && (
-            <span style={{ fontSize: '0.63rem', fontWeight: 700, color: '#c8a96e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Your Campaign
-            </span>
-          )}
+          {/* Background pattern */}
+          <div style={{ position: 'absolute', inset: 0, opacity: 0.04, backgroundImage: 'radial-gradient(circle at 20% 50%, #c8a96e 0%, transparent 50%), radial-gradient(circle at 80% 50%, #c8a96e 0%, transparent 50%)' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, position: 'relative' }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c8a96e" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.4 }}>
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+            </svg>
+            {isOwner && (
+              <span style={{ fontSize: '0.6rem', fontWeight: 700, color: 'rgba(200,169,110,0.55)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Your Campaign</span>
+            )}
+          </div>
         </div>
       )}
 
@@ -991,34 +1004,34 @@ function CampaignCard({
         )}
 
         {/* Dates */}
-        <div style={{ display: 'flex', gap: 14, fontSize: '0.7rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Start</div>
-            <div style={{ color: 'var(--col-text)', fontWeight: 500, marginTop: 1 }}>{fmtDate(campaign.starts_at)}</div>
-          </div>
-          <div>
-            <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>End</div>
-            <div style={{ color: 'var(--col-text)', fontWeight: 500, marginTop: 1 }}>{fmtDate(campaign.ends_at)}</div>
-          </div>
-          {campaign.status === 'upcoming' && (
-            <div style={{ marginLeft: 'auto' }}>
-              <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Starts in</div>
-              <div style={{ color: '#60a5fa', fontWeight: 700, marginTop: 1 }}>{countdown(campaign.starts_at)}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {[
+            { label: 'Start', value: fmtDate(campaign.starts_at) },
+            { label: 'End',   value: fmtDate(campaign.ends_at) },
+          ].map(({ label, value }) => (
+            <div key={label} style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid #1e1a24', borderRadius: 6, padding: '8px 10px' }}>
+              <div style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.28)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3 }}>{label}</div>
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.7)', fontWeight: 500 }}>{value}</div>
             </div>
-          )}
-          {isActive && (
-            <div style={{ marginLeft: 'auto' }}>
-              <div style={{ color: 'var(--col-text-dim)', fontWeight: 600, fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ends in</div>
-              <div style={{ color: '#34d399', fontWeight: 700, marginTop: 1 }}>{countdown(campaign.ends_at)}</div>
-            </div>
-          )}
+          ))}
         </div>
+        {/* Countdown pill */}
+        {(campaign.status === 'upcoming' || isActive) && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 20, background: 'rgba(200,169,110,0.08)', border: '1px solid rgba(200,169,110,0.2)', alignSelf: 'flex-start' }}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#c8a96e" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span style={{ fontSize: '0.7rem', color: '#c8a96e', fontWeight: 700 }}>
+              {campaign.status === 'upcoming' ? `Starts in ${countdown(campaign.starts_at)}` : `Ends in ${countdown(campaign.ends_at)}`}
+            </span>
+          </div>
+        )}
 
         {/* Stats */}
         <div style={{
           display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6,
-          padding: '9px 10px', background: 'var(--col-surface)',
-          borderRadius: 8, border: '1px solid var(--col-border)',
+          padding: '9px 10px', background: 'rgba(255,255,255,0.03)',
+          borderRadius: 8, border: '1px solid #1e1a24',
         }}>
           {[
             { label: 'Joined',    value: campaign.participant_count },
@@ -1047,18 +1060,18 @@ function CampaignCard({
         )}
 
         {/* Actions */}
-        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--col-border)' }}>
+        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #1e1a24' }}>
           {/* Join */}
           {canJoin && (
             <button disabled={isLoading} onClick={(e) => { e.stopPropagation(); onJoin(campaign.id); }} style={{
               flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7, border: 'none',
-              background: isActive ? 'rgba(52,211,153,0.15)' : 'rgba(200,169,110,0.15)',
-              color: isActive ? '#34d399' : '#c8a96e',
+              background: isActive ? 'rgba(200,169,110,0.15)' : 'rgba(200,169,110,0.15)',
+              color: isActive ? '#c8a96e' : '#c8a96e',
               fontSize: '0.78rem', fontWeight: 700, cursor: isLoading ? 'not-allowed' : 'pointer',
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
               opacity: isLoading ? 0.6 : 1,
             }}>
-              {isLoading ? <Spinner color={isActive ? '#34d399' : '#c8a96e'} /> : (
+              {isLoading ? <Spinner color={isActive ? '#c8a96e' : '#c8a96e'} /> : (
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
                   <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
                   <line x1="19" y1="8" x2="19" y2="14" /><line x1="16" y1="11" x2="22" y2="11" />
@@ -1072,11 +1085,11 @@ function CampaignCard({
           {campaign.is_joined && isActive && (
             <div style={{
               flex: 1, minWidth: 80, padding: '7px 14px', borderRadius: 7,
-              background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)',
-              color: '#34d399', fontSize: '0.75rem', fontWeight: 600,
+              background: 'rgba(200,169,110,0.08)', border: '1px solid rgba(200,169,110,0.2)',
+              color: '#c8a96e', fontSize: '0.75rem', fontWeight: 600,
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
             }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34d399', animation: '_pulse 2s infinite' }} />
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c8a96e', animation: '_pulse 2s infinite' }} />
               Participating
             </div>
           )}
@@ -1255,16 +1268,16 @@ export default function CampaignsPage() {
   };
 
   return (
-    <div style={{ padding: '32px 36px', maxWidth: 1100, fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ width: '100%', padding: 'clamp(24px,3vw,40px)', paddingBottom: 60, boxSizing: 'border-box', fontFamily: 'Inter, sans-serif' }}>
       <style>{SPIN}</style>
 
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: '1px solid #1e1a24', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 style={{ fontSize: 'clamp(1.5rem,2.5vw,2rem)', fontWeight: 700, color: 'rgba(255,255,255,0.9)', letterSpacing: '-0.02em', margin: '0 0 6px' }}>
             Cleanup Campaigns
           </h1>
-          <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>
+          <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.38)', margin: 0 }}>
             Organise and join community cleanup events — track collective impact together
           </p>
         </div>
@@ -1272,9 +1285,9 @@ export default function CampaignsPage() {
           onClick={() => setShowCreate(true)}
           style={{
             padding: '9px 20px', borderRadius: 8, border: 'none',
-            background: 'rgba(200,169,110,0.18)', color: '#c8a96e',
+            background: 'rgba(200,169,110,0.15)', color: '#c8a96e',
             fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
+            display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap', alignSelf: 'flex-start',
           }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
@@ -1286,16 +1299,16 @@ export default function CampaignsPage() {
 
       {/* Stats */}
       {!loading && campaigns.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 14, marginBottom: 28 }}>
           {[
-            { label: 'Active',    value: stats.active,   color: '#34d399' },
-            { label: 'Upcoming',  value: stats.upcoming, color: '#60a5fa' },
-            { label: 'Joined',    value: stats.joined,   color: '#c8a96e' },
-            { label: 'Created',   value: stats.mine,     color: '#a78bfa' },
+            { label: 'Active',   value: stats.active,   color: '#c8a96e' },
+            { label: 'Upcoming', value: stats.upcoming, color: '#60a5fa' },
+            { label: 'Joined',   value: stats.joined,   color: '#fbbf24' },
+            { label: 'Created',  value: stats.mine,     color: '#a78bfa' },
           ].map(s => (
-            <div key={s.label} style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 8, padding: '14px 18px' }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: s.color, lineHeight: 1, marginBottom: 4 }}>{s.value}</div>
-              <div style={{ fontSize: '0.68rem', color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 600 }}>{s.label}</div>
+            <div key={s.label} style={{ background: '#0D0B0F', border: '1px solid #1e1a24', borderRadius: 10, padding: '16px 20px' }}>
+              <div style={{ fontSize: '1.6rem', fontWeight: 700, color: s.color, lineHeight: 1, marginBottom: 4 }}>{s.value}</div>
+              <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>{s.label}</div>
             </div>
           ))}
         </div>
@@ -1374,15 +1387,15 @@ export default function CampaignsPage() {
 
       {/* Campaign grid */}
       {!loading && campaigns.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(310px,1fr))', gap: 20 }}>
           {campaigns.map(c => (
             <div key={c.id}>
               {(actionError[c.id] || actionSuccess[c.id]) && (
                 <div style={{
                   marginBottom: 6, padding: '7px 12px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 600,
-                  background: actionError[c.id] ? 'rgba(220,38,38,0.08)' : 'rgba(52,211,153,0.08)',
-                  border: `1px solid ${actionError[c.id] ? 'rgba(220,38,38,0.2)' : 'rgba(52,211,153,0.2)'}`,
-                  color: actionError[c.id] ? '#f87171' : '#34d399',
+                  background: actionError[c.id] ? 'rgba(248,113,113,0.08)' : 'rgba(200,169,110,0.08)',
+                  border: `1px solid ${actionError[c.id] ? 'rgba(248,113,113,0.2)' : 'rgba(200,169,110,0.2)'}`,
+                  color: actionError[c.id] ? '#f87171' : '#c8a96e',
                 }}>
                   {actionError[c.id] || actionSuccess[c.id]}
                 </div>

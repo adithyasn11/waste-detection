@@ -1,6 +1,8 @@
 .page {
-  max-width: 1100px;
-  padding: 32px 36px 60px;
+  width: 100%;
+  padding: clamp(24px, 3vw, 40px);
+  padding-bottom: 60px;
+  box-sizing: border-box;
 }
 
 /* ── Header ── */
@@ -11,19 +13,21 @@
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #1e1a24;
 }
 
 .headerText h1 {
-  font-size: 2rem;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
   font-weight: 700;
-  color: var(--col-text);
-  margin: 0 0 4px;
+  color: rgba(255,255,255,0.9);
+  margin: 0 0 6px;
   letter-spacing: -0.02em;
 }
 
 .headerText p {
-  font-size: 0.9rem;
-  color: var(--col-text-muted);
+  font-size: 0.88rem;
+  color: rgba(255,255,255,0.38);
   margin: 0;
 }
 
@@ -202,20 +206,21 @@
 }
 
 .card {
-  background: var(--col-card);
-  border: 1px solid var(--col-border);
+  background: #0D0B0F;
+  border: 1px solid #1e1a24;
   border-radius: 12px;
   overflow: hidden;
   cursor: pointer;
-  transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s;
+  transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s, background 0.18s;
   display: flex;
   flex-direction: column;
 }
 
 .card:hover {
-  border-color: #6366f1;
-  transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  background: #131118;
+  border-color: #3a3545;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
 }
 
 .cardPaused { opacity: 0.55; }
@@ -334,16 +339,17 @@
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .modal {
-  background: var(--col-bg, #0d0d14);
-  border: 1px solid var(--col-border);
+  background: #0D0B0F;
+  border: 1px solid #2a2530;
   border-radius: 14px;
   width: 100%;
-  max-width: 640px;
-  max-height: 90vh;
+  max-width: 720px;
+  max-height: 92vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   animation: slideUp 0.18s ease;
+  box-shadow: 0 40px 120px rgba(0,0,0,0.9);
 }
 
 @keyframes slideUp {
@@ -352,7 +358,7 @@
 }
 
 .modalMapWrap {
-  height: 240px;
+  height: 340px;
   flex-shrink: 0;
   border-radius: 13px 13px 0 0;
   overflow: hidden;

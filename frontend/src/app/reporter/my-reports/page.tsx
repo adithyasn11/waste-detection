@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { fmtDate as istFmtDate } from '@/lib/date-utils';
 
 interface Report {
@@ -16,6 +17,8 @@ interface Report {
   estimated_waste_kg: number | null;
   detection_rating: number | null;
   created_at: string;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 const SEVERITY_COLOR: Record<string, string> = {
@@ -25,8 +28,25 @@ const SEVERITY_COLOR: Record<string, string> = {
   critical: '#f87171',
 };
 
-function VideoModal({ url, onClose }: { url: string; onClose: () => void }) {
+const STATUS_COLOR: Record<string, string> = {
+  pending: '#a78bfa',
+  accepted: '#60a5fa',
+  in_progress: '#fbbf24',
+  resolved: '#4ade80',
+  rejected: '#f87171',
+};
+
+// Dynamic Leaflet map — must be SSR-disabled
+const ReportPinMap = dynamic(() => import('./ReportPinMap'), { ssr: false, loading: () => (
+  <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.3)', borderRadius: 10 }}>
+    <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>Loading map…</span>
+  </div>
+) });
+
+/* ──────────── Detail Modal ──────────── */
+function ReportDetailModal({ report, onClose }: { report: Report; onClose: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const [mediaMode, setMediaMode] = useState<'thumb' | 'full'>('thumb');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -38,179 +58,233 @@ function VideoModal({ url, onClose }: { url: string; onClose: () => void }) {
     };
   }, [onClose]);
 
-  return (
-    <div
-      ref={overlayRef}
-      onClick={(e) => e.target === overlayRef.current && onClose()}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.92)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '24px',
-      }}
-    >
-      <button
-        onClick={onClose}
-        style={{
-          position: 'absolute', top: 20, right: 24,
-          background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)',
-          borderRadius: '50%', width: 40, height: 40,
-          color: '#fff', fontSize: '1.1rem', cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          lineHeight: 1,
-        }}
-        aria-label="Close"
-      >✕</button>
-      <video
-        src={url}
-        controls
-        autoPlay
-        style={{
-          maxWidth: '92vw', maxHeight: '88vh',
-          borderRadius: 10,
-          boxShadow: '0 24px 80px rgba(0,0,0,0.8)',
-          background: '#000',
-        }}
-      />
-    </div>
-  );
-}
-
-function ImageModal({ url, onClose }: { url: string; onClose: () => void }) {
-  const overlayRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      ref={overlayRef}
-      onClick={(e) => e.target === overlayRef.current && onClose()}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.92)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '24px',
-      }}
-    >
-      <button
-        onClick={onClose}
-        style={{
-          position: 'absolute', top: 20, right: 24,
-          background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)',
-          borderRadius: '50%', width: 40, height: 40,
-          color: '#fff', fontSize: '1.1rem', cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-        aria-label="Close"
-      >✕</button>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={url}
-        alt="Report media"
-        style={{
-          maxWidth: '92vw', maxHeight: '88vh',
-          borderRadius: 10,
-          objectFit: 'contain',
-          boxShadow: '0 24px 80px rgba(0,0,0,0.8)',
-        }}
-      />
-    </div>
-  );
-}
-
-function ReportCard({ report, onOpenMedia }: {
-  report: Report;
-  onOpenMedia: (type: 'video' | 'image', url: string) => void;
-}) {
   const isVideo = report.media_type === 'video' || !!report.video_url;
   const thumbUrl = report.image_url;
   const playUrl = isVideo ? report.video_url : report.image_url;
   const sevColor = SEVERITY_COLOR[report.severity] || '#888';
+  const statColor = STATUS_COLOR[report.status] || '#888';
   const date = istFmtDate(report.created_at);
+  const hasCoords = report.latitude != null && report.longitude != null;
 
   return (
-    <div style={{
-      background: 'var(--col-card)',
-      border: '1px solid var(--col-border)',
-      borderRadius: 12,
-      overflow: 'hidden',
-      display: 'flex',
-      flexDirection: 'column',
-    }}>
-      {/* Media area — portrait aspect 3:4 */}
-      <div
-        style={{
-          position: 'relative',
-          width: '100%',
-          paddingBottom: '133.33%', // 3:4 portrait
-          background: 'var(--col-surface)',
-          cursor: playUrl ? 'pointer' : 'default',
-        }}
-        onClick={() => playUrl && onOpenMedia(isVideo ? 'video' : 'image', playUrl)}
-      >
+    <div
+      ref={overlayRef}
+      onClick={(e) => e.target === overlayRef.current && onClose()}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 200,
+        background: 'rgba(0,0,0,0.88)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: '20px',
+        backdropFilter: 'blur(6px)',
+      }}
+    >
+      <div style={{
+        width: '100%', maxWidth: 1060,
+        maxHeight: '92vh',
+        background: '#0D0B0F',
+        border: '1px solid #2a2530',
+        borderRadius: 14,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        boxShadow: '0 40px 120px rgba(0,0,0,0.9)',
+      }}>
+        {/* Modal Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 12,
+          padding: '16px 22px',
+          borderBottom: '1px solid #1e1a24',
+          flexShrink: 0,
+        }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{
+                padding: '3px 10px', borderRadius: 20,
+                fontSize: '0.65rem', fontWeight: 700, textTransform: 'capitalize',
+                background: `${sevColor}20`, color: sevColor, border: `1px solid ${sevColor}40`,
+              }}>{report.severity}</span>
+              <span style={{
+                padding: '3px 10px', borderRadius: 20,
+                fontSize: '0.65rem', fontWeight: 600, textTransform: 'capitalize',
+                background: `${statColor}18`, color: statColor, border: `1px solid ${statColor}35`,
+              }}>{report.status.replace(/_/g, ' ')}</span>
+              <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.3)', fontFamily: 'monospace' }}>{date}</span>
+            </div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'rgba(255,255,255,0.8)', marginTop: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {report.address || report.city || 'Unknown location'}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            style={{
+              background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: '50%', width: 34, height: 34,
+              color: 'rgba(255,255,255,0.6)', fontSize: '1rem', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+            }}
+            aria-label="Close"
+          >✕</button>
+        </div>
+
+        {/* Modal Body — two columns */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          flex: 1,
+          overflow: 'hidden',
+          minHeight: 0,
+        }}>
+          {/* Left — Media + Details */}
+          <div style={{ overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18, borderRight: '1px solid #1e1a24' }}>
+            {/* Media */}
+            {playUrl && (
+              <div style={{ borderRadius: 10, overflow: 'hidden', background: '#000', border: '1px solid #2a2530' }}>
+                {isVideo ? (
+                  <video src={playUrl} controls style={{ width: '100%', maxHeight: 280, display: 'block', background: '#000' }} />
+                ) : (
+                  <div style={{ position: 'relative' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={mediaMode === 'full' ? playUrl : (thumbUrl || playUrl)}
+                      alt="Report"
+                      style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block', cursor: 'pointer' }}
+                      onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}
+                    />
+                    <div style={{
+                      position: 'absolute', bottom: 8, right: 8,
+                      background: 'rgba(0,0,0,0.6)', borderRadius: 6, padding: '3px 8px',
+                      fontSize: '0.65rem', color: 'rgba(255,255,255,0.6)', cursor: 'pointer',
+                    }} onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}>
+                      {mediaMode === 'full' ? 'Show thumbnail' : 'Full image'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Stats row */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 10 }}>
+              {[
+                { label: 'Est. Waste', value: report.estimated_waste_kg != null ? `${report.estimated_waste_kg} kg` : '—' },
+                { label: 'AI Rating', value: report.detection_rating != null ? `${report.detection_rating}/5` : '—' },
+              ].map(({ label, value }) => (
+                <div key={label} style={{
+                  background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 8,
+                  padding: '12px 14px', textAlign: 'center',
+                }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'rgba(255,255,255,0.85)', marginBottom: 3 }}>{value}</div>
+                  <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.3)' }}>{label}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Description */}
+            {report.description && (
+              <div>
+                <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.3)', marginBottom: 6 }}>Description</div>
+                <p style={{ fontSize: '0.83rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6, margin: 0 }}>{report.description}</p>
+              </div>
+            )}
+
+            {/* Detection rating stars */}
+            {report.detection_rating != null && (
+              <div>
+                <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.3)', marginBottom: 6 }}>AI Detection Rating</div>
+                <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+                  {[1,2,3,4,5].map(n => (
+                    <span key={n} style={{ fontSize: '1.25rem', color: n <= (report.detection_rating ?? 0) ? '#fbbf24' : 'rgba(255,255,255,0.12)' }}>★</span>
+                  ))}
+                  <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', marginLeft: 6 }}>{report.detection_rating}/5</span>
+                </div>
+              </div>
+            )}
+
+            {/* Location coords */}
+            {hasCoords && (
+              <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 8 }}>
+                <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.3)', marginBottom: 4 }}>GPS Coordinates</div>
+                <div style={{ fontSize: '0.78rem', fontFamily: 'monospace', color: 'rgba(255,255,255,0.55)' }}>
+                  {report.latitude!.toFixed(6)}, {report.longitude!.toFixed(6)}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right — Map */}
+          <div style={{ position: 'relative', background: '#0a0a0f', display: 'flex', flexDirection: 'column' }}>
+            {hasCoords ? (
+              <>
+                <div style={{
+                  position: 'absolute', top: 14, left: 14, zIndex: 10,
+                  background: 'rgba(13,11,15,0.9)', border: '1px solid #2a2530', borderRadius: 8,
+                  padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 8,
+                }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={sevColor} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
+                  </svg>
+                  <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>Report Location</span>
+                </div>
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <ReportPinMap
+                    lat={report.latitude!}
+                    lng={report.longitude!}
+                    severity={report.severity}
+                    label={report.address || report.city || 'Report location'}
+                  />
+                </div>
+              </>
+            ) : (
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'rgba(255,255,255,0.25)' }}>
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
+                </svg>
+                <span style={{ fontSize: '0.82rem' }}>No location data</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ──────────── Report Card ──────────── */
+function ReportCard({ report, onClick }: { report: Report; onClick: () => void }) {
+  const isVideo = report.media_type === 'video' || !!report.video_url;
+  const thumbUrl = report.image_url;
+  const sevColor = SEVERITY_COLOR[report.severity] || '#888';
+  const statColor = STATUS_COLOR[report.status] || '#888';
+  const date = istFmtDate(report.created_at);
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        background: hovered ? '#131118' : '#0D0B0F',
+        border: `1px solid ${hovered ? '#3a3545' : '#1e1a24'}`,
+        borderRadius: 12,
+        overflow: 'hidden',
+        cursor: 'pointer',
+        transition: 'background 0.18s, border-color 0.18s, transform 0.18s, box-shadow 0.18s',
+        transform: hovered ? 'translateY(-2px)' : 'none',
+        boxShadow: hovered ? '0 12px 40px rgba(0,0,0,0.5)' : 'none',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* Thumbnail */}
+      <div style={{ position: 'relative', width: '100%', paddingBottom: '56.25%', background: '#0a0810', flexShrink: 0 }}>
         <div style={{ position: 'absolute', inset: 0 }}>
           {thumbUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={thumbUrl}
-              alt=""
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
+            <img src={thumbUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'opacity 0.2s', opacity: hovered ? 1 : 0.85 }} />
           ) : (
-            <div style={{
-              width: '100%', height: '100%',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--col-text-dim)',
-            }}>
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-            </div>
-          )}
-
-          {/* Play button overlay for video */}
-          {isVideo && playUrl && (
-            <div style={{
-              position: 'absolute', inset: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: 'rgba(0,0,0,0.3)',
-            }}>
-              <div style={{
-                width: 52, height: 52, borderRadius: '50%',
-                background: 'rgba(255,255,255,0.92)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
-              }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="#111" style={{ marginLeft: 3 }}>
-                  <polygon points="5 3 19 12 5 21 5 3" />
-                </svg>
-              </div>
-            </div>
-          )}
-
-          {/* Image enlarge hint */}
-          {!isVideo && thumbUrl && (
-            <div style={{
-              position: 'absolute', top: 8, right: 8,
-              background: 'rgba(0,0,0,0.55)',
-              borderRadius: 6, padding: '3px 7px',
-              display: 'flex', alignItems: 'center', gap: 4,
-            }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 3 21 3 21 9" />
-                <polyline points="9 21 3 21 3 15" />
-                <line x1="21" y1="3" x2="14" y2="10" />
-                <line x1="3" y1="21" x2="10" y2="14" />
+            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.12)' }}>
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" />
               </svg>
             </div>
           )}
@@ -219,56 +293,76 @@ function ReportCard({ report, onOpenMedia }: {
           {isVideo && (
             <div style={{
               position: 'absolute', top: 8, left: 8,
-              background: 'rgba(0,0,0,0.65)',
-              borderRadius: 6, padding: '2px 8px',
-              fontSize: '0.62rem', fontWeight: 700, color: '#fff',
+              background: 'rgba(0,0,0,0.75)', borderRadius: 6,
+              padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, color: '#fff',
               letterSpacing: '0.08em', textTransform: 'uppercase',
               display: 'flex', alignItems: 'center', gap: 4,
             }}>
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="23 7 16 12 23 17 23 7" />
-                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" fill="currentColor" />
-              </svg>
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" fill="currentColor"/></svg>
               Video
+            </div>
+          )}
+
+          {/* Severity dot */}
+          <div style={{
+            position: 'absolute', top: 8, right: 8,
+            width: 10, height: 10, borderRadius: '50%',
+            background: sevColor, boxShadow: `0 0 6px ${sevColor}`,
+          }} />
+
+          {/* Hover overlay */}
+          {hovered && (
+            <div style={{
+              position: 'absolute', inset: 0, background: 'rgba(201,169,110,0.06)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <div style={{
+                background: 'rgba(13,11,15,0.85)', border: '1px solid rgba(201,169,110,0.3)',
+                borderRadius: 8, padding: '6px 14px',
+                fontSize: '0.72rem', fontWeight: 600, color: '#C9A96E',
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                View Details
+              </div>
             </div>
           )}
         </div>
       </div>
 
       {/* Card body */}
-      <div style={{ padding: '14px 14px 16px', flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {/* Severity + Status row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ padding: '14px 16px', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Badges */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <span style={{
-            padding: '2px 10px', borderRadius: 20,
-            fontSize: '0.63rem', fontWeight: 700, textTransform: 'capitalize',
-            background: `${sevColor}22`, color: sevColor,
+            padding: '2px 9px', borderRadius: 20, fontSize: '0.62rem', fontWeight: 700, textTransform: 'capitalize',
+            background: `${sevColor}18`, color: sevColor, border: `1px solid ${sevColor}35`,
           }}>{report.severity}</span>
           <span style={{
-            padding: '2px 10px', borderRadius: 20,
-            fontSize: '0.63rem', fontWeight: 600, textTransform: 'capitalize',
-            background: 'rgba(255,255,255,0.05)', color: 'var(--col-text-dim)',
-            border: '1px solid var(--col-border)',
-          }}>{report.status}</span>
+            padding: '2px 9px', borderRadius: 20, fontSize: '0.62rem', fontWeight: 600, textTransform: 'capitalize',
+            background: `${statColor}12`, color: statColor, border: `1px solid ${statColor}28`,
+          }}>{report.status.replace(/_/g, ' ')}</span>
         </div>
 
         {/* Location */}
-        <div style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--col-text)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+        <div style={{ fontSize: '0.8rem', fontWeight: 500, color: 'rgba(255,255,255,0.75)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' }}>
           {report.address || report.city || 'Unknown location'}
         </div>
 
         {/* Description */}
         {report.description && (
-          <div style={{ fontSize: '0.72rem', color: 'var(--col-text-dim)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+          <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.38)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
             {report.description}
           </div>
         )}
 
         {/* Footer */}
-        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px solid var(--col-border)' }}>
-          <span style={{ fontSize: '0.68rem', color: 'var(--col-text-dim)' }}>{date}</span>
+        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid #1e1a24' }}>
+          <span style={{ fontSize: '0.66rem', color: 'rgba(255,255,255,0.28)', fontFamily: 'monospace' }}>{date}</span>
           {report.estimated_waste_kg != null && (
-            <span style={{ fontSize: '0.68rem', color: 'var(--col-text-dim)' }}>
+            <span style={{ fontSize: '0.66rem', color: 'rgba(255,255,255,0.28)' }}>
               ~{report.estimated_waste_kg} kg
             </span>
           )}
@@ -278,76 +372,106 @@ function ReportCard({ report, onOpenMedia }: {
   );
 }
 
+/* ──────────── Page ──────────── */
 export default function MyReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [modal, setModal] = useState<{ type: 'video' | 'image'; url: string } | null>(null);
+  const [selected, setSelected] = useState<Report | null>(null);
 
   useEffect(() => {
     fetch('/api/reports/my/list?limit=50', { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => setReports(d.reports || []))
-      .catch(() => setError('Failed to load reports.'))
+      .then(async r => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || `Error ${r.status}`);
+        setReports(d.reports || []);
+      })
+      .catch(e => setError(e instanceof Error ? e.message : 'Failed to load reports.'))
       .finally(() => setLoading(false));
   }, []);
 
+  const closeModal = useCallback(() => setSelected(null), []);
+
+  const totalReports = reports.length;
+  const resolvedCount = reports.filter(r => r.status === 'resolved').length;
+  const criticalCount = reports.filter(r => r.severity === 'critical' || r.severity === 'high').length;
+
   return (
-    <div style={{ padding: '32px 36px' }}>
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
-          My Reports
-        </h1>
-        <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>
-          All field reports you have submitted.
-        </p>
+    <div style={{ width: '100%', padding: 'clamp(24px, 3vw, 40px)', paddingBottom: 60, boxSizing: 'border-box' }}>
+      {/* Header */}
+      <div style={{ marginBottom: 32, paddingBottom: 24, borderBottom: '1px solid #1e1a24', display: 'flex', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <div>
+          <h1 style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2rem)', fontWeight: 700, color: 'rgba(255,255,255,0.9)', letterSpacing: '-0.02em', margin: '0 0 6px' }}>
+            My Reports
+          </h1>
+          <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.38)', margin: 0 }}>
+            All field reports you have submitted. Click any report to view full details and location.
+          </p>
+        </div>
+
+        {/* Stats */}
+        {!loading && reports.length > 0 && (
+          <div style={{ display: 'flex', gap: 12 }}>
+            {[
+              { label: 'Total', value: totalReports, color: '#C9A96E' },
+              { label: 'Resolved', value: resolvedCount, color: '#4ade80' },
+              { label: 'High+', value: criticalCount, color: '#fb923c' },
+            ].map(({ label, value, color }) => (
+              <div key={label} style={{
+                background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 10,
+                padding: '10px 18px', textAlign: 'center', minWidth: 64,
+              }}>
+                <div style={{ fontSize: '1.3rem', fontWeight: 700, color, lineHeight: 1 }}>{value}</div>
+                <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.3)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
+      {/* Loading */}
       {loading && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--col-text-muted)', fontSize: '0.85rem', padding: '40px 0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.35)', fontSize: '0.85rem', padding: '40px 0' }}>
           <style>{`@keyframes rSpin { to { transform: rotate(360deg); } }`}</style>
-          <div style={{ width: 16, height: 16, border: '2px solid var(--col-border)', borderTopColor: 'var(--col-primary)', borderRadius: '50%', animation: 'rSpin 0.7s linear infinite' }} />
+          <div style={{ width: 16, height: 16, border: '2px solid rgba(201,169,110,0.15)', borderTopColor: '#C9A96E', borderRadius: '50%', animation: 'rSpin 0.7s linear infinite' }} />
           Loading reports…
         </div>
       )}
 
+      {/* Error */}
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 6, color: '#f87171', fontSize: '0.82rem' }}>
+        <div style={{ padding: '12px 16px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.18)', borderRadius: 8, color: '#f87171', fontSize: '0.82rem' }}>
           {error}
         </div>
       )}
 
+      {/* Empty */}
       {!loading && !error && reports.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '60px 24px', color: 'var(--col-text-muted)' }}>
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.25, margin: '0 auto 16px', display: 'block' }}>
+        <div style={{ textAlign: 'center', padding: '80px 24px', color: 'rgba(255,255,255,0.25)' }}>
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" style={{ margin: '0 auto 16px', display: 'block', opacity: 0.2 }}>
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><polyline points="14 2 14 8 20 8" />
           </svg>
-          <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--col-text)', marginBottom: 4 }}>No reports yet</p>
+          <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'rgba(255,255,255,0.5)', marginBottom: 4 }}>No reports yet</p>
           <p style={{ fontSize: '0.8rem' }}>Submit your first field report to see it here.</p>
         </div>
       )}
 
+      {/* Grid */}
       {!loading && reports.length > 0 && (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-          gap: 18,
+          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: 20,
         }}>
           {reports.map(r => (
-            <ReportCard
-              key={r.id}
-              report={r}
-              onOpenMedia={(type, url) => setModal({ type, url })}
-            />
+            <ReportCard key={r.id} report={r} onClick={() => setSelected(r)} />
           ))}
         </div>
       )}
 
-      {modal?.type === 'video' && (
-        <VideoModal url={modal.url} onClose={() => setModal(null)} />
-      )}
-      {modal?.type === 'image' && (
-        <ImageModal url={modal.url} onClose={() => setModal(null)} />
+      {/* Detail modal */}
+      {selected && (
+        <ReportDetailModal report={selected} onClose={closeModal} />
       )}
     </div>
   );

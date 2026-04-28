@@ -90,15 +90,19 @@ function SubmitForm() {
     setLoading(true);
     setStatus('Saving report…');
 
-    let latitude = 12.9716;
-    let longitude = 77.5946;
+    let latitude: number | null = null;
+    let longitude: number | null = null;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 })
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 12000, enableHighAccuracy: true, maximumAge: 0 })
       );
       latitude = pos.coords.latitude;
       longitude = pos.coords.longitude;
-    } catch { /* GPS unavailable — use default */ }
+    } catch {
+      setStatus('Location access is required to submit a map-pinned report. Please enable location and try again.');
+      setLoading(false);
+      return;
+    }
 
     try {
       const res = await fetch(`${API_URL}/reports/submit`, {
@@ -113,8 +117,8 @@ function SubmitForm() {
           media_type: 'image',
           original_filename: file.name,
           file_size_bytes: file.size,
-          latitude,
-          longitude,
+          latitude: latitude!,
+          longitude: longitude!,
           description: description || 'Waste spotted by WasteVision reporter',
           severity,
           total_objects: detectResult.summary.total_objects,

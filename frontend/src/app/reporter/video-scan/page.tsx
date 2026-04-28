@@ -206,10 +206,18 @@ function VideoScanContent() {
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <h1 className={styles.title}>Video Scan Analysis</h1>
-        <p className={styles.subtitle}>
-          Upload drone or camera footage to detect waste across multiple frames. Reporter access only.
-        </p>
+        <div className={styles.headerLeft}>
+          <h1 className={styles.title}>Video Scan Analysis</h1>
+          <p className={styles.subtitle}>
+            Upload drone or camera footage to detect waste across multiple frames.
+          </p>
+        </div>
+        <span className={styles.headerBadge}>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" />
+          </svg>
+          AI Video Detection
+        </span>
       </div>
 
       <div className={styles.content}>
@@ -500,14 +508,14 @@ function VideoScanContent() {
                   </p>
                   {submittedReportId && (
                     <a
-                      href={`/my-reports/${submittedReportId}`}
+                      href="/reporter/my-reports"
                       style={{
                         display: 'inline-block', marginBottom: 10, padding: '9px 22px',
                         background: 'var(--col-accent)', color: '#fff', borderRadius: 8,
                         fontWeight: 700, fontSize: '0.88rem', textDecoration: 'none',
                       }}
                     >
-                      View Report & Rate Detections →
+                      View My Reports →
                     </a>
                   )}
                   <button onClick={reset} className={styles.submitBtn} style={{ background: 'transparent', border: '1px solid var(--col-border)', color: 'var(--col-text-muted)' }}>

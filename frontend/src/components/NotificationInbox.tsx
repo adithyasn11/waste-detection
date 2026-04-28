@@ -31,7 +31,7 @@ interface NotificationInboxProps {
 const LIMIT = 20;
 
 function timeAgo(dateStr: string | null): string {
-  if (!dateStr) return 'Unknown time';
+  if (!dateStr) return '';
   const diffMs = Date.now() - new Date(dateStr).getTime();
   if (Number.isNaN(diffMs) || diffMs < 0) return 'Just now';
   const minutes = Math.floor(diffMs / 60000);
@@ -41,32 +41,44 @@ function timeAgo(dateStr: string | null): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  const years = Math.floor(months / 12);
-  return `${years}y ago`;
+  return `${Math.floor(days / 30)}mo ago`;
 }
 
 function formatDateTime(dateStr: string | null): string {
-  if (!dateStr) return 'Unknown date';
+  if (!dateStr) return '';
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return 'Unknown date';
-  return d.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function inferKind(n: NotificationItem): { label: string; color: string } {
-  const source = `${n.type ?? ''} ${n.title ?? ''} ${n.message ?? ''}`.toLowerCase();
-  if (source.includes('approved') || source.includes('complete')) return { label: 'OK', color: '#22c55e' };
-  if (source.includes('reject') || source.includes('delete') || source.includes('flag')) return { label: '!', color: '#f87171' };
-  if (source.includes('cleanup')) return { label: 'CL', color: '#38bdf8' };
-  if (source.includes('campaign')) return { label: 'CP', color: '#a78bfa' };
-  return { label: 'IN', color: '#94a3b8' };
+// Returns icon SVG + accent colour per notification type
+function getKind(n: NotificationItem): { icon: React.ReactNode; color: string; bg: string } {
+  const src = `${n.type ?? ''} ${n.title ?? ''} ${n.message ?? ''}`.toLowerCase();
+
+  if (src.includes('approved') || src.includes('complete') || src.includes('confirm')) return {
+    color: '#c8a96e', bg: 'rgba(200,169,110,0.12)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
+  };
+  if (src.includes('reject') || src.includes('flag') || src.includes('delet') || src.includes('cancel')) return {
+    color: '#f87171', bg: 'rgba(248,113,113,0.1)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>,
+  };
+  if (src.includes('cleanup') || src.includes('task')) return {
+    color: '#fbbf24', bg: 'rgba(251,191,36,0.1)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>,
+  };
+  if (src.includes('campaign')) return {
+    color: '#a78bfa', bg: 'rgba(167,139,250,0.1)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,
+  };
+  if (src.includes('report')) return {
+    color: '#60a5fa', bg: 'rgba(96,165,250,0.1)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
+  };
+  return {
+    color: '#94a3b8', bg: 'rgba(148,163,184,0.1)',
+    icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>,
+  };
 }
 
 async function readError(res: Response, fallback: string): Promise<string> {
@@ -79,7 +91,7 @@ export default function NotificationInbox({
   subtitle,
   centered = false,
   maxWidth = 940,
-  padding = '32px 36px',
+  padding,
 }: NotificationInboxProps) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -95,291 +107,248 @@ export default function NotificationInbox({
   const canPrev = offset > 0;
   const canNext = offset + notifications.length < count;
 
-  const headerStyle = useMemo(
-    () => ({
-      width: '100%',
-      maxWidth: centered ? `${maxWidth}px` : undefined,
-      margin: centered ? '0 auto' : undefined,
-      padding,
-    }),
-    [centered, maxWidth, padding],
-  );
+  const wrapStyle = useMemo(() => ({
+    width: '100%',
+    maxWidth: centered ? `${maxWidth}px` : undefined,
+    margin: centered ? '0 auto' : undefined,
+    padding: padding ?? 'clamp(24px,3vw,40px)',
+    paddingBottom: '60px',
+    boxSizing: 'border-box' as const,
+  }), [centered, maxWidth, padding]);
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
     try {
-      const qs = new URLSearchParams({
-        limit: String(LIMIT),
-        offset: String(offset),
-      });
+      const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(offset) });
       if (isUnreadMode) qs.set('unread_only', 'true');
-
-      const res = await fetch(`/api/notifications?${qs.toString()}`, { credentials: 'include' });
-      if (!res.ok) {
-        throw new Error(await readError(res, 'Failed to load notifications'));
-      }
+      const res = await fetch(`/api/notifications?${qs}`, { credentials: 'include' });
+      if (!res.ok) throw new Error(await readError(res, 'Failed to load notifications'));
       const data: NotificationResponse = await res.json();
       setNotifications(data.notifications || []);
       setUnreadCount(data.unread_count ?? 0);
       setCount(data.count ?? (data.notifications?.length ?? 0));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load notifications');
-      setNotifications([]);
-      setCount(0);
-    } finally {
-      setLoading(false);
-    }
+      setNotifications([]); setCount(0);
+    } finally { setLoading(false); }
   }, [isUnreadMode, offset]);
 
-  useEffect(() => {
-    void fetch('/api/auth/csrf', { credentials: 'include' }).catch(() => null);
-  }, []);
-
-  useEffect(() => {
-    void loadNotifications();
-  }, [loadNotifications]);
-
-  useEffect(() => {
-    setOffset(0);
-  }, [filter]);
+  useEffect(() => { void fetch('/api/auth/csrf', { credentials: 'include' }).catch(() => null); }, []);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setOffset(0); }, [filter]);
 
   async function csrfHeaders(): Promise<Record<string, string>> {
     let csrf = getCsrfToken();
-    if (!csrf) {
-      await fetch('/api/auth/csrf', { credentials: 'include' }).catch(() => null);
-      csrf = getCsrfToken();
-    }
+    if (!csrf) { await fetch('/api/auth/csrf', { credentials: 'include' }).catch(() => null); csrf = getCsrfToken(); }
     return csrf ? { 'X-CSRF-Token': csrf } : {};
   }
 
   async function markRead(id: string) {
-    const target = notifications.find((n) => n.id === id);
+    const target = notifications.find(n => n.id === id);
     if (!target || target.is_read) return;
-
-    setBusyId(id);
-    setError('');
+    setBusyId(id); setError('');
     try {
-      const res = await fetch(`/api/notifications/${id}/read`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: await csrfHeaders(),
-      });
-      if (!res.ok) {
-        throw new Error(await readError(res, 'Failed to mark notification as read'));
-      }
-
-      setNotifications((prev) => {
-        if (isUnreadMode) return prev.filter((n) => n.id !== id);
-        return prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
-      });
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      if (isUnreadMode) setCount((prev) => Math.max(0, prev - 1));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to update notification');
-    } finally {
-      setBusyId(null);
-    }
+      const res = await fetch(`/api/notifications/${id}/read`, { method: 'PUT', credentials: 'include', headers: await csrfHeaders() });
+      if (!res.ok) throw new Error(await readError(res, 'Failed to mark as read'));
+      setNotifications(prev => isUnreadMode ? prev.filter(n => n.id !== id) : prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+      if (isUnreadMode) setCount(prev => Math.max(0, prev - 1));
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setBusyId(null); }
   }
 
   async function markAllRead() {
     if (unreadCount <= 0 || markingAll) return;
-    setMarkingAll(true);
-    setError('');
+    setMarkingAll(true); setError('');
     try {
-      const res = await fetch('/api/notifications/read-all', {
-        method: 'PUT',
-        credentials: 'include',
-        headers: await csrfHeaders(),
-      });
-      if (!res.ok) {
-        throw new Error(await readError(res, 'Failed to mark all notifications as read'));
-      }
-
+      const res = await fetch('/api/notifications/read-all', { method: 'PUT', credentials: 'include', headers: await csrfHeaders() });
+      if (!res.ok) throw new Error(await readError(res, 'Failed to mark all read'));
       setUnreadCount(0);
-      if (isUnreadMode) {
-        setNotifications([]);
-        setCount(0);
-      } else {
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to update notifications');
-    } finally {
-      setMarkingAll(false);
-    }
+      if (isUnreadMode) { setNotifications([]); setCount(0); }
+      else setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setMarkingAll(false); }
   }
 
   return (
-    <main style={headerStyle}>
-      <div style={{ marginBottom: 22 }}>
-        <h1 style={{ color: 'var(--col-text)', marginBottom: 6, fontSize: '1.4rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-          {title}
-        </h1>
-        <p style={{ color: 'var(--col-text-muted)', fontSize: '0.85rem' }}>{subtitle}</p>
+    <main style={wrapStyle}>
+      <style>{'@keyframes _nspin{to{transform:rotate(360deg)}}'}</style>
+
+      {/* ── Header ── */}
+      <div style={{ marginBottom: 32, paddingBottom: 24, borderBottom: '1px solid #1e1a24', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ fontSize: 'clamp(1.5rem,2.5vw,2rem)', fontWeight: 700, color: 'rgba(255,255,255,0.9)', letterSpacing: '-0.02em', margin: '0 0 6px' }}>{title}</h1>
+          <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.38)', margin: 0 }}>{subtitle}</p>
+        </div>
+        {/* Unread count badge */}
+        {unreadCount > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', background: 'rgba(200,169,110,0.08)', border: '1px solid rgba(200,169,110,0.2)', borderRadius: 100 }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#c8a96e', boxShadow: '0 0 6px #c8a96e' }} />
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#c8a96e' }}>{unreadCount} unread</span>
+          </div>
+        )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            onClick={() => setFilter('all')}
-            style={{
-              border: '1px solid var(--col-border)',
-              background: filter === 'all' ? 'var(--col-primary-dim)' : 'transparent',
-              color: filter === 'all' ? 'var(--col-primary)' : 'var(--col-text-muted)',
-              borderRadius: 8,
-              padding: '6px 10px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            All ({count})
-          </button>
-          <button
-            onClick={() => setFilter('unread')}
-            style={{
-              border: '1px solid var(--col-border)',
-              background: filter === 'unread' ? 'var(--col-primary-dim)' : 'transparent',
-              color: filter === 'unread' ? 'var(--col-primary)' : 'var(--col-text-muted)',
-              borderRadius: 8,
-              padding: '6px 10px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            Unread ({unreadCount})
-          </button>
+      {/* ── Controls ── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+        {/* Filter pills */}
+        <div style={{ display: 'flex', gap: 6 }}>
+          {([
+            { value: 'all' as InboxFilter, label: `All  ${count > 0 ? `(${count})` : ''}` },
+            { value: 'unread' as InboxFilter, label: `Unread ${unreadCount > 0 ? `(${unreadCount})` : ''}` },
+          ]).map(f => {
+            const active = filter === f.value;
+            return (
+              <button key={f.value} onClick={() => setFilter(f.value)} style={{
+                padding: '6px 16px', borderRadius: 100, cursor: 'pointer', fontSize: '0.78rem', fontWeight: active ? 700 : 500,
+                border: `1px solid ${active ? 'rgba(200,169,110,0.4)' : '#2a2530'}`,
+                background: active ? 'rgba(200,169,110,0.1)' : 'transparent',
+                color: active ? '#c8a96e' : 'rgba(255,255,255,0.35)',
+                transition: 'all 0.15s',
+              }}>{f.label}</button>
+            );
+          })}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            onClick={() => void loadNotifications()}
-            style={{
-              border: '1px solid var(--col-border)',
-              background: 'transparent',
-              color: 'var(--col-text-muted)',
-              borderRadius: 8,
-              padding: '6px 10px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
+        {/* Actions */}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => void load()} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #2a2530', background: 'transparent', color: 'rgba(255,255,255,0.35)', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
             Refresh
           </button>
           <button
             onClick={() => void markAllRead()}
             disabled={unreadCount === 0 || markingAll}
             style={{
-              border: '1px solid rgba(26, 86, 219, 0.28)',
-              background: unreadCount === 0 ? 'transparent' : 'var(--col-primary-dim)',
-              color: unreadCount === 0 ? 'var(--col-text-dim)' : 'var(--col-primary)',
-              borderRadius: 8,
-              padding: '6px 10px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: unreadCount === 0 ? 'not-allowed' : 'pointer',
-              opacity: markingAll ? 0.7 : 1,
+              padding: '6px 14px', borderRadius: 8, fontSize: '0.75rem', fontWeight: 600, cursor: unreadCount === 0 ? 'not-allowed' : 'pointer',
+              border: `1px solid ${unreadCount > 0 ? 'rgba(200,169,110,0.3)' : '#2a2530'}`,
+              background: unreadCount > 0 ? 'rgba(200,169,110,0.08)' : 'transparent',
+              color: unreadCount > 0 ? '#c8a96e' : 'rgba(255,255,255,0.2)',
+              opacity: markingAll ? 0.6 : 1, transition: 'all 0.15s',
+              display: 'flex', alignItems: 'center', gap: 6,
             }}
           >
+            {markingAll && <div style={{ width: 10, height: 10, border: '1.5px solid rgba(200,169,110,0.3)', borderTopColor: '#c8a96e', borderRadius: '50%', animation: '_nspin 0.7s linear infinite' }} />}
             Mark all read
           </button>
         </div>
       </div>
 
+      {/* ── Error ── */}
       {error && (
-        <div style={{ marginBottom: 12, borderRadius: 8, border: '1px solid rgba(248, 113, 113, 0.35)', background: 'rgba(248, 113, 113, 0.08)', color: '#f87171', padding: '10px 12px', fontSize: '0.8rem' }}>
+        <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.2)', borderRadius: 8, color: '#f87171', fontSize: '0.8rem' }}>
           {error}
         </div>
       )}
 
-      {loading ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--col-text-muted)', fontSize: '0.85rem', padding: '28px 0' }}>
-          <div style={{ width: 16, height: 16, border: '2px solid var(--col-border)', borderTopColor: 'var(--col-primary)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-          <style>{'@keyframes spin { to { transform: rotate(360deg); } }'}</style>
-          Loading notifications...
+      {/* ── Loading ── */}
+      {loading && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.35)', fontSize: '0.85rem', padding: '40px 0' }}>
+          <div style={{ width: 16, height: 16, border: '2px solid rgba(200,169,110,0.15)', borderTopColor: '#c8a96e', borderRadius: '50%', animation: '_nspin 0.7s linear infinite' }} />
+          Loading notifications…
         </div>
-      ) : notifications.length === 0 ? (
-        <div style={{ border: '1px dashed var(--col-border-mid)', borderRadius: 10, padding: '30px 18px', textAlign: 'center', color: 'var(--col-text-muted)', fontSize: '0.84rem' }}>
-          {isUnreadMode ? 'No unread notifications.' : 'No notifications yet.'}
+      )}
+
+      {/* ── Empty ── */}
+      {!loading && notifications.length === 0 && (
+        <div style={{ background: '#0D0B0F', border: '1px solid #1e1a24', borderRadius: 12, padding: '60px 32px', textAlign: 'center' }}>
+          <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(200,169,110,0.06)', border: '1px solid rgba(200,169,110,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: 'rgba(200,169,110,0.3)' }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
+            </svg>
+          </div>
+          <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'rgba(255,255,255,0.45)', marginBottom: 4 }}>
+            {isUnreadMode ? 'All caught up' : 'No notifications yet'}
+          </p>
+          <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.25)' }}>
+            {isUnreadMode ? 'No unread notifications — everything is read.' : 'Notifications for report reviews, cleanups, and campaigns will appear here.'}
+          </p>
         </div>
-      ) : (
+      )}
+
+      {/* ── Notification list ── */}
+      {!loading && notifications.length > 0 && (
         <>
-          <div style={{ display: 'grid', gap: 10 }}>
-            {notifications.map((n) => {
-              const kind = inferKind(n);
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {notifications.map(n => {
+              const kind = getKind(n);
               const isBusy = busyId === n.id;
+              const ago = timeAgo(n.created_at);
+              const dt = formatDateTime(n.created_at);
+
               return (
                 <article
                   key={n.id}
                   style={{
-                    display: 'flex',
-                    gap: 12,
-                    alignItems: 'flex-start',
-                    border: n.is_read ? '1px solid var(--col-border)' : '1px solid rgba(26, 86, 219, 0.35)',
-                    background: n.is_read ? 'var(--col-card)' : 'rgba(26, 86, 219, 0.08)',
-                    borderRadius: 10,
-                    padding: '12px 14px',
+                    display: 'flex', gap: 14, alignItems: 'flex-start',
+                    background: n.is_read ? '#0D0B0F' : 'rgba(200,169,110,0.04)',
+                    border: `1px solid ${n.is_read ? '#1e1a24' : 'rgba(200,169,110,0.2)'}`,
+                    borderRadius: 10, padding: '16px 18px',
+                    transition: 'background 0.2s, border-color 0.2s',
+                    position: 'relative',
                   }}
                 >
-                  <div
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: '50%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.64rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.02em',
-                      color: kind.color,
-                      background: `${kind.color}22`,
-                      border: `1px solid ${kind.color}4d`,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {kind.label}
+                  {/* Unread indicator bar */}
+                  {!n.is_read && (
+                    <div style={{ position: 'absolute', left: 0, top: 12, bottom: 12, width: 3, borderRadius: '0 2px 2px 0', background: '#c8a96e' }} />
+                  )}
+
+                  {/* Icon */}
+                  <div style={{
+                    width: 36, height: 36, borderRadius: 9, flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: kind.bg, border: `1px solid ${kind.color}30`,
+                    color: kind.color,
+                  }}>
+                    {kind.icon}
                   </div>
 
+                  {/* Content */}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                      <div style={{ color: 'var(--col-text)', fontSize: '0.85rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 700, color: n.is_read ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.9)', lineHeight: 1.3 }}>
                         {n.title || 'Notification'}
                       </div>
-                      {!n.is_read && (
-                        <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'var(--col-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                          New
-                        </span>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        {!n.is_read && (
+                          <span style={{ fontSize: '0.6rem', fontWeight: 800, color: '#c8a96e', textTransform: 'uppercase', letterSpacing: '0.08em', background: 'rgba(200,169,110,0.1)', border: '1px solid rgba(200,169,110,0.25)', padding: '2px 8px', borderRadius: 20 }}>
+                            New
+                          </span>
+                        )}
+                        {ago && <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.25)', whiteSpace: 'nowrap' }}>{ago}</span>}
+                      </div>
                     </div>
-                    <p style={{ marginTop: 4, color: 'var(--col-text-muted)', fontSize: '0.79rem', lineHeight: 1.5 }}>
+
+                    <p style={{ margin: 0, fontSize: '0.79rem', color: 'rgba(255,255,255,0.4)', lineHeight: 1.55 }}>
                       {n.message || 'No additional details.'}
                     </p>
-                    <div style={{ marginTop: 6, fontSize: '0.7rem', color: 'var(--col-text-dim)' }} title={formatDateTime(n.created_at)}>
-                      {timeAgo(n.created_at)} - {formatDateTime(n.created_at)}
-                    </div>
+
+                    {dt && (
+                      <div style={{ marginTop: 6, fontSize: '0.66rem', color: 'rgba(255,255,255,0.2)', fontFamily: 'monospace' }}>{dt}</div>
+                    )}
                   </div>
 
+                  {/* Mark read button */}
                   {!n.is_read && (
                     <button
                       onClick={() => void markRead(n.id)}
                       disabled={isBusy}
                       style={{
-                        border: '1px solid var(--col-border)',
-                        background: 'transparent',
-                        color: 'var(--col-text-muted)',
-                        borderRadius: 8,
-                        padding: '6px 8px',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        cursor: isBusy ? 'wait' : 'pointer',
-                        minWidth: 86,
+                        flexShrink: 0, padding: '5px 12px', borderRadius: 7,
+                        border: '1px solid rgba(200,169,110,0.25)', background: 'rgba(200,169,110,0.07)',
+                        color: '#c8a96e', fontSize: '0.72rem', fontWeight: 600,
+                        cursor: isBusy ? 'wait' : 'pointer', whiteSpace: 'nowrap',
+                        display: 'flex', alignItems: 'center', gap: 5,
+                        opacity: isBusy ? 0.6 : 1,
                       }}
                     >
-                      {isBusy ? 'Saving...' : 'Mark read'}
+                      {isBusy
+                        ? <><div style={{ width: 9, height: 9, border: '1.5px solid rgba(200,169,110,0.3)', borderTopColor: '#c8a96e', borderRadius: '50%', animation: '_nspin 0.7s linear infinite' }} />Saving…</>
+                        : <>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            Mark read
+                          </>
+                      }
                     </button>
                   )}
                 </article>
@@ -387,41 +356,29 @@ export default function NotificationInbox({
             })}
           </div>
 
-          <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--col-text-dim)', fontSize: '0.74rem' }}>
-              Showing {notifications.length ? offset + 1 : 0}-{offset + notifications.length} of {count}
+          {/* ── Pagination ── */}
+          <div style={{ marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.25)', fontFamily: 'monospace' }}>
+              {notifications.length ? offset + 1 : 0}–{offset + notifications.length} of {count}
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                onClick={() => setOffset((v) => Math.max(0, v - LIMIT))}
-                disabled={!canPrev}
-                style={{
-                  border: '1px solid var(--col-border)',
-                  background: 'transparent',
-                  color: canPrev ? 'var(--col-text-muted)' : 'var(--col-text-dim)',
-                  borderRadius: 8,
-                  padding: '6px 10px',
-                  fontSize: '0.75rem',
-                  cursor: canPrev ? 'pointer' : 'not-allowed',
-                }}
-              >
-                Previous
-              </button>
-              <button
-                onClick={() => setOffset((v) => v + LIMIT)}
-                disabled={!canNext}
-                style={{
-                  border: '1px solid var(--col-border)',
-                  background: 'transparent',
-                  color: canNext ? 'var(--col-text-muted)' : 'var(--col-text-dim)',
-                  borderRadius: 8,
-                  padding: '6px 10px',
-                  fontSize: '0.75rem',
-                  cursor: canNext ? 'pointer' : 'not-allowed',
-                }}
-              >
-                Next
-              </button>
+              {[
+                { label: '← Previous', onClick: () => setOffset(v => Math.max(0, v - LIMIT)), disabled: !canPrev },
+                { label: 'Next →',     onClick: () => setOffset(v => v + LIMIT),              disabled: !canNext },
+              ].map(btn => (
+                <button
+                  key={btn.label}
+                  onClick={btn.onClick}
+                  disabled={btn.disabled}
+                  style={{
+                    padding: '7px 16px', borderRadius: 8, fontSize: '0.78rem', fontWeight: 600, cursor: btn.disabled ? 'not-allowed' : 'pointer',
+                    border: `1px solid ${btn.disabled ? '#1e1a24' : '#2a2530'}`,
+                    background: 'transparent',
+                    color: btn.disabled ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.45)',
+                    transition: 'all 0.15s',
+                  }}
+                >{btn.label}</button>
+              ))}
             </div>
           </div>
         </>

@@ -75,11 +75,12 @@ function StatCard({ value, label, delay }: { value: string; label: string; delay
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        flex: 1, minWidth: 120,
+        minWidth: 0,
         border: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
         borderTop: `1px solid ${hovered ? 'rgba(201,169,110,0.5)' : '#1E1B21'}`,
         borderRadius: 2,
-        padding: '18px 22px',
+        padding: '20px 24px',
+        minHeight: 128,
         background: hovered ? 'rgba(201,169,110,0.03)' : 'transparent',
         transition: 'border-color 0.22s, background 0.22s',
         animation: `_rFadeUp 0.5s ease ${delay}ms both`,
@@ -115,7 +116,8 @@ function ActionCard({ href, label, desc, icon, delay }: {
       onMouseLeave={() => setHovered(false)}
       style={{
         display: 'flex', flexDirection: 'column', gap: 14,
-        padding: '24px 24px 20px',
+        padding: '24px 24px 22px',
+        minHeight: 220,
         background: hovered ? '#141217' : 'var(--col-card)',
         borderTop: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
         borderRight: `1px solid ${hovered ? 'rgba(201,169,110,0.22)' : '#1E1B21'}`,
@@ -202,20 +204,21 @@ export default function ReporterDashboard() {
 
   return (
     <div style={{
-      padding: '32px 36px',
-      maxWidth: 1000,
-      height: '100vh',
+      padding: 'clamp(24px, 3vw, 36px)',
+      width: '100%',
+      maxWidth: 1240,
+      minHeight: '100vh',
       display: 'flex',
       flexDirection: 'column',
       gap: 0,
       background: 'radial-gradient(ellipse 700px 400px at 60% 0%, rgba(201,169,110,0.05), transparent 65%), var(--col-bg)',
-      overflow: 'hidden',
+      overflow: 'visible',
       boxSizing: 'border-box',
     }}>
       <style>{ANIM}</style>
 
       {/* ── Section 1: Hero ── */}
-      <div style={{ marginBottom: 20, animation: '_rFadeUp 0.5s ease 0ms both', flexShrink: 0 }}>
+      <div style={{ marginBottom: 24, animation: '_rFadeUp 0.5s ease 0ms both', flexShrink: 0 }}>
         <div style={{
           fontFamily: 'var(--font-mono)', fontSize: 9,
           letterSpacing: '0.24em', textTransform: 'uppercase',
@@ -223,10 +226,10 @@ export default function ReporterDashboard() {
         }}>
           Reporter Portal
         </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, marginBottom: 18, flexWrap: 'wrap' }}>
           <h1 style={{
             fontFamily: 'var(--font-display)', fontWeight: 300,
-            fontSize: 'clamp(1.8rem, 3vw, 2.4rem)',
+            fontSize: 'clamp(2rem, 3.4vw, 2.7rem)',
             letterSpacing: '-0.04em', lineHeight: 1.05,
             color: 'var(--col-text)', margin: 0,
           }}>
@@ -244,8 +247,11 @@ export default function ReporterDashboard() {
 
       {/* ── Section 2: Stats ── */}
       <div style={{
-        display: 'flex', gap: 8,
-        marginBottom: 16, flexShrink: 0,
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+        gap: 12,
+        marginBottom: 20,
+        flexShrink: 0,
       }}>
         <StatCard value={fmt(stats?.reports_submitted)} label="Reports Filed" delay={60} />
         <StatCard value={fmt(stats?.cleanups_completed)} label="Cleanups Done" delay={120} />
@@ -256,10 +262,10 @@ export default function ReporterDashboard() {
       {/* ── Section 3: Quick actions ── */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
-        gap: 10,
-        marginBottom: 14,
-        flex: 1,
+        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+        gap: 14,
+        marginBottom: 18,
+        flex: '1 1 auto',
         minHeight: 0,
       }}>
         {quickLinks.map((item, i) => (
@@ -281,7 +287,7 @@ export default function ReporterDashboard() {
         border: '1px solid #1E1B21',
         borderLeft: '2px solid var(--col-primary)',
         borderRadius: 2,
-        padding: '14px 20px',
+        padding: '16px 22px',
         background: 'rgba(201,169,110,0.03)',
         flexShrink: 0,
         animation: '_rFadeUp 0.5s ease 420ms both',

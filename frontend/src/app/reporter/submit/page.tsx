@@ -199,13 +199,13 @@ export default function SubmitPage() {
   };
 
   return (
-    <div style={{ padding: '32px 36px', maxWidth: 680 }}>
+    <div style={{ padding: 'clamp(24px, 3vw, 36px)', width: '100%', maxWidth: 1160, boxSizing: 'border-box' }}>
       {/* Page header */}
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+      <div style={{ marginBottom: 26 }}>
+        <h1 style={{ fontSize: 'clamp(1.55rem, 2.6vw, 2rem)', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 6 }}>
           Submit Field Report
         </h1>
-        <p style={{ fontSize: '0.8rem', color: 'var(--col-text-muted)' }}>
+        <p style={{ fontSize: '0.86rem', color: 'var(--col-text-muted)' }}>
           {step === 'upload' && 'Step 1 of 3 — Upload an image'}
           {step === 'review' && 'Step 2 of 3 — Review AI detections & add details'}
           {step === 'done'   && 'Step 3 of 3 — Report submitted'}
@@ -215,7 +215,7 @@ export default function SubmitPage() {
       {/* Location status banner */}
       {locationError ? (
         <div style={{
-          marginBottom: 20, padding: '10px 14px', borderRadius: 6,
+          marginBottom: 22, padding: '12px 16px', borderRadius: 8,
           background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.25)',
           color: '#f87171', fontSize: '0.8rem', display: 'flex', gap: 8, alignItems: 'flex-start',
         }}>
@@ -224,7 +224,7 @@ export default function SubmitPage() {
         </div>
       ) : coords ? (
         <div style={{
-          marginBottom: 20, padding: '8px 14px', borderRadius: 6,
+          marginBottom: 22, padding: '10px 16px', borderRadius: 8,
           background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)',
           color: '#4ade80', fontSize: '0.78rem', display: 'flex', gap: 8, alignItems: 'center',
         }}>
@@ -240,7 +240,7 @@ export default function SubmitPage() {
         </div>
       ) : (
         <div style={{
-          marginBottom: 20, padding: '8px 14px', borderRadius: 6,
+          marginBottom: 22, padding: '10px 16px', borderRadius: 8,
           background: 'rgba(255,255,255,0.03)', border: '1px solid var(--col-border)',
           color: 'var(--col-text-muted)', fontSize: '0.78rem', display: 'flex', gap: 8, alignItems: 'center',
         }}>
@@ -250,10 +250,10 @@ export default function SubmitPage() {
       )}
 
       {/* Step indicator */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 28 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 30 }}>
         {(['upload','review','done'] as const).map((s, i) => (
           <div key={s} style={{
-            height: 3, flex: 1, borderRadius: 2,
+            height: 4, flex: 1, borderRadius: 99,
             background: i <= ['upload','review','done'].indexOf(step)
               ? 'var(--col-primary)' : 'var(--col-border)',
             transition: 'background 0.3s',
@@ -263,12 +263,12 @@ export default function SubmitPage() {
 
       {/* ── Step 1: Upload ── */}
       {step === 'upload' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {!preview ? (
             <label style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: 12, padding: '48px 24px',
-              border: '1px dashed rgba(255,255,255,0.15)', borderRadius: 8,
+              gap: 14, padding: 'clamp(52px, 8vw, 96px) 26px',
+              border: '1px dashed rgba(255,255,255,0.15)', borderRadius: 10,
               background: 'var(--col-card)', cursor: 'pointer',
               transition: 'border-color 0.15s, background 0.15s',
             }}
@@ -287,16 +287,16 @@ export default function SubmitPage() {
                   Use real field photos only — screenshots or web images give inaccurate results
                 </div>
               </div>
-              <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} style={{ display: 'none' }} />
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} style={{ display: 'none' }} />
             </label>
           ) : (
             <>
-              <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--col-border)' }}>
-                <img src={preview} alt="Preview" style={{ width: '100%', display: 'block', maxHeight: 340, objectFit: 'cover' }} />
+              <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--col-border)' }}>
+                <img src={preview} alt="Preview" style={{ width: '100%', display: 'block', maxHeight: 460, objectFit: 'cover' }} />
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--col-text-dim)' }}>{file?.name}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--col-text-dim)' }}>{file?.name}</div>
               <div style={{ display: 'flex', gap: 10 }}>
-                <button onClick={reset} style={btnGhost}>Clear</button>
+                <button onClick={reset} style={{ ...btnGhost, flex: 1 }}>Clear</button>
                 <button
                   onClick={handleDetect}
                   disabled={loading || !!locationError || !coords}
@@ -313,161 +313,165 @@ export default function SubmitPage() {
 
       {/* ── Step 2: Review ── */}
       {step === 'review' && detectResult && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--col-border)' }}>
-            <img src={preview!} alt="Uploaded" style={{ width: '100%', display: 'block', maxHeight: 280, objectFit: 'cover' }} />
-          </div>
-
-          {/* Detection results box */}
-          <div style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 8, padding: '14px 16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)' }}>AI Detection Results</span>
-              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--col-primary)' }}>
-                {detectResult.summary.total_objects} object{detectResult.summary.total_objects !== 1 ? 's' : ''} detected
-              </span>
+        <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--col-border)' }}>
+              <img src={preview!} alt="Uploaded" style={{ width: '100%', display: 'block', maxHeight: 360, objectFit: 'cover' }} />
             </div>
-            {detections.length === 0 ? (
-              <p style={{ fontSize: '0.8rem', color: 'var(--col-text-dim)' }}>No waste detected in this image.</p>
-            ) : (
-              <>
-                {detectResult.summary.avg_confidence < 0.6 && (
-                  <div style={{
-                    marginBottom: 10, padding: '8px 12px', borderRadius: 6,
-                    background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)',
-                    display: 'flex', gap: 8, alignItems: 'flex-start',
-                  }}>
-                    <span style={{ color: '#fbbf24', fontSize: '0.8rem', lineHeight: 1 }}>⚠</span>
-                    <span style={{ fontSize: '0.76rem', color: '#fbbf24', lineHeight: 1.5 }}>
-                      Low confidence detections. Make sure you are uploading a real photo of waste — screenshots, illustrations, or clean environments may trigger false results. Review detections carefully before submitting.
-                    </span>
-                  </div>
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {detections.slice(0, 6).map((d, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--col-text)' }}>{CLASS_LABEL[d.class_name] || d.class_name.replace(/_/g, ' ')}</span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <div style={{ width: 60, height: 4, borderRadius: 2, background: 'var(--col-border)', overflow: 'hidden' }}>
-                          <div style={{ width: `${Math.round(d.confidence * 100)}%`, height: '100%', background: d.confidence >= 0.6 ? 'var(--col-primary)' : '#f59e0b', borderRadius: 2 }} />
-                        </div>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--col-text-muted)', minWidth: 30, textAlign: 'right' }}>{Math.round(d.confidence * 100)}%</span>
-                      </div>
+
+            {/* Detection results box */}
+            <div style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 10, padding: '16px 18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)' }}>AI Detection Results</span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--col-primary)' }}>
+                  {detectResult.summary.total_objects} object{detectResult.summary.total_objects !== 1 ? 's' : ''} detected
+                </span>
+              </div>
+              {detections.length === 0 ? (
+                <p style={{ fontSize: '0.82rem', color: 'var(--col-text-dim)' }}>No waste detected in this image.</p>
+              ) : (
+                <>
+                  {detectResult.summary.avg_confidence < 0.6 && (
+                    <div style={{
+                      marginBottom: 10, padding: '9px 12px', borderRadius: 8,
+                      background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)',
+                      display: 'flex', gap: 8, alignItems: 'flex-start',
+                    }}>
+                      <span style={{ color: '#fbbf24', fontSize: '0.8rem', lineHeight: 1 }}>⚠</span>
+                      <span style={{ fontSize: '0.76rem', color: '#fbbf24', lineHeight: 1.5 }}>
+                        Low confidence detections. Make sure you are uploading a real photo of waste — screenshots, illustrations, or clean environments may trigger false results. Review detections carefully before submitting.
+                      </span>
                     </div>
-                  ))}
-                </div>
-              </>
-            )}
+                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {detections.slice(0, 6).map((d, i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: '0.82rem', color: 'var(--col-text)' }}>{CLASS_LABEL[d.class_name] || d.class_name.replace(/_/g, ' ')}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{ width: 80, height: 5, borderRadius: 99, background: 'var(--col-border)', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.round(d.confidence * 100)}%`, height: '100%', background: d.confidence >= 0.6 ? 'var(--col-primary)' : '#f59e0b', borderRadius: 99 }} />
+                          </div>
+                          <span style={{ fontSize: '0.74rem', color: 'var(--col-text-muted)', minWidth: 34, textAlign: 'right' }}>{Math.round(d.confidence * 100)}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 8 }}>
-              Detection Quality (Required)
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {[1, 2, 3, 4, 5].map((value) => {
-                const active = value <= (hoveredRating || detectionRating);
-                return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 10, padding: '16px 18px' }}>
+              <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 8 }}>
+                Detection Quality (Required)
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {[1, 2, 3, 4, 5].map((value) => {
+                  const active = value <= (hoveredRating || detectionRating);
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onMouseEnter={() => setHoveredRating(value)}
+                      onMouseLeave={() => setHoveredRating(0)}
+                      onClick={() => setDetectionRating(value)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        fontSize: '1.8rem',
+                        lineHeight: 1,
+                        color: active ? '#fbbf24' : 'var(--col-text-dim)',
+                        padding: 0,
+                      }}
+                      aria-label={`Rate ${value} star${value > 1 ? 's' : ''}`}
+                      title={`${value} star${value > 1 ? 's' : ''}`}
+                    >
+                      ★
+                    </button>
+                  );
+                })}
+                <span style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>
+                  {detectionRating > 0 ? `${detectionRating}/5` : 'Select rating'}
+                </span>
+              </div>
+            </div>
+
+            {/* Description */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
+                Description (optional)
+              </label>
+              <textarea
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                placeholder="Describe the waste area…"
+                rows={4}
+                style={{
+                  width: '100%', padding: '12px 14px', borderRadius: 8,
+                  background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
+                  color: 'var(--col-text)', fontSize: '0.84rem', fontFamily: 'inherit',
+                  resize: 'vertical', outline: 'none', boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
+                Detection Feedback (optional)
+              </label>
+              <textarea
+                value={detectionFeedback}
+                onChange={e => setDetectionFeedback(e.target.value)}
+                placeholder="How was the AI detection?"
+                rows={4}
+                maxLength={1000}
+                style={{
+                  width: '100%', padding: '12px 14px', borderRadius: 8,
+                  background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
+                  color: 'var(--col-text)', fontSize: '0.84rem', fontFamily: 'inherit',
+                  resize: 'vertical', outline: 'none', boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            {/* Severity */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 8 }}>
+                Severity Level
+              </label>
+              <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
+                {(['low','medium','high','critical'] as const).map(s => (
                   <button
-                    key={value}
-                    type="button"
-                    onMouseEnter={() => setHoveredRating(value)}
-                    onMouseLeave={() => setHoveredRating(0)}
-                    onClick={() => setDetectionRating(value)}
+                    key={s}
+                    onClick={() => setSeverity(s)}
                     style={{
-                      border: 'none',
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      fontSize: '1.6rem',
-                      lineHeight: 1,
-                      color: active ? '#fbbf24' : 'var(--col-text-dim)',
-                      padding: 0,
+                      padding: '10px 8px', borderRadius: 8, border: '1px solid',
+                      borderColor: severity === s ? SEVERITY_TEXT[s] : 'var(--col-border)',
+                      background: severity === s ? SEVERITY_COLORS[s] : 'transparent',
+                      color: severity === s ? SEVERITY_TEXT[s] : 'var(--col-text-muted)',
+                      fontSize: '0.76rem', fontWeight: 600, textTransform: 'capitalize',
+                      cursor: 'pointer', transition: 'all 0.15s',
                     }}
-                    aria-label={`Rate ${value} star${value > 1 ? 's' : ''}`}
-                    title={`${value} star${value > 1 ? 's' : ''}`}
-                  >
-                    ★
-                  </button>
-                );
-              })}
-              <span style={{ fontSize: '0.8rem', color: 'var(--col-text-muted)' }}>
-                {detectionRating > 0 ? `${detectionRating}/5` : 'Select rating'}
-              </span>
+                  >{s}</button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* Description */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
-              Description (optional)
-            </label>
-            <textarea
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              placeholder="Describe the waste area…"
-              rows={3}
-              style={{
-                width: '100%', padding: '10px 12px', borderRadius: 6,
-                background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
-                color: 'var(--col-text)', fontSize: '0.83rem', fontFamily: 'inherit',
-                resize: 'vertical', outline: 'none', boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 6 }}>
-              Detection Feedback (optional)
-            </label>
-            <textarea
-              value={detectionFeedback}
-              onChange={e => setDetectionFeedback(e.target.value)}
-              placeholder="How was the AI detection?"
-              rows={3}
-              maxLength={1000}
-              style={{
-                width: '100%', padding: '10px 12px', borderRadius: 6,
-                background: 'rgba(255,255,255,0.04)', border: '1px solid var(--col-border)',
-                color: 'var(--col-text)', fontSize: '0.83rem', fontFamily: 'inherit',
-                resize: 'vertical', outline: 'none', boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          {/* Severity */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--col-text-muted)', marginBottom: 8 }}>
-              Severity Level
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(['low','medium','high','critical'] as const).map(s => (
-                <button
-                  key={s}
-                  onClick={() => setSeverity(s)}
-                  style={{
-                    flex: 1, padding: '8px 4px', borderRadius: 6, border: '1px solid',
-                    borderColor: severity === s ? SEVERITY_TEXT[s] : 'var(--col-border)',
-                    background: severity === s ? SEVERITY_COLORS[s] : 'transparent',
-                    color: severity === s ? SEVERITY_TEXT[s] : 'var(--col-text-muted)',
-                    fontSize: '0.75rem', fontWeight: 600, textTransform: 'capitalize',
-                    cursor: 'pointer', transition: 'all 0.15s',
-                  }}
-                >{s}</button>
-              ))}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={reset} style={{ ...btnGhost, flex: 1 }}>Start Over</button>
+              <button onClick={handleSubmit} disabled={loading || detectionRating < 1} style={{ ...btnPrimary, opacity: (loading || detectionRating < 1) ? 0.6 : 1 }}>
+                {loading ? 'Submitting…' : 'Submit Report →'}
+              </button>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={reset} style={btnGhost}>Start Over</button>
-            <button onClick={handleSubmit} disabled={loading || detectionRating < 1} style={{ ...btnPrimary, opacity: (loading || detectionRating < 1) ? 0.6 : 1 }}>
-              {loading ? 'Submitting…' : 'Submit Report →'}
-            </button>
           </div>
         </div>
       )}
 
       {/* ── Step 3: Done ── */}
       {step === 'done' && (
-        <div style={{ textAlign: 'center', padding: '40px 24px' }}>
+        <div style={{ textAlign: 'center', padding: '52px 30px', maxWidth: 760, margin: '0 auto', border: '1px solid var(--col-border)', borderRadius: 10, background: 'var(--col-card)' }}>
           <div style={{
             width: 56, height: 56, borderRadius: '50%',
             background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.3)',
@@ -504,16 +508,18 @@ export default function SubmitPage() {
 
 const btnPrimary: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
-  padding: '9px 20px', borderRadius: 6, border: 'none',
+  justifyContent: 'center',
+  padding: '10px 20px', borderRadius: 8, border: 'none',
   background: 'var(--col-primary)', color: '#fff',
-  fontSize: '0.82rem', fontWeight: 600, fontFamily: 'inherit',
-  cursor: 'pointer', flex: 1,
+  fontSize: '0.84rem', fontWeight: 600, fontFamily: 'inherit',
+  cursor: 'pointer', flex: 1, minHeight: 42,
 };
 
 const btnGhost: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
-  padding: '9px 18px', borderRadius: 6,
+  justifyContent: 'center',
+  padding: '10px 18px', borderRadius: 8,
   border: '1px solid var(--col-border)', background: 'transparent',
-  color: 'var(--col-text-muted)', fontSize: '0.82rem', fontWeight: 500,
-  fontFamily: 'inherit', cursor: 'pointer',
+  color: 'var(--col-text-muted)', fontSize: '0.84rem', fontWeight: 500,
+  fontFamily: 'inherit', cursor: 'pointer', minHeight: 42,
 };

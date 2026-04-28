@@ -49,14 +49,14 @@ interface CreateForm {
 const SPIN = `@keyframes _cspin { to { transform: rotate(360deg); } }`;
 
 const STATUS_CFG: Record<string, { label: string; bg: string; text: string; border: string; dot: string }> = {
-  open:             { label: 'Open',             bg: 'rgba(96,165,250,0.1)',  text: '#60a5fa', border: 'rgba(96,165,250,0.25)',  dot: '#60a5fa' },
-  proof_submitted:  { label: 'Proof Submitted',  bg: 'rgba(251,191,36,0.1)', text: '#fbbf24', border: 'rgba(251,191,36,0.25)',  dot: '#fbbf24' },
-  completed:        { label: 'Completed',         bg: 'rgba(74,222,128,0.1)', text: '#4ade80', border: 'rgba(74,222,128,0.25)',  dot: '#4ade80' },
-  cancelled:        { label: 'Cancelled',         bg: 'rgba(148,163,184,0.1)',text: '#94a3b8', border: 'rgba(148,163,184,0.25)', dot: '#94a3b8' },
+  open:             { label: 'Open',            bg: 'rgba(96,165,250,0.1)',   text: '#60a5fa', border: 'rgba(96,165,250,0.25)',   dot: '#60a5fa' },
+  proof_submitted:  { label: 'Proof Submitted', bg: 'rgba(251,191,36,0.1)',   text: '#fbbf24', border: 'rgba(251,191,36,0.25)',   dot: '#fbbf24' },
+  completed:        { label: 'Completed',        bg: 'rgba(200,169,110,0.12)', text: '#c8a96e', border: 'rgba(200,169,110,0.3)',   dot: '#c8a96e' },
+  cancelled:        { label: 'Cancelled',        bg: 'rgba(148,163,184,0.08)',text: '#94a3b8', border: 'rgba(148,163,184,0.2)',   dot: '#94a3b8' },
 };
 
 const PRIORITY_CLR: Record<string, string> = {
-  low: '#4ade80', medium: '#fbbf24', high: '#fb923c', critical: '#f87171',
+  low: '#c8a96e', medium: '#fbbf24', high: '#fb923c', critical: '#f87171',
 };
 
 const TABS = [
@@ -101,9 +101,9 @@ function PriorityDot({ priority }: { priority: string }) {
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--col-border)' }}>
-      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 110, flexShrink: 0, paddingTop: 1 }}>{label}</div>
-      <div style={{ fontSize: '0.82rem', color: 'var(--col-text)', flex: 1, lineHeight: 1.5 }}>{value}</div>
+    <div style={{ display: 'flex', gap: 12, padding: '9px 0', borderBottom: '1px solid #1e1a24' }}>
+      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.08em', minWidth: 110, flexShrink: 0, paddingTop: 1 }}>{label}</div>
+      <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.75)', flex: 1, lineHeight: 1.5 }}>{value}</div>
     </div>
   );
 }
@@ -205,16 +205,17 @@ function TaskDetailModal({
         <div
           onClick={e => e.stopPropagation()}
           style={{
-            background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 14,
-            width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto',
+            background: '#0D0B0F', border: '1px solid #2a2530', borderRadius: 14,
+            width: '100%', maxWidth: 680, maxHeight: '92vh', overflowY: 'auto',
             display: 'flex', flexDirection: 'column',
+            boxShadow: '0 40px 120px rgba(0,0,0,0.9)',
           }}
         >
           {/* Header */}
           <div style={{
             display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
             padding: '22px 24px 16px', borderBottom: '1px solid var(--col-border)', gap: 16,
-            position: 'sticky', top: 0, background: 'var(--col-card)', zIndex: 1, borderRadius: '14px 14px 0 0',
+            position: 'sticky', top: 0, background: '#0D0B0F', zIndex: 1, borderRadius: '14px 14px 0 0',
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -246,9 +247,9 @@ function TaskDetailModal({
 
             {/* Status banner for completed */}
             {task.status === 'completed' && (
-              <div style={{ padding: '12px 16px', background: 'rgba(74,222,128,0.07)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 8, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth={2.5}><polyline points="20 6 9 17 4 12" /></svg>
-                <div style={{ fontSize: '0.82rem', color: '#4ade80' }}>
+              <div style={{ padding: '12px 16px', background: 'rgba(200,169,110,0.07)', border: '1px solid rgba(200,169,110,0.25)', borderRadius: 8, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8a96e" strokeWidth={2.5}><polyline points="20 6 9 17 4 12" /></svg>
+                <div style={{ fontSize: '0.82rem', color: '#c8a96e' }}>
                   Completed by <strong>{task.submitter_name || 'a user'}</strong> · confirmed {fmtDateShort(task.confirmed_at)}
                 </div>
               </div>
@@ -351,7 +352,7 @@ function TaskDetailModal({
                     lng={task.longitude}
                     onChange={() => {}}
                     readOnly
-                    height={210}
+                    height={260}
                   />
                 </div>
               )}
@@ -371,7 +372,7 @@ function TaskDetailModal({
                   label="Submitted By"
                   value={
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(200,169,110,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 700, color: '#c8a96e', flexShrink: 0 }}>
+                      <div style={{ width: 26, height: 26, borderRadius: '50%', background: 'rgba(200,169,110,0.12)', border: '1px solid rgba(200,169,110,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 700, color: '#c8a96e', flexShrink: 0 }}>
                         {(task.submitter_name || '?')[0].toUpperCase()}
                       </div>
                       <span style={{ fontWeight: 600 }}>{task.submitter_name || 'Unknown User'}</span>
@@ -469,9 +470,9 @@ function TaskDetailModal({
                   <button
                     onClick={handleConfirm}
                     disabled={!!acting}
-                    style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: 'rgba(74,222,128,0.15)', color: '#4ade80', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}
+                    style={{ padding: '8px 20px', borderRadius: 6, border: '1px solid rgba(200,169,110,0.35)', background: 'rgba(200,169,110,0.12)', color: '#c8a96e', fontSize: '0.82rem', cursor: acting ? 'not-allowed' : 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7, opacity: acting ? 0.6 : 1 }}
                   >
-                    {acting === 'confirm' && <div style={{ width: 12, height: 12, border: '2px solid rgba(74,222,128,0.3)', borderTopColor: '#4ade80', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
+                    {acting === 'confirm' && <div style={{ width: 12, height: 12, border: '2px solid rgba(200,169,110,0.3)', borderTopColor: '#c8a96e', borderRadius: '50%', animation: '_cspin 0.7s linear infinite' }} />}
                     Confirm Complete ✓
                   </button>
                 </>
@@ -809,21 +810,21 @@ export default function ReporterCleanupPage() {
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ padding: '32px 36px', maxWidth: 960, fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ width: '100%', padding: 'clamp(24px,3vw,40px)', paddingBottom: 60, boxSizing: 'border-box', fontFamily: 'Inter, sans-serif' }}>
       <style>{SPIN}</style>
 
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: '1px solid #1e1a24', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--col-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>Cleanup Tasks</h1>
-          <p style={{ fontSize: '0.82rem', color: 'var(--col-text-muted)' }}>Create cleanup tasks for users to complete — click any task to view details or review proof</p>
+          <h1 style={{ fontSize: 'clamp(1.5rem,2.5vw,2rem)', fontWeight: 700, color: 'rgba(255,255,255,0.9)', letterSpacing: '-0.02em', margin: '0 0 6px' }}>Cleanup Tasks</h1>
+          <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.38)', margin: 0 }}>Create cleanup tasks for users to complete — click any task to view details or review proof</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-          <button onClick={load} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid var(--col-border)', background: 'transparent', color: 'var(--col-text-muted)', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+          <button onClick={load} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid #2a2530', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" /></svg>
             Refresh
           </button>
-          <button onClick={() => setShowCreate(true)} style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: 'rgba(200,169,110,0.15)', color: '#c8a96e', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button onClick={() => setShowCreate(true)} style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: 'rgba(200,169,110,0.15)', color: '#c8a96e', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             New Task
           </button>
@@ -832,16 +833,16 @@ export default function ReporterCleanupPage() {
 
       {/* Stats */}
       {!loading && tasks.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 14, marginBottom: 28 }}>
           {[
-            { label: 'Open', value: stats.open, color: '#60a5fa' },
+            { label: 'Open',         value: stats.open,            color: '#60a5fa' },
             { label: 'Needs Review', value: stats.proof_submitted, color: '#fbbf24' },
-            { label: 'Completed', value: stats.completed, color: '#4ade80' },
-            { label: 'Total', value: stats.total, color: 'var(--col-text-muted)' },
+            { label: 'Completed',    value: stats.completed,       color: '#c8a96e' },
+            { label: 'Total',        value: stats.total,           color: 'rgba(255,255,255,0.5)' },
           ].map(s => (
-            <div key={s.label} style={{ background: 'var(--col-card)', border: '1px solid var(--col-border)', borderRadius: 8, padding: '14px 18px' }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: s.color, lineHeight: 1, marginBottom: 4 }}>{s.value}</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--col-text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 600 }}>{s.label}</div>
+            <div key={s.label} style={{ background: '#0D0B0F', border: '1px solid #1e1a24', borderRadius: 10, padding: '16px 20px' }}>
+              <div style={{ fontSize: '1.6rem', fontWeight: 700, color: s.color, lineHeight: 1, marginBottom: 4 }}>{s.value}</div>
+              <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>{s.label}</div>
             </div>
           ))}
         </div>
@@ -907,7 +908,7 @@ export default function ReporterCleanupPage() {
 
       {/* Task cards */}
       {!loading && displayed.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20, alignItems: 'start' }}>
           {displayed.map(task => {
             const isReviewable = task.status === 'proof_submitted';
             const locationLabel = task.address || task.location_name;
@@ -918,20 +919,22 @@ export default function ReporterCleanupPage() {
                 key={task.id}
                 onClick={() => setDetailTask(task)}
                 style={{
-                  background: 'var(--col-card)',
-                  border: `1px solid ${isReviewable ? 'rgba(251,191,36,0.3)' : 'var(--col-border)'}`,
-                  borderRadius: 10, overflow: 'hidden', cursor: 'pointer',
-                  transition: 'border-color 0.15s, transform 0.1s, box-shadow 0.15s',
-                  opacity: task.status === 'cancelled' ? 0.55 : 1,
-                  display: 'flex', flexDirection: 'column', minHeight: 280,
+                  background: '#0D0B0F',
+                  border: `1px solid ${isReviewable ? 'rgba(251,191,36,0.35)' : '#1e1a24'}`,
+                  borderRadius: 12, overflow: 'hidden', cursor: 'pointer',
+                  transition: 'border-color 0.18s, transform 0.18s, box-shadow 0.18s, background 0.18s',
+                  opacity: task.status === 'cancelled' ? 0.5 : 1,
+                  display: 'flex', flexDirection: 'column',
                 }}
                 onMouseEnter={e => {
-                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.55)' : 'rgba(200,169,110,0.35)';
-                  (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)';
-                  (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 20px rgba(0,0,0,0.15)';
+                  (e.currentTarget as HTMLDivElement).style.background = '#131118';
+                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.6)' : '#3a3545';
+                  (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)';
+                  (e.currentTarget as HTMLDivElement).style.boxShadow = '0 12px 40px rgba(0,0,0,0.5)';
                 }}
                 onMouseLeave={e => {
-                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.3)' : 'var(--col-border)';
+                  (e.currentTarget as HTMLDivElement).style.background = '#0D0B0F';
+                  (e.currentTarget as HTMLDivElement).style.borderColor = isReviewable ? 'rgba(251,191,36,0.35)' : '#1e1a24';
                   (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)';
                   (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
                 }}
@@ -989,7 +992,7 @@ export default function ReporterCleanupPage() {
 
                   {/* Completed info */}
                   {task.status === 'completed' && task.submitter_name && (
-                    <div style={{ padding: '7px 10px', background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 6, marginTop: 'auto', fontSize: '0.75rem', color: '#4ade80' }}>
+                    <div style={{ padding: '7px 10px', background: 'rgba(200,169,110,0.07)', border: '1px solid rgba(200,169,110,0.22)', borderRadius: 6, marginTop: 'auto', fontSize: '0.75rem', color: '#c8a96e' }}>
                       ✓ Completed by <strong>{task.submitter_name}</strong>
                     </div>
                   )}
@@ -1002,8 +1005,8 @@ export default function ReporterCleanupPage() {
                   )}
 
                   {/* Click hint */}
-                  <div style={{ marginTop: 'auto', paddingTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--col-text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #1e1a24', display: 'flex', justifyContent: 'flex-end' }}>
+                    <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.28)', display: 'flex', alignItems: 'center', gap: 4 }}>
                       View details
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><polyline points="9 18 15 12 9 6" /></svg>
                     </span>
