@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 const S3_BUCKET = process.env.NEXT_PUBLIC_S3_BUCKET_NAME || "";
 const S3_REGION = process.env.NEXT_PUBLIC_S3_REGION || "ap-south-1";
 
