@@ -1,20 +1,21 @@
-FROM python:3.11-slim
+FROM pytorch/pytorch:2.1.2-runtime-slim-bullseye
 
 WORKDIR /app
 
-# Install system deps first (minimal set for production)
+# System deps (minimal, pytorch base already has most)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
-    libglib2.0-0 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Upgrade pip for faster installs
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 
-# Install Python deps (torch/ultralytics cached efficiently)
+# Remove torch/torchvision from deps since they're in the base image
+# Install only the remaining Python deps
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN grep -v "^torch" requirements.txt | grep -v "^torchvision" > requirements-prod.txt && \
+    pip install --no-cache-dir -r requirements-prod.txt
 
 # Copy app source
 COPY backend . .
