@@ -4,7 +4,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getCsrfToken } from '@/lib/auth-utils';
 import PageLoader from '@/components/PageLoader';
 import styles from './admin.module.css';
 
@@ -155,6 +154,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, isLoading, logout } = useAuth();
   const [authorized, setAuthorized] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoading) {
@@ -168,6 +168,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [user, isLoading, router]);
 
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    document.body.style.overflow = drawerOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [drawerOpen]);
+
   async function handleLogout() {
     setLoggingOut(true);
     await logout();
@@ -180,77 +189,99 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ? user.full_name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()
     : user?.email?.[0]?.toUpperCase() ?? 'A';
 
+  const SidebarContents = () => (
+    <>
+      <div className={styles.sidebarBrand}>
+        <div className={styles.brandIcon}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+            <path d="M10 11v6M14 11v6" />
+          </svg>
+        </div>
+        <div>
+          <div className={styles.brandName}>WasteVision</div>
+          <div className={styles.brandRole}>Admin Console</div>
+        </div>
+      </div>
+      <nav className={styles.sidebarNav}>
+        {navSections.map((section) => (
+          <div key={section.label} className={styles.navSection}>
+            <div className={styles.navSectionLabel}>{section.label}</div>
+            {section.items.map((item) => {
+              const active = item.exact
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`${styles.navItem} ${active ? styles.navItemActive : ''}`}
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <span className={styles.navIcon}>{item.icon}</span>
+                  <span className={styles.navLabel}>{item.label}</span>
+                  {active && <span className={styles.navActivePip} />}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className={styles.sidebarFooter}>
+        <Link href="/" className={styles.backLink} onClick={() => setDrawerOpen(false)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" width={14} height={14}>
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+          Back to App
+        </Link>
+        <div className={styles.userRow}>
+          <div className={styles.userAvatar}>{initials}</div>
+          <div className={styles.userInfo}>
+            <div className={styles.userName}>{user?.full_name || user?.email?.split('@')[0]}</div>
+            <div className={styles.userEmail}>{user?.email}</div>
+          </div>
+          <button
+            className={styles.logoutBtn}
+            onClick={handleLogout}
+            disabled={loggingOut}
+            title="Sign out"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div className={styles.shell}>
-      {/* ── Sidebar ── */}
+      {/* ── Mobile top bar ── */}
+      <div className={styles.mobileTopBar}>
+        <button
+          className={styles.mobileMenuBtn}
+          onClick={() => setDrawerOpen((o) => !o)}
+          aria-label={drawerOpen ? 'Close menu' : 'Open menu'}
+        >
+          <span className={`${styles.mbar} ${drawerOpen ? styles.mbar1Open : ''}`} />
+          <span className={`${styles.mbar} ${drawerOpen ? styles.mbarMidOpen : ''}`} />
+          <span className={`${styles.mbar} ${drawerOpen ? styles.mbar3Open : ''}`} />
+        </button>
+        <span className={styles.mobileTitle}>Admin Console</span>
+      </div>
+
+      {/* ── Mobile drawer ── */}
+      <div className={`${styles.mobileDrawer} ${drawerOpen ? styles.mobileDrawerOpen : ''}`}>
+        <SidebarContents />
+      </div>
+      {drawerOpen && <div className={styles.mobileBackdrop} onClick={() => setDrawerOpen(false)} />}
+
+      {/* ── Sidebar (desktop) ── */}
       <aside className={styles.sidebar}>
-        {/* Logo / Brand */}
-        <div className={styles.sidebarBrand}>
-          <div className={styles.brandIcon}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-              <path d="M10 11v6M14 11v6" />
-            </svg>
-          </div>
-          <div>
-            <div className={styles.brandName}>WasteVision</div>
-            <div className={styles.brandRole}>Admin Console</div>
-          </div>
-        </div>
-
-        {/* Nav sections */}
-        <nav className={styles.sidebarNav}>
-          {navSections.map((section) => (
-            <div key={section.label} className={styles.navSection}>
-              <div className={styles.navSectionLabel}>{section.label}</div>
-              {section.items.map((item) => {
-                const active = item.exact
-                  ? pathname === item.href
-                  : pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`${styles.navItem} ${active ? styles.navItemActive : ''}`}
-                  >
-                    <span className={styles.navIcon}>{item.icon}</span>
-                    <span className={styles.navLabel}>{item.label}</span>
-                    {active && <span className={styles.navActivePip} />}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {/* User footer */}
-        <div className={styles.sidebarFooter}>
-          <Link href="/" className={styles.backLink}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" width={14} height={14}>
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Back to App
-          </Link>
-          <div className={styles.userRow}>
-            <div className={styles.userAvatar}>{initials}</div>
-            <div className={styles.userInfo}>
-              <div className={styles.userName}>{user?.full_name || user?.email?.split('@')[0]}</div>
-              <div className={styles.userEmail}>{user?.email}</div>
-            </div>
-            <button
-              className={styles.logoutBtn}
-              onClick={handleLogout}
-              disabled={loggingOut}
-              title="Sign out"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-            </button>
-          </div>
-        </div>
+        <SidebarContents />
       </aside>
 
       {/* ── Main ── */}

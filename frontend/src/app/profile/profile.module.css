@@ -318,10 +318,26 @@
 
 /* ── Responsive ──────────────────────────────────────────────── */
 
+@media (max-width: 768px) {
+  .page { padding: 72px 16px 40px; }
+  .inner { gap: 16px; }
+}
+
 @media (max-width: 600px) {
-  .headerCard { flex-direction: column; align-items: center; text-align: center; padding: 24px 20px; }
+  .page { padding: 68px 14px 32px; }
+  .headerCard { flex-direction: column; align-items: center; text-align: center; padding: 22px 18px; gap: 16px; }
   .badgeRow { justify-content: center; }
   .fieldGrid { grid-template-columns: 1fr; }
   .statsRow { grid-template-columns: 1fr 1fr; }
-  .card { padding: 18px 18px; }
+  .card { padding: 16px; }
+  .displayName { font-size: 1.25rem; }
+}
+
+@media (max-width: 480px) {
+  .page { padding: 66px 12px 28px; }
+  .statsRow { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .statBox { padding: 12px 14px; }
+  .statValue { font-size: 1.2rem; }
+  .verificationCard { flex-direction: column; gap: 8px; }
+  .emailRow { word-break: break-all; }
 }

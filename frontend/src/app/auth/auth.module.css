@@ -7,7 +7,8 @@
 /* ── Full split wrapper ───────────────────────────────────────────── */
 .split {
   display: flex;
-  height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--col-bg);
 }
@@ -23,7 +24,7 @@
   display: flex;
   flex-direction: column;
   padding: 44px 52px;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   position: relative;
 }
@@ -212,7 +213,8 @@
   justify-content: center;
   padding: 40px 64px;
   background: var(--col-bg);
-  height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
   overflow-y: auto;
   position: relative;
 }
@@ -228,7 +230,21 @@
   z-index: 0;
 }
 
-@media (max-width: 900px) { .formSide { padding: 40px 32px; } }
+@media (max-width: 900px) {
+  .split {
+    min-height: 100dvh;
+    height: auto;
+  }
+
+  .formSide {
+    min-height: 100dvh;
+    height: auto;
+    padding: 32px 24px;
+    align-items: flex-start;
+  }
+
+  .formInner { max-width: 560px; }
+}
 
 .formInner {
   width: 100%;
@@ -270,6 +286,12 @@
 
 /* ── Inputs ────────────────────────────────────────────────────────── */
 .field { display: flex; flex-direction: column; gap: 6px; }
+
+.formTwoCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 
 .fieldLabel {
   font-family: var(--font-mono);
@@ -764,6 +786,50 @@
 }
 
 .pendingActions { display: flex; gap: 14px; align-items: center; }
+
+@media (max-width: 640px) {
+  .split {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .formSide {
+    padding: 32px 20px 40px;
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: visible;
+    align-items: flex-start;
+  }
+
+  .formInner {
+    max-width: 100%;
+    padding-top: 8px;
+  }
+
+  .formTitle { font-size: 30px; }
+
+  .formSub { font-size: 12.5px; }
+
+  .formTwoCol { grid-template-columns: 1fr; }
+
+  .roleGrid { grid-template-columns: 1fr; }
+
+  .pendingActions { flex-wrap: wrap; }
+
+  .pendingTitle { font-size: 30px; }
+
+  .pendingBody { font-size: 13.5px; }
+
+  .sentTitle { font-size: 30px; }
+}
+
+@media (max-width: 380px) {
+  .formSide { padding: 24px 16px 36px; }
+  .formTitle { font-size: 26px; }
+  .roleCard { padding: 10px 12px; }
+  .roleCardDesc { font-size: 10.5px; }
+}
 
 /* ── Loading spinner ───────────────────────────────────────────────── */
 .spinner {

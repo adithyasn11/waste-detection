@@ -15,7 +15,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120px 40px 80px;
+  padding: clamp(80px, 12vw, 120px) clamp(16px, 4vw, 40px) clamp(48px, 8vw, 80px);
   text-align: center;
   position: relative;
   background:
@@ -218,13 +218,13 @@
 .roles {
   background: var(--col-surface);
   border-top: 1px solid var(--col-border);
-  padding: 104px 0;
+  padding: clamp(48px, 8vw, 104px) 0;
 }
 
 .rolesInner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 60px;
+  padding: 0 clamp(16px, 5vw, 60px);
 }
 
 .rolesEyebrow {
@@ -339,7 +339,7 @@
 .ctaBand {
   background: var(--col-bg);
   border-top: 1px solid var(--col-border);
-  padding: 120px 0;
+  padding: clamp(56px, 9vw, 120px) 0;
   position: relative;
   overflow: hidden;
 }
@@ -355,7 +355,7 @@
 .ctaInner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 60px;
+  padding: 0 clamp(16px, 5vw, 60px);
 }
 
 .ctaEyebrow {
@@ -443,7 +443,33 @@
 
 /* ── Responsive ───────────────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .rolesInner, .ctaInner { padding: 0 28px; }
-  .roles { padding: 64px 0; }
+  .heroTitle { font-size: clamp(36px, 8vw, 64px); }
+  .heroSub { font-size: 14px; margin-bottom: 28px; }
+  .rolesTitle { font-size: clamp(28px, 6vw, 48px); }
+  .rolesTitle { margin-bottom: 36px; }
   .card { padding: 36px 28px; }
+  .cardTitle { font-size: 26px; }
+  .roleName { font-size: 22px; }
+  .roleCard { padding: 32px 24px; }
+  .ctaTitle { font-size: clamp(36px, 8vw, 72px); }
+}
+
+@media (max-width: 480px) {
+  .hero { min-height: auto; }
+  .heroEyebrow { gap: 12px; margin-bottom: 24px; }
+  .heroTitle { font-size: clamp(32px, 9vw, 52px); letter-spacing: -0.03em; }
+  .heroSub { font-size: 13.5px; max-width: 100%; }
+  .heroCtas { flex-direction: column; align-items: stretch; }
+  .card { padding: 28px 20px; }
+  .cardTitle { font-size: 22px; }
+  .cardMeta { margin-bottom: 20px; }
+  .cardBody { font-size: 13px; }
+  .cardFooter { margin-top: 24px; gap: 8px; }
+  .roleName { font-size: 20px; }
+  .roleCard { padding: 24px 18px; }
+  .roleDesc { font-size: 13px; }
+  .ctaTitle { font-size: clamp(28px, 9vw, 48px); }
+  .ctaActions { flex-direction: column; align-items: stretch; }
+  .btnPrimary, .btnGhost { text-align: center; }
+  .rolesTitle { font-size: clamp(24px, 7vw, 40px); }
 }

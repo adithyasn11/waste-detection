@@ -234,13 +234,13 @@ export default function Navbar() {
                 isPendingReporter ? (
                   <span key={href} className={`${styles.drawerLink} ${styles.disabledLink}`}>{label}</span>
                 ) : (
-                  <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                  <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>
                     {label}
                   </Link>
                 )
               ))}
               {user.role === 'user' && (
-                <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>
+                <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>
                   My Reports
                 </Link>
               )}
@@ -250,7 +250,7 @@ export default function Navbar() {
                     isPendingReporter ? (
                       <span key={href} className={`${styles.drawerLink} ${styles.disabledLink}`}>{label}</span>
                     ) : (
-                      <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`}>
+                      <Link key={href} href={href} className={`${styles.drawerLink} ${isActive(href) ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>
                         {label}
                       </Link>
                     )
@@ -258,17 +258,17 @@ export default function Navbar() {
                   {isPendingReporter ? (
                     <span className={`${styles.drawerLink} ${styles.disabledLink}`}>+ Report</span>
                   ) : (
-                    <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`}>+ Report</Link>
+                    <Link href="/submit" className={`${styles.drawerLink} ${isActive('/submit') ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>+ Report</Link>
                   )}
                   {isPendingReporter ? (
                     <span className={`${styles.drawerLink} ${styles.disabledLink}`}>My Reports</span>
                   ) : (
-                    <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`}>My Reports</Link>
+                    <Link href="/my-reports" className={`${styles.drawerLink} ${isActive('/my-reports') ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>My Reports</Link>
                   )}
                 </>
               )}
               {user.role === 'admin' && (
-                <Link href="/admin" className={`${styles.drawerLink} ${styles.drawerAdminLink} ${isActive('/admin') ? styles.drawerLinkActive : ''}`}>Admin</Link>
+                <Link href="/admin" className={`${styles.drawerLink} ${styles.drawerAdminLink} ${isActive('/admin') ? styles.drawerLinkActive : ''}`} onClick={() => setMenuOpen(false)}>Admin</Link>
               )}
 
               <div className={styles.drawerDivider} />

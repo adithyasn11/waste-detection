@@ -70,7 +70,11 @@
       "Bash(rm \"D:/waste management/frontend/src/app/campaigns/[id]/page.tsx\")",
       "Bash(rmdir \"D:/waste management/frontend/src/app/campaigns/[id]\")",
       "Bash(rm \"D:/waste management/frontend/src/app/my-reports/[id]/page.tsx\")",
-      "Bash(rmdir \"D:/waste management/frontend/src/app/my-reports/[id]\")"
+      "Bash(rmdir \"D:/waste management/frontend/src/app/my-reports/[id]\")",
+      "Bash(sed -n '1,6p' \"D:/waste management/frontend/src/app/reporter/watch-zones/watch-zones.module.css\")",
+      "Bash(sed -n '114,125p' \"D:/waste management/frontend/src/app/reporter/watch-zones/watch-zones.module.css\")",
+      "Bash(sed -n '75,95p' \"D:/waste management/frontend/src/app/reporter/cleanup/page.tsx\")",
+      "Bash(sed -n '75,95p' \"D:/waste management/frontend/src/app/reporter/campaigns/page.tsx\")"
     ]
   }
 }

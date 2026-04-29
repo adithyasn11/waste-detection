@@ -171,7 +171,7 @@ function ReportDetailModal({ report, onClose }: { report: ZoneReport; onClose: (
           </div>
 
           {/* Quick stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>
             {[
               { label: 'Objects', value: report.total_objects ?? '—' },
               { label: 'Est. Waste', value: report.estimated_waste_kg ? `${report.estimated_waste_kg} kg` : '—' },

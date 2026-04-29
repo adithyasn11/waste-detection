@@ -10,7 +10,7 @@
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 60px;
+  padding: 0 clamp(16px, 5vw, 60px);
 }
 
 /* ── Section label (line + mono text) ────────────────────────────── */
@@ -64,7 +64,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px 40px 80px;
+  padding: clamp(32px, 6vw, 60px) clamp(16px, 4vw, 40px) clamp(40px, 8vw, 80px);
   position: relative;
   overflow: visible;
 }
@@ -120,7 +120,7 @@
 .heroEyebrowText {
   font-family: var(--font-script);
   font-style: italic;
-  font-size: 22px;
+  font-size: clamp(16px, 4vw, 22px);
   color: var(--col-primary);
   letter-spacing: 0.02em;
   opacity: 0.78;
@@ -139,12 +139,16 @@
 .heroLine {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: clamp(44px, 6.2vw, 90px);
+  font-size: clamp(32px, 7.5vw, 90px);
   line-height: 1.12;
   letter-spacing: -0.045em;
   white-space: nowrap;
   color: var(--col-text);
   text-align: center;
+}
+
+@media (max-width: 480px) {
+  .heroLine { white-space: normal; word-break: keep-all; font-size: clamp(28px, 10vw, 48px); }
 }
 
 .heroLineItalic {
@@ -219,7 +223,7 @@
 .features {
   background: var(--col-bg);
   border-top: 1px solid var(--col-border);
-  padding: 104px 0;
+  padding: clamp(48px, 8vw, 104px) 0;
 }
 
 /* Grid separator via 1px gap on border-coloured background */
@@ -235,7 +239,7 @@
 .featureCol {
   background: var(--col-bg);
   border-top: 2px solid transparent;
-  padding: 52px 44px 56px;
+  padding: clamp(32px, 5vw, 52px) clamp(20px, 4vw, 44px) clamp(36px, 5vw, 56px);
   transition: background 0.35s, border-top-color 0.35s;
   cursor: default;
   position: relative;
@@ -336,7 +340,7 @@
 .howItWorks {
   background: var(--col-surface);
   border-top: 1px solid var(--col-border);
-  padding: 104px 0;
+  padding: clamp(48px, 8vw, 104px) 0;
 }
 
 .stepRow {
@@ -371,7 +375,7 @@
 .stepNum {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: 60px;
+  font-size: clamp(36px, 6vw, 60px);
   color: var(--col-text-muted);
   line-height: 1;
   letter-spacing: -0.045em;
@@ -384,7 +388,7 @@
 .stepTitle {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 38px;
+  font-size: clamp(24px, 4vw, 38px);
   color: var(--col-text);
   margin: 0;
   letter-spacing: -0.028em;
@@ -430,7 +434,7 @@
 
 .statCell {
   background: var(--col-bg);
-  padding: 64px 48px;
+  padding: clamp(28px, 5vw, 64px) clamp(20px, 4vw, 48px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -455,13 +459,13 @@
 .statValue {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: 60px;
+  font-size: clamp(36px, 5vw, 60px);
   color: var(--col-text);
   line-height: 1;
   letter-spacing: -0.045em;
-  margin-top: 22px;
+  margin-top: 16px;
   margin-bottom: 12px;
-  min-height: 60px;
+  min-height: 36px;
 }
 
 /* Loading pulse state */
@@ -491,7 +495,7 @@
 .quote {
   background: var(--col-surface);
   border-top: 1px solid var(--col-border);
-  padding: 120px 0;
+  padding: clamp(48px, 8vw, 120px) 0;
   position: relative;
   overflow: hidden;
 }
@@ -573,7 +577,7 @@
 .cta {
   background: var(--col-bg);
   border-top: 1px solid var(--col-border);
-  padding: 128px 0;
+  padding: clamp(56px, 9vw, 128px) 0;
   position: relative;
   overflow: hidden;
 }
@@ -1016,7 +1020,7 @@
   min-height: 58vh;
   display: flex;
   align-items: flex-end;
-  padding: 0 64px 64px;
+  padding: 0 clamp(16px, 5vw, 64px) clamp(32px, 5vw, 64px);
   overflow: hidden;
 }
 
@@ -1053,7 +1057,7 @@
   max-width: 1200px;
   width: 100%;
   margin: 0 auto;
-  padding: 100px 0 0;
+  padding: clamp(80px, 10vw, 100px) 0 0;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1145,7 +1149,7 @@
 
 .homeStatCell {
   background: var(--col-surface);
-  padding: 28px 40px;
+  padding: clamp(18px, 3vw, 28px) clamp(16px, 3vw, 40px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1154,7 +1158,7 @@
 .homeStatValue {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: 44px;
+  font-size: clamp(28px, 4vw, 44px);
   line-height: 1;
   letter-spacing: -0.04em;
   color: var(--col-primary);
@@ -1172,11 +1176,11 @@
 .homeBento {
   max-width: 1328px;
   margin: 0 auto;
-  padding: 56px 64px 80px;
+  padding: clamp(24px, 4vw, 56px) clamp(16px, 5vw, 64px) clamp(40px, 6vw, 80px);
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   grid-template-rows: auto;
-  gap: 12px;
+  gap: 10px;
 }
 
 @media (max-width: 1100px) {
@@ -1190,7 +1194,7 @@
 .homeBentoCard {
   background: var(--col-surface);
   border: 1px solid var(--col-border);
-  padding: 36px 32px;
+  padding: clamp(20px, 3vw, 36px) clamp(18px, 2.5vw, 32px);
   text-decoration: none;
   display: flex;
   flex-direction: column;
@@ -1258,7 +1262,7 @@
 .bentoTitle {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 38px;
+  font-size: clamp(22px, 3.5vw, 38px);
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: var(--col-text);
@@ -1306,3 +1310,86 @@
   transition: opacity 0.35s;
 }
 .homeBentoCard:hover .bentoCornerNum { opacity: 0.09; }
+
+/* ════════════════════════════════════════════════════════════════════
+   RESPONSIVE — landing-page wide fixes
+   ════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+  /* Hero */
+  .heroEyebrow { gap: 12px; margin-bottom: 24px; }
+  .heroRule { margin: 20px 0 16px; }
+  .heroSub { font-size: 14px; margin-bottom: 28px; }
+  .label { margin-bottom: 40px; }
+  .labelText { font-size: 17px; }
+  .scrollHint { margin-top: 32px; }
+
+  /* Feature cols */
+  .featureTitle { font-size: 28px; }
+
+  /* Stats band */
+  .statCell::after { left: 20px; }
+
+  /* How it works */
+  .stepRow { gap: 10px 0; padding: 28px 0; }
+  .stepDesc { font-size: 13.5px; }
+
+  /* Quote */
+  .quoteMark { font-size: 80px; margin-bottom: 28px; }
+  .quoteText { margin-bottom: 36px; }
+
+  /* Member section */
+  .memberFrame { padding: 32px 20px; }
+  .memberCardTitle { font-size: 26px; }
+
+  /* Home dashboard */
+  .homeGreetLine { font-size: clamp(40px, 10vw, 72px); }
+  .homeHeroSub { font-size: 13.5px; margin-bottom: 24px; }
+  .bentoCornerNum { font-size: 60px; }
+}
+
+@media (max-width: 480px) {
+  /* Hero */
+  .heroBody { padding: 28px 16px 36px; }
+  .heroEyebrow { gap: 10px; margin-bottom: 20px; }
+  .heroSub { font-size: 13.5px; max-width: 100%; }
+  .heroCtas { flex-direction: column; align-items: stretch; gap: 10px; }
+  .heroRule { margin: 16px 0 14px; }
+  .scrollHint { display: none; }
+
+  /* Features */
+  .featureTitle { font-size: 24px; }
+  .featureDesc { font-size: 13px; }
+  .featureColMeta { margin-bottom: 20px; }
+
+  /* How it works */
+  .stepNum { font-size: 28px; }
+  .stepTitle { font-size: 22px; }
+  .stepDesc { font-size: 13px; }
+  .stepDetail { display: none; }
+
+  /* Stats band */
+  .statValue { font-size: 32px; min-height: 32px; margin-top: 12px; }
+
+  /* Quote */
+  .quoteMark { font-size: 60px; }
+  .quoteText { font-size: 20px; }
+  .quoteAttrib { flex-direction: column; align-items: flex-start; gap: 8px; }
+
+  /* CTA */
+  .ctaTitle { font-size: 36px; letter-spacing: -0.03em; }
+  .ctaActions { flex-direction: column; align-items: stretch; }
+
+  /* Member grid */
+  .memberCardTitle { font-size: 22px; }
+  .memberCardDesc { font-size: 13px; }
+
+  /* Home dashboard bento */
+  .homeGreetLine { font-size: clamp(32px, 11vw, 52px); }
+  .homeHeroSub { font-size: 13px; }
+  .homeHeroCtas { flex-direction: column; align-items: stretch; }
+  .bentoTitle { font-size: 20px; }
+  .bentoDesc { font-size: 13px; }
+  .bentoCornerNum { display: none; }
+  .homeBento { gap: 8px; }
+}

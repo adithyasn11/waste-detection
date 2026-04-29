@@ -11,7 +11,7 @@ export default function ReporterMapPage() {
   const handleReady = useCallback(() => setMapReady(true), []);
 
   return (
-    <div style={{ padding: '32px 36px', height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ padding: 'clamp(16px, 3vw, 36px)', width: '100%', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
       <PageLoader visible={!mapReady} />
 
       <h2 style={{
@@ -30,7 +30,7 @@ export default function ReporterMapPage() {
         borderRadius: '4px',
         overflow: 'hidden',
         border: '1px solid var(--col-border)',
-        minHeight: 'calc(100vh - 160px)',
+        minHeight: 'clamp(320px, 68dvh, 760px)',
       }}>
         <MapViewer onReady={handleReady} />
       </div>

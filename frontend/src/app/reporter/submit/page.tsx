@@ -313,7 +313,7 @@ export default function SubmitPage() {
 
       {/* ── Step 2: Review ── */}
       {step === 'review' && detectResult && (
-        <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'start' }}>
+        <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', alignItems: 'start' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--col-border)' }}>
               <img src={preview!} alt="Uploaded" style={{ width: '100%', display: 'block', maxHeight: 360, objectFit: 'cover' }} />

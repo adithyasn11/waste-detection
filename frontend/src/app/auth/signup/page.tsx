@@ -159,7 +159,7 @@ export default function SignupPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
 
           {/* Row 1: Name + Email */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className={styles.formTwoCol}>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Full Name</label>
               <input type="text" className={`${styles.fieldInput} ${errors.name ? styles.fieldInputError : ''}`}
@@ -177,7 +177,7 @@ export default function SignupPage() {
           </div>
 
           {/* Row 2: Password + Confirm */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className={styles.formTwoCol}>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Password</label>
               <div className={styles.passwordWrap}>

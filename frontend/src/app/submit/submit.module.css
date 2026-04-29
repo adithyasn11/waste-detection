@@ -383,3 +383,27 @@
   background: var(--col-surface);
   color: var(--col-text);
 }
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .page { padding: 80px 16px 40px; }
+  .card { border-radius: 12px; }
+  .cardHeader { padding: 18px 20px 16px; }
+  .cardBody { padding: 18px 20px; gap: 14px; }
+  .dropZone { padding: 24px 16px; }
+}
+
+@media (max-width: 480px) {
+  .page { padding: 68px 12px 32px; align-items: stretch; }
+  .cardHeader { padding: 16px 16px 14px; }
+  .cardTitle { font-size: 1.1rem; }
+  .cardBody { padding: 16px; gap: 12px; }
+  .dropZone { padding: 20px 12px; }
+  .severityGrid { gap: 6px; }
+  .severityBtn { font-size: 0.75rem; padding: 8px 4px; }
+  .btnRow { flex-direction: column; }
+  .primaryBtn, .secondaryBtn { padding: 12px 16px; }
+  .doneWrap { padding: 12px 0 4px; }
+  .feedbackLink, .anotherBtn { width: 100%; text-align: center; }
+}

@@ -129,7 +129,7 @@ function ReportDetailModal({ report, onClose }: { report: Report; onClose: () =>
         {/* Modal Body — two columns */}
         <div style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
           flex: 1,
           overflow: 'hidden',
           minHeight: 0,
@@ -163,7 +163,7 @@ function ReportDetailModal({ report, onClose }: { report: Report; onClose: () =>
             )}
 
             {/* Stats row */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
               {[
                 { label: 'Est. Waste', value: report.estimated_waste_kg != null ? `${report.estimated_waste_kg} kg` : '—' },
                 { label: 'AI Rating', value: report.detection_rating != null ? `${report.detection_rating}/5` : '—' },
@@ -460,7 +460,7 @@ export default function MyReportsPage() {
       {!loading && reports.length > 0 && (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))',
           gap: 20,
         }}>
           {reports.map(r => (

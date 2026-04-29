@@ -49,8 +49,24 @@
   margin-bottom: 28px;
 }
 
+@media (max-width: 768px) {
+  .page { padding: 0 16px 40px; }
+  .header { padding: 80px 0 24px; }
+}
+
 @media (max-width: 600px) {
+  .statsRow { grid-template-columns: repeat(2, 1fr); }
+  .filterRow { gap: 6px; }
+  .filterChip { padding: 6px 12px; font-size: 0.78rem; }
+  .historyCard { padding: 14px 16px; }
+}
+
+@media (max-width: 480px) {
+  .page { padding: 0 12px 32px; }
+  .header { padding: 72px 0 20px; }
   .statsRow { grid-template-columns: 1fr; }
+  .historyMeta { gap: 10px; }
+  .historyClasses { margin-left: 0; width: 100%; margin-top: 6px; }
 }
 
 .statCard {

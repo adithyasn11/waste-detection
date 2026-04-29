@@ -588,7 +588,51 @@
   border-color: rgba(201,169,110,0.2);
 }
 
-/* Responsive */
+/* ── Mobile top bar ────────────────────────────────────────────── */
+
+.mobileTopBar { display: none; }
+
+.mobileMenuBtn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 36px; height: 36px;
+  background: transparent;
+  border: 1px solid #1E1B21;
+  border-radius: 2px;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: border-color 0.2s;
+}
+.mobileMenuBtn:hover { border-color: rgba(201,169,110,0.3); }
+
+.mbar {
+  display: block;
+  width: 16px; height: 1px;
+  background: rgba(240,234,226,0.75);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+  transform-origin: center;
+}
+.mbar1Open  { transform: translateY(6px) rotate(45deg); }
+.mbarMidOpen { opacity: 0; transform: scaleX(0); }
+.mbar3Open  { transform: translateY(-6px) rotate(-45deg); }
+
+.mobileTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--col-text);
+  letter-spacing: -0.01em;
+}
+
+/* ── Mobile drawer ─────────────────────────────────────────────── */
+
+.mobileDrawer { display: none; }
+.mobileBackdrop { display: none; }
+
+/* ── Responsive ────────────────────────────────────────────────── */
 
 @media (max-width: 960px) {
   .sidebar { width: 220px; min-width: 220px; }
@@ -596,7 +640,52 @@
 }
 
 @media (max-width: 768px) {
+  .shell { flex-direction: column; }
   .sidebar { display: none; }
-  .main { margin-left: 0; }
+
+  .mobileTopBar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: fixed;
+    top: 64px; left: 0; right: 0;
+    z-index: 100;
+    height: 48px;
+    padding: 0 16px;
+    background: #0A0909;
+    border-bottom: 1px solid #1E1B21;
+  }
+
+  .mobileDrawer {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 112px; left: 0; bottom: 0;
+    width: 272px;
+    z-index: 99;
+    background: #0A0909;
+    border-right: 1px solid #1E1B21;
+    transform: translateX(-100%);
+    transition: transform 0.28s ease;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobileDrawerOpen { transform: translateX(0); }
+
+  .mobileBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    top: 112px;
+    z-index: 98;
+    background: rgba(0,0,0,0.65);
+  }
+
+  .main {
+    margin-left: 0;
+    padding-top: 112px;
+  }
+
   .featureGrid { grid-template-columns: 1fr; }
 }

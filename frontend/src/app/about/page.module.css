@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 120px 40px 80px;
+  padding: clamp(80px, 12vw, 120px) clamp(16px, 4vw, 40px) clamp(48px, 8vw, 80px);
   position: relative;
   background:
     radial-gradient(ellipse 900px 500px at 50% 55%, rgba(201,169,110,0.052) 0%, transparent 68%),
@@ -102,7 +102,7 @@
 /* ── Shared section wrapper ───────────────────────────────────────── */
 .section {
   border-top: 1px solid var(--col-border);
-  padding: 80px 60px;
+  padding: clamp(40px, 6vw, 80px) clamp(16px, 5vw, 60px);
   max-width: 1200px;
   margin: 0 auto;
 }
@@ -136,7 +136,7 @@
 /* ── Mission ─────────────────────────────────────────────────────── */
 .missionCard {
   border-top: 1px solid var(--col-border);
-  padding: 64px 60px;
+  padding: clamp(36px, 5vw, 64px) clamp(16px, 5vw, 60px);
   max-width: 1200px;
   margin: 0 auto;
   background: var(--col-surface);
@@ -412,7 +412,35 @@
 
 /* ── Responsive ───────────────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .hero, .section, .missionCard { padding-left: 28px; padding-right: 28px; }
-  .stackCard { gap: 16px; padding: 20px 24px; }
-  .stackName { min-width: auto; }
+  .heroTitle { letter-spacing: -0.035em; }
+  .heroSubtitle { font-size: 14px; margin-bottom: 28px; }
+  .sectionEyebrow { margin-bottom: 28px; }
+  .sectionTitle { font-size: clamp(22px, 5vw, 36px); margin-bottom: 24px; }
+  .missionGold { font-size: clamp(16px, 3.5vw, 22px); }
+  .stackCard { gap: 16px; padding: 20px 20px; }
+  .stackName { min-width: auto; font-size: 18px; }
+  .stackDesc { font-size: 13px; }
+  .className { font-size: 22px; }
+  .classCard { padding: 28px 24px; }
+  .datasetValue { font-size: 24px; }
+  .datasetSplits { padding: 20px 24px; }
+}
+
+@media (max-width: 480px) {
+  .hero { min-height: auto; }
+  .heroEyebrow { gap: 12px; margin-bottom: 24px; }
+  .heroTitle { letter-spacing: -0.03em; }
+  .heroSubtitle { font-size: 13.5px; max-width: 100%; }
+  .heroCtaBtn { font-size: 16px; padding: 7px 24px 9px; }
+  .sectionTitle { font-size: clamp(20px, 6vw, 32px); }
+  .missionGold { font-size: 15px; line-height: 1.7; }
+  .stackCard { flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 16px; }
+  .stackIcon { min-width: auto; }
+  .stackName { font-size: 16px; }
+  .className { font-size: 20px; }
+  .classCard { padding: 24px 18px; gap: 8px; }
+  .modelStat { padding: 20px 16px; }
+  .modelStatValue { font-size: 20px; }
+  .datasetValue { font-size: 20px; }
+  .datasetStat { padding: 20px 16px; }
 }

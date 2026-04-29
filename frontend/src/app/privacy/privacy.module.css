@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 120px 40px 80px;
+  padding: clamp(80px, 12vw, 120px) clamp(16px, 4vw, 40px) clamp(48px, 8vw, 80px);
   position: relative;
   background:
     radial-gradient(ellipse 900px 500px at 50% 55%, rgba(201,169,110,0.05) 0%, transparent 68%),
@@ -174,7 +174,7 @@
 .contactInner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 60px;
+  padding: 0 clamp(16px, 5vw, 60px);
 }
 
 .contactEyebrow {
@@ -216,6 +216,21 @@
 .contactEmail:hover { opacity: 0.72; }
 
 @media (max-width: 768px) {
-  .hero { padding: 80px 28px 60px; }
-  .contactInner { padding: 0 28px; }
+  .heroTitle { letter-spacing: -0.035em; }
+  .heroSub { font-size: 14px; }
+  .contact { padding: 64px 0; }
+  .contactEmail { font-size: 22px; }
+}
+
+@media (max-width: 480px) {
+  .hero { min-height: auto; }
+  .heroEyebrow { gap: 12px; margin-bottom: 24px; }
+  .heroTitle { letter-spacing: -0.03em; }
+  .heroSub { font-size: 13.5px; max-width: 100%; }
+  .heroMeta { flex-wrap: wrap; gap: 6px; }
+  .section { padding: 28px 16px; }
+  .sectionTitle { font-size: 22px; }
+  .para { font-size: 13.5px; }
+  .contact { padding: 48px 0; }
+  .contactEmail { font-size: 18px; word-break: break-all; }
 }

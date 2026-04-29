@@ -152,7 +152,7 @@ function HotspotDetailModal({
         </div>
 
         {/* Modal Body */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', flex: 1, overflow: 'hidden', minHeight: 0 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', flex: 1, overflow: 'hidden', minHeight: 0 }}>
 
           {/* Left — details */}
           <div style={{ overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18, borderRight: '1px solid #1e1a24' }}>
@@ -166,7 +166,7 @@ function HotspotDetailModal({
             )}
 
             {/* Stat tiles */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 10 }}>
               {[
                 { label: 'Reports', value: hotspot.report_count },
                 { label: 'Objects', value: hotspot.total_objects },
@@ -538,7 +538,7 @@ export default function HotspotsPage() {
 
       {/* Grid */}
       {!loading && !error && hotspots.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: 20 }}>
           {hotspots.map((h) => (
             <HotspotCard key={h.id} hotspot={h} onClick={() => setSelected(h)} />
           ))}

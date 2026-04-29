@@ -30,9 +30,11 @@
 }
 
 @media (max-width: 768px) {
-  .summaryRow {
-    grid-template-columns: repeat(2, 1fr);
-  }
+  .page { padding: 24px 16px 40px; }
+  .summaryRow { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .title { font-size: 1.6rem; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .filterRow { gap: 6px; }
 }
 
 .summaryCard {
@@ -99,9 +101,11 @@
 }
 
 @media (max-width: 480px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
+  .page { padding: 20px 12px 32px; }
+  .grid { grid-template-columns: 1fr; }
+  .summaryRow { grid-template-columns: repeat(2, 1fr); }
+  .cardThumb { height: 150px; }
+  .filterBtn { padding: 5px 12px; font-size: 0.8rem; }
 }
 
 .card {

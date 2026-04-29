@@ -58,7 +58,20 @@
 }
 
 @media (max-width: 768px) {
-  .content { grid-template-columns: 1fr; }
+  .content { grid-template-columns: 1fr; gap: 16px; }
+  .dropzone { min-height: 200px; }
+  .settingsRow { flex-wrap: wrap; }
+  .settingGroup { flex: 1 1 calc(50% - 6px); min-width: 0; }
+  .analyzeBtn { width: 100%; }
+}
+
+@media (max-width: 480px) {
+  .dropzone { min-height: 160px; }
+  .dropzoneInner { padding: 20px 16px; }
+  .settingGroup { flex: 1 1 100%; }
+  .severityRow { flex-wrap: wrap; }
+  .severityBtn { flex: 1 1 calc(50% - 4px); }
+  .metaRow { grid-template-columns: 1fr 1fr; }
 }
 
 /* ── Upload ── */

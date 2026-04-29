@@ -221,7 +221,7 @@ function TaskDetailModal({ task, onClose, onSubmitProof }: { task: CleanupTask; 
 
             {/* Submission info */}
             {task.submitter_name && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
                 {[
                   { label: 'Submitted By', val: task.submitter_name },
                   { label: 'Submitted', val: fmtDate(task.submitted_at) },

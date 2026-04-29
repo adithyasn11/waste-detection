@@ -403,7 +403,7 @@ function CampaignFormModal({
               value={form.area_name} onChange={e => set('area_name', e.target.value)} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             <div>
               <label style={labelStyle}>Start Date & Time *</label>
               <input type="datetime-local" style={inputStyle}
@@ -766,7 +766,7 @@ function CampaignDetailModal({
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: '10px 12px', background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8, padding: '10px 12px', background: 'rgba(255,255,255,0.03)', border: '1px solid #1e1a24', borderRadius: 8 }}>
               {[
                 { label: 'Participants', value: campaign.participant_count },
                 { label: 'Reports', value: campaign.total_reports },
@@ -1029,7 +1029,7 @@ function CampaignCard({
 
         {/* Stats */}
         <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6,
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: 6,
           padding: '9px 10px', background: 'rgba(255,255,255,0.03)',
           borderRadius: 8, border: '1px solid #1e1a24',
         }}>
