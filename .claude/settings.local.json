@@ -108,7 +108,11 @@
       "Bash(xargs cat *)",
       "Bash(./venv/Scripts/python -c ' *)",
       "Bash(./venv/Scripts/python main.py)",
-      "Bash(node run-dev.js)"
+      "Bash(node run-dev.js)",
+      "Bash(Get-ChildItem -Path \"D:\\\\waste management\" -Recurse -Force)",
+      "Bash(Select-Object -First 100)",
+      "Bash(Format-Table FullName)",
+      "PowerShell(head *)"
     ]
   }
 }

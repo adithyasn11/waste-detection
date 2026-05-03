@@ -1,21 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
-const BUCKET   = process.env.AWS_S3_BUCKET_NAME!;
-const REGION   = process.env.AWS_S3_REGION || 'ap-south-1';
-const KEY_ID   = process.env.AWS_ACCESS_KEY_ID!;
-const SECRET   = process.env.AWS_SECRET_ACCESS_KEY!;
+const BUCKET  = process.env.AWS_S3_BUCKET_NAME!;
+const REGION  = process.env.AWS_S3_REGION || 'ap-south-1';
+const KEY_ID  = process.env.AWS_ACCESS_KEY_ID!;
+const SECRET  = process.env.AWS_SECRET_ACCESS_KEY!;
 
 const ALLOWED_FOLDERS = new Set(['avatars', 'id-documents']);
-const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
 function s3PublicUrl(key: string) {
   return `https://${BUCKET}.s3.${REGION}.amazonaws.com/${key}`;
 }
 
+// Returns a presigned PUT URL — the browser uploads directly to S3,
+// so the file bytes never pass through Vercel (no 4.5 MB limit hit).
 export async function POST(req: NextRequest) {
-  // ── Config check ──────────────────────────────────────────────────────────
   if (!BUCKET || !KEY_ID || !SECRET) {
     return NextResponse.json({ error: 'S3 not configured on server' }, { status: 500 });
   }
@@ -25,49 +26,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid folder' }, { status: 400 });
   }
 
-  // ── Parse multipart body ──────────────────────────────────────────────────
-  let formData: FormData;
+  let body: { filename?: string; contentType?: string };
   try {
-    formData = await req.formData();
+    body = await req.json();
   } catch {
-    return NextResponse.json({ error: 'Could not parse form data' }, { status: 400 });
+    return NextResponse.json({ error: 'Expected JSON body with filename and contentType' }, { status: 400 });
   }
 
-  const file = formData.get('file') as File | null;
-  if (!file) {
-    return NextResponse.json({ error: 'No file provided' }, { status: 400 });
-  }
-
-  if (file.size > MAX_SIZE) {
-    return NextResponse.json({ error: 'File too large (max 10 MB)' }, { status: 413 });
-  }
-
-  const allowed = file.type.startsWith('image/') || file.type === 'application/pdf';
+  const { filename = 'file', contentType = 'application/octet-stream' } = body;
+  const allowed = contentType.startsWith('image/') || contentType === 'application/pdf';
   if (!allowed) {
     return NextResponse.json({ error: 'Only images and PDFs allowed' }, { status: 400 });
   }
 
-  // ── Upload to S3 ──────────────────────────────────────────────────────────
-  const ext  = (file.name || 'file').split('.').pop()?.toLowerCase() || 'jpg';
-  const key  = `${folder}/${randomUUID()}.${ext}`;
-  const body = Buffer.from(await file.arrayBuffer());
+  const ext = (filename.split('.').pop()?.toLowerCase()) || 'jpg';
+  const key = `${folder}/${randomUUID()}.${ext}`;
 
   const client = new S3Client({
     region: REGION,
     credentials: { accessKeyId: KEY_ID, secretAccessKey: SECRET },
   });
 
-  try {
-    await client.send(new PutObjectCommand({
-      Bucket:      BUCKET,
-      Key:         key,
-      Body:        body,
-      ContentType: file.type,
-    }));
-  } catch (err) {
-    console.error('[upload-asset] S3 error:', err);
-    return NextResponse.json({ error: 'S3 upload failed' }, { status: 500 });
-  }
+  const command = new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ContentType: contentType,
+  });
 
-  return NextResponse.json({ url: s3PublicUrl(key), key });
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
+
+  return NextResponse.json({ uploadUrl, publicUrl: s3PublicUrl(key), key });
 }

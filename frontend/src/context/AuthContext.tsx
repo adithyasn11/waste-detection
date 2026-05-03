@@ -411,28 +411,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let avatarUrl = payload.avatar_url;
     let idImageUrl = payload.id_image_url;
 
-    // ── Upload files to S3 via Next.js API route (/api/upload-asset) ─────────
-    // The Next.js API route holds the secret AWS keys server-side, so they are
-    // never exposed to the browser. This is independent of the FastAPI backend.
+    // ── Upload files to S3 via presigned URL ─────────────────────────────────
+    // Step 1: ask our API route for a presigned PUT URL (tiny JSON request,
+    //         no file bytes → no Vercel 4.5 MB body limit).
+    // Step 2: PUT the file directly from the browser to S3.
     async function uploadFile(file: File, folder: string): Promise<string> {
-      const form = new FormData();
-      form.append('file', file);
       const res = await fetch(`/api/upload-asset?folder=${folder}`, {
         method: 'POST',
-        body: form,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
       });
       if (!res.ok) {
-        // Try to parse JSON error, fall back to status text
-        let errMsg = `Upload failed (${res.status})`;
         const contentType = res.headers.get('content-type') || '';
+        let errMsg = `Upload failed (${res.status})`;
         if (contentType.includes('application/json')) {
           const err = await res.json().catch(() => ({}));
           errMsg = err.error || errMsg;
         }
         throw new Error(errMsg);
       }
-      const data = await res.json();
-      return data.url as string;
+      const { uploadUrl, publicUrl } = await res.json();
+      const put = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      if (!put.ok) throw new Error(`S3 direct upload failed (${put.status})`);
+      return publicUrl as string;
     }
 
     // Avatar upload is optional — don't block profile save if it fails
@@ -500,11 +505,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let avatarUrl = payload.avatar_url;
 
     async function uploadFile(file: File, folder: string): Promise<string> {
-      const form = new FormData();
-      form.append('file', file);
       const res = await fetch(`/api/upload-asset?folder=${folder}`, {
         method: 'POST',
-        body: form,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
       });
       if (!res.ok) {
         const contentType = res.headers.get('content-type') || '';
@@ -515,8 +519,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         throw new Error(errMsg);
       }
-      const data = await res.json();
-      return data.url as string;
+      const { uploadUrl, publicUrl } = await res.json();
+      const put = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      if (!put.ok) throw new Error(`S3 direct upload failed (${put.status})`);
+      return publicUrl as string;
     }
 
     if (payload.avatarFile) {

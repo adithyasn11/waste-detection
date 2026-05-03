@@ -1,0 +1,382 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2cm]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+
+\definecolor{green}{HTML}{1A6B3F}
+\definecolor{codebg}{HTML}{F5F5F5}
+
+\titleformat{\section}{\large\bfseries\color{green}}{\thesection.}{0.5em}{}[\titlerule\vspace{4pt}]
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  tabsize=2,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small WasteVision AI --- Technical Documentation}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist[itemize]{noitemsep, topsep=2pt}
+\setlist[enumerate]{noitemsep, topsep=2pt}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{green} WasteVision AI}\\[4pt]
+  {\large Complete Technical Documentation for Team Onboarding}\\[4pt]
+  \rule{\linewidth}{1pt}\\[2pt]
+  {\small Stack: Next.js 16 \textbullet{} FastAPI \textbullet{} YOLOv8m \textbullet{} Supabase \textbullet{} AWS S3}
+\end{center}
+
+\tableofcontents
+\vspace{8pt}\rule{\linewidth}{0.5pt}\vspace{4pt}
+
+% =============================================================================
+\section{What is WasteVision AI?}
+% =============================================================================
+
+WasteVision AI is a web app where anyone can photograph a pile of waste, and an AI model automatically identifies what kind of waste it is (plastic bottle, plastic bag, general waste). The photo and GPS location get saved as a report, which admins review and publish on a public map. Volunteers can then create cleanup tasks, and other users submit before/after photos to confirm the cleanup happened.
+
+\textbf{Three types of users in the system:}
+
+\begin{tabular}{@{}lp{11cm}@{}}
+\toprule
+\textbf{Role} & \textbf{What they can do} \\
+\midrule
+\texttt{user}     & Upload photos for AI detection, submit reports, browse the map, join cleanups and campaigns, set watch zones. \\
+\texttt{reporter} & Everything a user can, plus: submit detailed GPS-tagged reports, create cleanup tasks, create campaigns. Must be identity-verified by an admin first. \\
+\texttt{admin}    & Approve/reject reports, manage all users (suspend, change role, verify reporters), view analytics, manage the AI model, read audit logs. \\
+\bottomrule
+\end{tabular}
+
+% =============================================================================
+\section{Technology Stack (Why Each Tool)}
+% =============================================================================
+
+\subsection{Frontend --- Next.js 16 (React + TypeScript)}
+Next.js handles the entire user interface. It uses the \textbf{App Router} style where every folder under \texttt{src/app/} is a page URL. We use it because it gives server-side rendering (better SEO), built-in API proxying (so the browser never sees the backend URL directly), and simple deployment.
+
+\textbf{Key frontend tools:}
+\begin{itemize}
+  \item \textbf{Tailwind CSS v4} --- utility classes for styling (e.g., \texttt{text-red-500}, \texttt{flex})
+  \item \textbf{Leaflet + react-leaflet} --- interactive map with pins. Must be loaded with \texttt{next/dynamic(\ldots, \{ssr: false\})} because Leaflet needs the browser's \texttt{window} object which doesn't exist during server rendering.
+  \item \textbf{AuthContext} (\texttt{src/context/AuthContext.tsx}) --- a React context that holds the logged-in user's data globally. Every page reads from this instead of calling the API repeatedly.
+\end{itemize}
+
+\textbf{How the frontend talks to the backend:}\\
+All API calls from the browser go to \texttt{/api/...} (same origin). The file \texttt{next.config.ts} silently rewrites these to \texttt{http://localhost:8000/...} (the FastAPI backend). This avoids CORS issues.
+
+\subsection{Backend --- FastAPI (Python)}
+FastAPI handles all business logic: authentication, running the AI model, saving data, sending notifications. It gives automatic API documentation at \texttt{/docs} and uses Pydantic for input validation (bad data is rejected before it touches the database).
+
+Every protected endpoint uses a \textbf{middleware} (\texttt{app/middleware/auth.py}) that reads the login cookie, verifies the JWT token, and checks the user's role --- all before the route function runs.
+
+\subsection{AI Model --- YOLOv8m (ultralytics)}
+YOLO (You Only Look Once) is an object detection algorithm. The `m' variant is medium-sized --- fast enough for web use, accurate enough for waste classification. It detects 3 classes: \texttt{plastic\_bottle}, \texttt{plastic\_bag}, \texttt{general\_waste}. The model is loaded once at server startup and reused for every request (reloading per request would add 2--3 seconds of delay).
+
+Model file: \texttt{backend/model/best.pt} (155 MB, not in git). Confidence threshold: 0.45 (detections below this are discarded).
+
+\subsection{Database --- Supabase (PostgreSQL)}
+Supabase gives us PostgreSQL with a built-in authentication system (handles signup, JWT tokens, Google OAuth) and Row Level Security (RLS) --- database-level rules that enforce who can read or write each row.
+
+Two clients are used in the backend:
+\begin{itemize}
+  \item \texttt{supabase} (anon key) --- respects RLS, used for regular operations
+  \item \texttt{supabase\_admin} (service key) --- bypasses RLS, used only in admin routes
+\end{itemize}
+
+\subsection{File Storage --- AWS S3}
+Uploaded images and videos are stored in AWS S3 for scalability. The \texttt{StorageService} handles upload and URL generation. If AWS credentials are not configured, files stay on disk only (works fine for local dev).
+
+% =============================================================================
+\section{Database Tables}
+% =============================================================================
+
+\begin{tabular}{@{}lp{11cm}@{}}
+\toprule
+\textbf{Table} & \textbf{What it stores} \\
+\midrule
+\texttt{users} & Profile info for every account: name, email, role, trust points, suspension status, reporter verification status. \\
+\texttt{reports} & Every waste report: GPS coordinates, image URL, severity, status (pending/approved/rejected), waste weight estimate, detected class summary. \\
+\texttt{detections} & One row per AI bounding box linked to a report: class name, confidence score, box coordinates. \\
+\texttt{map\_pins} & A fast-read copy of report location data for the map. Only rows with \texttt{is\_visible = true} (admin-approved) appear on the public map. \\
+\texttt{cleanup\_tasks} & Cleanup jobs created by reporters. Stores before-photos, proof photos, and status (open / proof\_submitted / completed). \\
+\texttt{cleanup\_campaigns} & Community cleanup events with start/end times and location. \\
+\texttt{campaign\_participants} & Join table: who has joined which campaign. \\
+\texttt{watch\_zones} & Personal alert circles: a user sets a center + radius, gets notified when new reports appear inside. \\
+\texttt{notifications} & In-app messages for each user (report approved, cleanup confirmed, etc.). \\
+\texttt{admin\_logs} & Audit trail: every admin action logged with timestamp and target. \\
+\texttt{analytics} & Per-user aggregate stats: total reports, objects found, cleanups completed. \\
+\bottomrule
+\end{tabular}
+
+% =============================================================================
+\section{Authentication \& Sessions}
+% =============================================================================
+
+\textbf{Login flow:}
+\begin{enumerate}
+  \item User submits email + password (or clicks Google OAuth).
+  \item Backend validates credentials via Supabase Auth.
+  \item On success, backend sets \textbf{5 cookies} in the browser response:
+\end{enumerate}
+
+\begin{tabular}{@{}llp{7cm}@{}}
+\toprule
+\textbf{Cookie} & \textbf{JS readable?} & \textbf{Purpose} \\
+\midrule
+\texttt{wv\_access\_token}    & No (HttpOnly) & Supabase JWT, expires in 1 hour \\
+\texttt{wv\_refresh\_token}   & No (HttpOnly) & Used to get a new access token, expires in 7 days \\
+\texttt{wv\_csrf\_token}      & Yes & Sent as a header on every mutation to prevent CSRF attacks \\
+\texttt{wv\_role}             & Yes & Frontend reads this to decide which pages to show \\
+\texttt{wv\_profile\_complete}& Yes & Frontend redirects to \texttt{/complete-profile} if false \\
+\bottomrule
+\end{tabular}
+
+Access tokens expire after 1 hour. When that happens, the frontend automatically calls \texttt{POST /api/auth/refresh} and gets a new token silently. Every mutation (POST, PUT, DELETE) must include the \texttt{X-CSRF-Token} header matching the cookie value.
+
+% =============================================================================
+\section{All API Routes}
+% =============================================================================
+
+\subsection{Auth (\texttt{/auth/...})}
+\begin{tabular}{@{}llp{7.5cm}@{}}
+\toprule
+\textbf{Method + Path} & \textbf{Auth?} & \textbf{What it does} \\
+\midrule
+GET /auth/csrf             & No  & Issue/refresh CSRF token \\
+POST /auth/signup          & No  & Create account with email + password \\
+POST /auth/login           & No  & Login, sets all 5 cookies \\
+POST /auth/refresh         & Cookie & Get new access token using refresh token \\
+POST /auth/logout          & Cookie & Clear all cookies, end session \\
+POST /auth/forgot-password & No  & Send password reset email \\
+GET /auth/google/url       & No  & Get Google OAuth redirect URL \\
+POST /auth/google/callback & No  & Exchange Google auth code for session \\
+GET /auth/me               & Yes & Get current user's profile and role \\
+\bottomrule
+\end{tabular}
+
+\subsection{Detection (\texttt{/detect/...})}
+\begin{tabular}{@{}llp{7.5cm}@{}}
+\toprule
+\textbf{Method + Path} & \textbf{Auth?} & \textbf{What it does} \\
+\midrule
+POST /detect       & Yes & Upload image, run YOLOv8m, return bounding boxes. Does NOT save to DB. \\
+POST /detect/video & Yes & Upload video, extract frames, run AI on each, return aggregated results. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Reports (\texttt{/reports/...})}
+\begin{tabular}{@{}llp{7.5cm}@{}}
+\toprule
+\textbf{Method + Path} & \textbf{Auth?} & \textbf{What it does} \\
+\midrule
+POST /reports/submit      & Reporter/Admin & Full GPS-required report submission \\
+POST /reports/user-submit & User & Simplified report with optional GPS \\
+GET /reports              & No  & List all approved reports (public) \\
+GET /reports/\{id\}       & No  & Single approved report \\
+GET /reports/my           & Yes & Current user's own reports \\
+PATCH /reports/\{id\}     & Yes & Edit own pending report \\
+DELETE /reports/\{id\}    & Yes & Soft-delete own report \\
+\bottomrule
+\end{tabular}
+
+\subsection{Admin (\texttt{/admin/...}) --- all require admin role}
+\begin{tabular}{@{}lp{9.5cm}@{}}
+\toprule
+\textbf{Method + Path} & \textbf{What it does} \\
+\midrule
+GET /admin/users                       & Paginated user list \\
+PUT /admin/users/\{id\}               & Update role, suspension, verification \\
+DELETE /admin/users/\{id\}            & Soft delete user \\
+GET /admin/reports                     & All reports (filterable by status) \\
+POST /admin/reports/\{id\}/approve    & Approve, make pin visible on map, notify reporter \\
+POST /admin/reports/\{id\}/reject     & Reject with reason, notify reporter \\
+POST /admin/reports/\{id\}/flag       & Flag as suspicious \\
+GET /admin/analytics                   & Platform KPIs \\
+GET /admin/logs                        & Audit log entries \\
+\bottomrule
+\end{tabular}
+
+\subsection{Other Routes}
+\begin{tabular}{@{}llp{7cm}@{}}
+\toprule
+\textbf{Route prefix} & \textbf{Auth?} & \textbf{What it does} \\
+\midrule
+GET /hotspots           & No  & Clustered waste concentration zones (K-means on GPS) \\
+GET /hotspots/summary   & No  & Total reports, class breakdown, severity counts \\
+POST /cleanup           & Reporter & Create cleanup task \\
+GET /cleanup            & No  & List open cleanup tasks \\
+POST /cleanup/\{id\}/submit-proof & User & Submit cleanup proof photos \\
+POST /cleanup/\{id\}/confirm      & Reporter & Confirm cleanup, award +5 trust points \\
+POST /campaigns         & Reporter & Create campaign (needs admin approval) \\
+GET /campaigns          & No  & List all campaigns \\
+POST /campaigns/\{id\}/approve & Admin & Approve campaign \\
+POST /campaigns/\{id\}/join    & User & Join campaign \\
+POST /watch-zones       & Yes & Create watch zone (center + radius) \\
+GET /watch-zones/\{id\}/reports & Yes & Reports inside the zone \\
+GET /notifications      & Yes & List inbox notifications \\
+PUT /notifications/read-all    & Yes & Mark all as read \\
+GET /impact/me          & Reporter & Personal impact stats (waste kg, CO2, cleanups) \\
+GET /impact             & No  & Platform-wide impact stats \\
+GET /stats/public       & No  & Landing page counters \\
+\bottomrule
+\end{tabular}
+
+% =============================================================================
+\section{Frontend Pages (All Roles)}
+% =============================================================================
+
+\subsection{Public + User Pages}
+
+\begin{tabular}{@{}llp{8cm}@{}}
+\toprule
+\textbf{URL} & \textbf{Who sees it} & \textbf{What it does + data source} \\
+\midrule
+/ & Everyone & Landing page. Logged-in users see dashboard. Calls \texttt{GET /stats/public}. \\
+/auth/login & Public & Email/password login + Google OAuth button. \\
+/auth/signup & Public & Email + password + role selection. \\
+/complete-profile & New users & Fill name, bio, avatar. Reporters also upload ID. \\
+/pending-verification & Reporter & Waiting room after submitting ID. No functionality. \\
+/suspended & Suspended & Locked page. No navigation. \\
+/detect & User & Upload photo → AI detects → shows bounding boxes. Calls \texttt{POST /detect}. Nothing saved. \\
+/submit & User & Same as /detect but adds a form to save result. Calls \texttt{POST /reports/user-submit}. \\
+/my-reports & User & User's own report history. Calls \texttt{GET /reports/my}. \\
+/map & Everyone & Leaflet map with approved report pins. Calls \texttt{GET /map/pins}. \\
+/hotspots & Everyone & Clustered pollution zones map + class breakdown charts. Calls \texttt{GET /hotspots}. \\
+/cleanup & User & Browse open cleanup tasks. Submit proof photos. Calls \texttt{GET /cleanup}. \\
+/campaigns & Everyone & Browse and join community cleanup events. Calls \texttt{GET /campaigns}. \\
+/watch-zones & User & Create geographic alert circles. Calls \texttt{GET/POST /watch-zones}. \\
+/notifications & User & Notification inbox. Calls \texttt{GET /notifications}. \\
+/impact & Everyone & Platform-wide impact numbers. Calls \texttt{GET /impact}. \\
+/profile & User & View and edit own profile. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Reporter Pages (\texttt{/reporter/...})}
+
+\begin{tabular}{@{}lp{10.5cm}@{}}
+\toprule
+\textbf{URL} & \textbf{What it does + data source} \\
+\midrule
+/reporter/submit & Full report form with required GPS + map picker. Calls \texttt{POST /reports/submit}. \\
+/reporter/my-reports & Own reports with extra detail (rejection reason, detected objects). \\
+/reporter/map & Same public map + overlay of own reports (all statuses). \\
+/reporter/hotspots & Hotspot view with a ``Create Cleanup Task'' button on each cluster. \\
+/reporter/cleanup & Create tasks, upload garbage photos, review proof submissions side-by-side, confirm or reject. \\
+/reporter/campaigns & Create and manage campaigns. Submitted for admin approval. \\
+/reporter/impact & Personal impact dashboard: kg waste detected, CO2 prevented, tasks and campaigns created. \\
+/reporter/watch-zones & Same as user watch zones. \\
+/reporter/notifications & Same as user notifications. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Admin Pages (\texttt{/admin/...})}
+
+\begin{tabular}{@{}lp{10.5cm}@{}}
+\toprule
+\textbf{URL} & \textbf{What it does + data source} \\
+\midrule
+/admin & Dashboard: KPI cards, recent pending reports, recent audit logs. Calls \texttt{GET /admin/analytics}, \texttt{GET /admin/reports}, \texttt{GET /admin/logs}. \\
+/admin/users & Full user list. Change role, suspend, verify reporters, soft delete. Calls \texttt{GET/PUT/DELETE /admin/users}. \\
+/admin/reports & Moderate reports: view image + bounding boxes + mini-map + description. Approve, reject, or flag. Calls \texttt{GET /admin/reports} + approve/reject/flag endpoints. \\
+/admin/hotspots & View clusters, bulk-approve reports in a cluster. \\
+/admin/campaigns & Approve or reject campaigns waiting for approval. \\
+/admin/analytics & Charts: reports over time, waste class distribution, top cities. \\
+/admin/feedback & Detection quality ratings submitted by users. Useful for identifying model weaknesses. \\
+/admin/models & Register, activate, or delete AI model versions. \\
+/admin/logs & Paginated audit log of all admin actions. \\
+\bottomrule
+\end{tabular}
+
+% =============================================================================
+\section{Key Workflows (End to End)}
+% =============================================================================
+
+\subsection{New User Signs Up}
+Signup $\to$ backend creates Supabase auth user + DB row $\to$ cookies set $\to$ frontend sees \texttt{profile\_complete=false} $\to$ redirect to \texttt{/complete-profile} $\to$ fill profile $\to$ \texttt{profile\_complete=true} $\to$ go to dashboard. Reporters additionally wait at \texttt{/pending-verification} until admin approves their ID.
+
+\subsection{Waste Detection + Report Submission}
+User opens \texttt{/submit} $\to$ browser asks for GPS $\to$ user uploads photo $\to$ \texttt{POST /detect} runs YOLOv8m $\to$ backend saves image to S3, returns bounding boxes $\to$ frontend shows annotated image $\to$ user fills optional description and confirms GPS $\to$ \texttt{POST /reports/user-submit} $\to$ backend reverse-geocodes coordinates (Nominatim), saves report (status=pending), saves detections, creates map pin (hidden) $\to$ user sees report in \texttt{/my-reports}.
+
+\subsection{Admin Approves a Report}
+Admin opens \texttt{/admin/reports} filtered to pending $\to$ reviews image, bounding boxes, location $\to$ clicks Approve $\to$ \texttt{POST /admin/reports/\{id\}/approve} $\to$ backend sets \texttt{status=approved}, sets \texttt{map\_pins.is\_visible=true}, awards +3 trust points to reporter, sends notification $\to$ pin appears on public map immediately.
+
+\subsection{Cleanup Task Lifecycle}
+Reporter creates task from hotspot $\to$ uploads garbage photos $\to$ task appears as ``open'' on \texttt{/cleanup} $\to$ user submits proof photos (status becomes ``proof\_submitted'', locked to others) $\to$ reporter sees before/after photos side by side $\to$ confirms $\to$ status=completed, user gets +5 trust points and a notification. If reporter rejects the proof, status goes back to ``open'' and photos are cleared.
+
+\subsection{Trust Tier System}
+Every user earns points: +3 for submitting a report, +5 for completing a cleanup. Points accumulate and unlock tiers: \textbf{Bronze} (0--9), \textbf{Silver} (10--29), \textbf{Gold} (30--99), \textbf{Verified} (100+). Tiers are stored in \texttt{users.trust\_tier} and shown on profile pages.
+
+% =============================================================================
+\section{Project File Structure}
+% =============================================================================
+
+\begin{lstlisting}
+waste-management/
+  frontend/src/app/         <- All Next.js pages (folder = URL)
+    page.tsx                <- Landing page (/)
+    auth/                   <- login, signup, callback, forgot-password
+    detect/                 <- /detect
+    submit/                 <- /submit
+    my-reports/             <- /my-reports
+    map/, hotspots/         <- public map pages
+    cleanup/, campaigns/    <- community features
+    reporter/               <- all /reporter/* pages
+    admin/                  <- all /admin/* pages
+
+  frontend/src/components/  <- Reusable UI components
+    AuthContext.tsx          <- global login state
+    ProtectedRoute.tsx       <- blocks pages by role
+    Navbar.tsx, Footer.tsx
+    MapViewer.tsx            <- Leaflet map (ssr:false required)
+    ReportCard.tsx, NotificationBell.tsx, Toast.tsx ...
+
+  frontend/next.config.ts   <- /api/* -> http://localhost:8000/*
+
+  backend/app/
+    routers/                <- one file per feature (auth, detect, reports, admin ...)
+    middleware/auth.py      <- JWT validation, role checks, CSRF
+    services/
+      yolo_service.py       <- YOLOv8m singleton
+      storage_service.py    <- AWS S3 upload/delete
+      geocode_service.py    <- Nominatim reverse geocoding
+      notification_service.py
+      trust_service.py      <- trust points + tier calculation
+    models/schemas.py       <- Pydantic request/response shapes
+    supabase_client.py      <- supabase (anon) + supabase_admin clients
+
+  backend/model/best.pt     <- YOLOv8m weights (NOT in git, 155 MB)
+  DATABASE_SCHEMA.md        <- Full SQL schema
+  WASTEVISION_COMPLETE_DOCUMENTATION.md  <- Full system design spec
+\end{lstlisting}
+
+\vspace{8pt}
+\textbf{To run locally:}
+\begin{lstlisting}[language=bash]
+npm run install:all   # install all dependencies (run once)
+npm run dev           # starts frontend (port 3000) + backend (port 8000)
+\end{lstlisting}
+
+Copy \texttt{backend/.env.example} to \texttt{backend/.env} and fill in \texttt{SUPABASE\_URL} and \texttt{SUPABASE\_KEY}. The model file \texttt{backend/model/best.pt} must be obtained separately.
+
+\end{document}
