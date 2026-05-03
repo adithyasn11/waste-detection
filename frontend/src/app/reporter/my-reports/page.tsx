@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { fmtDate as istFmtDate } from '@/lib/date-utils';
+import { getCsrfToken } from '@/lib/auth-utils';
 
 interface Report {
   id: string;
@@ -47,6 +48,9 @@ const ReportPinMap = dynamic(() => import('./ReportPinMap'), { ssr: false, loadi
 function ReportDetailModal({ report, onClose }: { report: Report; onClose: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const [mediaMode, setMediaMode] = useState<'thumb' | 'full'>('thumb');
+  const [cleanupTask, setCleanupTask] = useState<{ id: string; status: string; title: string } | null | undefined>(undefined);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [taskError, setTaskError] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -57,6 +61,48 @@ function ReportDetailModal({ report, onClose }: { report: Report; onClose: () =>
       document.body.style.overflow = '';
     };
   }, [onClose]);
+
+  // Check if a cleanup task already exists for this report
+  useEffect(() => {
+    fetch(`/api/cleanup/by-report/${report.id}`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => setCleanupTask(d.task ?? null))
+      .catch(() => setCleanupTask(null));
+  }, [report.id]);
+
+  async function handleCreateCleanupTask() {
+    setCreatingTask(true);
+    setTaskError('');
+    try {
+      const csrf = await getCsrfToken();
+      const severityToPriority: Record<string, string> = {
+        low: 'low', medium: 'medium', high: 'high', critical: 'critical',
+      };
+      const body = {
+        title: `Cleanup: ${report.address || report.city || 'Waste site'}`,
+        description: report.description || undefined,
+        address: report.address || undefined,
+        latitude: report.latitude ?? undefined,
+        longitude: report.longitude ?? undefined,
+        priority: severityToPriority[report.severity] || 'medium',
+        garbage_photo_urls: report.image_url ? [report.image_url] : [],
+        report_id: report.id,
+      };
+      const res = await fetch('/api/cleanup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf ?? '' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+      setCleanupTask({ id: data.task.id, status: data.task.status, title: data.task.title });
+    } catch (e) {
+      setTaskError(e instanceof Error ? e.message : 'Failed to create cleanup task');
+    } finally {
+      setCreatingTask(false);
+    }
+  }
 
   const isVideo = report.media_type === 'video' || !!report.video_url;
   const thumbUrl = report.image_url;
@@ -206,6 +252,93 @@ function ReportDetailModal({ report, onClose }: { report: Report; onClose: () =>
                 <div style={{ fontSize: '0.78rem', fontFamily: 'monospace', color: 'rgba(255,255,255,0.55)' }}>
                   {report.latitude!.toFixed(6)}, {report.longitude!.toFixed(6)}
                 </div>
+              </div>
+            )}
+
+            {/* ── Cleanup task section ── */}
+            {report.status !== 'rejected' && (
+              <div style={{ borderTop: '1px solid #1e1a24', paddingTop: 16 }}>
+                <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.3)', marginBottom: 10 }}>Cleanup Task</div>
+
+                {/* Loading state */}
+                {cleanupTask === undefined && (
+                  <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.3)' }}>Checking…</div>
+                )}
+
+                {/* Already resolved */}
+                {report.status === 'resolved' && cleanupTask === null && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'rgba(74,222,128,0.07)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: 8 }}>
+                    <span style={{ color: '#4ade80', fontSize: '1rem' }}>✓</span>
+                    <span style={{ fontSize: '0.8rem', color: '#4ade80', fontWeight: 600 }}>Report resolved</span>
+                  </div>
+                )}
+
+                {/* Cleanup task exists */}
+                {cleanupTask && (
+                  <div style={{ padding: '12px 14px', background: 'rgba(201,169,110,0.07)', border: '1px solid rgba(201,169,110,0.2)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '0.78rem', color: '#C9A96E', fontWeight: 600 }}>Cleanup task created</span>
+                      <span style={{
+                        padding: '2px 8px', borderRadius: 12, fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase',
+                        background: cleanupTask.status === 'completed' ? 'rgba(74,222,128,0.12)' : 'rgba(251,191,36,0.12)',
+                        color: cleanupTask.status === 'completed' ? '#4ade80' : '#fbbf24',
+                        border: `1px solid ${cleanupTask.status === 'completed' ? 'rgba(74,222,128,0.3)' : 'rgba(251,191,36,0.3)'}`,
+                      }}>
+                        {cleanupTask.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cleanupTask.title}</div>
+                    <a href="/reporter/cleanup" style={{ fontSize: '0.72rem', color: '#C9A96E', textDecoration: 'none', fontWeight: 600 }}>View in Cleanup Jobs →</a>
+                  </div>
+                )}
+
+                {/* No cleanup task yet — show create button */}
+                {cleanupTask === null && report.status !== 'resolved' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.38)', margin: 0, lineHeight: 1.5 }}>
+                      Create a cleanup task so volunteers can clean this site and submit proof. Once you verify the proof, this report will be marked as resolved.
+                    </p>
+                    {taskError && (
+                      <div style={{ padding: '8px 12px', background: 'rgba(220,38,38,0.09)', border: '1px solid rgba(220,38,38,0.2)', borderRadius: 6, color: '#f87171', fontSize: '0.75rem' }}>
+                        {taskError}
+                      </div>
+                    )}
+                    <button
+                      onClick={handleCreateCleanupTask}
+                      disabled={creatingTask}
+                      style={{
+                        padding: '10px 18px',
+                        background: creatingTask ? 'rgba(201,169,110,0.1)' : 'rgba(201,169,110,0.15)',
+                        border: '1px solid rgba(201,169,110,0.4)',
+                        borderRadius: 8,
+                        color: '#C9A96E',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        cursor: creatingTask ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        transition: 'background 0.15s',
+                        opacity: creatingTask ? 0.6 : 1,
+                      }}
+                    >
+                      {creatingTask ? (
+                        <>
+                          <style>{`@keyframes mrSpin { to { transform: rotate(360deg); } }`}</style>
+                          <div style={{ width: 12, height: 12, border: '2px solid rgba(201,169,110,0.2)', borderTopColor: '#C9A96E', borderRadius: '50%', animation: 'mrSpin 0.7s linear infinite' }} />
+                          Creating…
+                        </>
+                      ) : (
+                        <>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 5v14M5 12h14" />
+                          </svg>
+                          Create Cleanup Task
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

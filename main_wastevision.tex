@@ -1,0 +1,887 @@
+% WasteVision AI — FSD Project Report (pdflatex, run twice)
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{parskip}
+\usepackage{tikz}
+\usepackage{mdframed}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% \imgplaceholder{height cm}{label} — swap with \includegraphics when ready
+\newcommand{\imgplaceholder}[2]{%
+  \begin{tikzpicture}
+    \fill[gray!10] (0,0) rectangle (\linewidth,#1);
+    \draw[gray!50, dashed, line width=1pt] (0,0) rectangle (\linewidth,#1);
+    \node[gray!60, font=\large\itshape] at (0.5\linewidth, 0.5*#1)
+      {[ Screenshot: #2 ]};
+  \end{tikzpicture}%
+}
+
+\onehalfspacing
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}
+  {\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries}
+  {\thesection}{1em}{}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsubsection}{1em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyhead[C]{\small\textit{WasteVision AI: Urban Waste Detection and Community Monitoring Platform}}
+\fancyfoot[L]{\small\textbf{Department of AI \& DS}}
+\fancyfoot[R]{\small Page \thepage}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+  \fancyfoot[L]{\small\textbf{Department of AI \& DS}}
+  \fancyfoot[R]{\small Page \thepage}
+}
+
+\renewcommand{\cftchapdotsep}{\cftdotsep}
+
+\begin{document}
+
+\begin{titlepage}
+\begin{center}
+
+\vspace*{1cm}
+
+{\large \bfseries PROJECT REPORT ON}
+
+\vspace{0.7cm}
+
+\begin{minipage}{0.85\textwidth}
+\centering
+{\Large \bfseries
+WASTEVISION AI: A FULL STACK DEEP LEARNING PLATFORM FOR URBAN WASTE DETECTION AND COMMUNITY-DRIVEN ENVIRONMENTAL MONITORING USING YOLOv8
+}
+\end{minipage}
+
+\vspace{0.8cm}
+
+{\normalsize \textit{A report submitted in partial fulfillment of the requirements for}}
+
+\vspace{0.6cm}
+
+\begin{minipage}{0.7\textwidth}
+\centering
+{\large \bfseries
+PROFESSIONAL CORE COURSE --\\
+FULL STACK DEVELOPMENT (AD2604-1)
+}
+\end{minipage}
+
+\vspace{0.9cm}
+
+{\normalsize \bfseries Submitted by}
+
+\vspace{0.4cm}
+
+\begin{tabular}{p{7cm}r}
+  \textbf{Adithya S Nayak}      & \textbf{NNM23AD004} \\
+  \textbf{Abhin Balakrishna}    & \textbf{NNM23AD001} \\
+  \textbf{Ashmika}              & \textbf{NNM23AD015} \\
+  \textbf{Ashiq}                & \textbf{NNM23AD014} \\
+\end{tabular}
+
+\vspace{0.9cm}
+
+{\normalsize \bfseries Under the Guidance of}
+
+\vspace{0.3cm}
+
+{\normalsize \bfseries Dr. Navaneeth Bhaskar}
+
+{\normalsize Assistant Professor Gd. III}
+
+\vspace{0.7cm}
+
+{\normalsize \bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE \& DATA SCIENCE}
+
+\vspace{0.4cm}
+
+\includegraphics[height=2.2cm]{logo.jpeg}
+
+\end{center}
+\end{titlepage}
+\pagenumbering{roman}
+
+\newpage
+\thispagestyle{empty}
+
+\begin{center}
+\includegraphics[height=2.2cm]{logo.jpeg}
+
+\vspace{0.3cm}
+{\normalsize \bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE \& DATA SCIENCE}
+\end{center}
+
+\vspace{0.3cm}
+
+\vspace{0.8cm}
+
+\begin{center}
+{\large \bfseries CERTIFICATE}
+\end{center}
+
+\vspace{0.8cm}
+
+\begin{center}
+\begin{minipage}{0.85\textwidth}
+
+This is to certify that the project entitled
+\textbf{``WasteVision AI: A Full Stack Deep Learning Platform for Urban Waste Detection and Community-Driven Environmental Monitoring Using YOLOv8''} is a part of the Professional Core Course Full Stack Development (AD2604-1). This report has
+been submitted by Adithya S Nayak (NNM23AD004),
+Abhin Balakrishna (NNM23AD001),
+Ashmika (NNM23AD015) and Ashiq
+(NNM23AD014) of VI-semester B.~Tech, bonafide students of NMAM Institute of
+Technology, Nitte. The project work has been carried out during
+the academic year 2025--2026.
+\end{minipage}
+\end{center}
+
+\vfill
+
+\noindent
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.5pt}\\
+\textbf{Course Coordinator}
+\end{minipage}
+\hfill
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.5pt}\\
+\textbf{Project Guide}
+\end{minipage}
+
+\newpage
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+WasteVision AI is a full-stack deep learning platform designed to address the growing challenge of urban waste management through automated computer vision, community-driven reporting, and coordinated cleanup workflows. The system enables citizens, field reporters, and administrators to collaboratively detect, document, and remediate waste incidents across urban and peri-urban environments in a unified, role-aware application.
+
+The platform is built on a three-tier architecture comprising a \textbf{Next.js~16} frontend, a \textbf{FastAPI} backend, and a \textbf{Supabase PostgreSQL} database with PostGIS spatial extensions. All frontend API calls are routed exclusively through the backend, ensuring strict data isolation and a clean separation of concerns. The backend exposes fifteen RESTful API routers covering detection, reporting, mapping, cleanup coordination, campaign management, trust scoring, analytics, and administration.
+
+At the core of the platform is a fine-tuned \textbf{YOLOv8m} object detection model trained on a custom annotated dataset of three waste classes: general waste, plastic bags, and plastic bottles. The model operates at a 768\(\times\)768 pixel resolution with a confidence threshold of 0.45, achieving a mean Average Precision at IoU 0.5 of 60.04\% on the held-out test set. Inference is executed asynchronously within a thread pool executor to preserve the responsiveness of FastAPI's event loop during CPU-bound detection workloads.
+
+The platform implements a three-tier role architecture comprising users, reporters, and administrators. Reporters submit geo-tagged waste reports with AI-analysed media; administrators review submissions, manage hotspots, coordinate cleanup tasks, and oversee campaigns. An interactive \textbf{Leaflet.js} waste map displays severity-coded pins and pollution hotspot zones derived from spatial clustering of approved reports. A gamified trust tier system awards points for community contributions, sustaining engagement through transparent progression milestones. A comprehensive security stack employs \textbf{JWT HttpOnly cookie} authentication, \textbf{CSRF} protection, database row-level security policies, and a full set of HTTP security response headers.
+
+Overall, WasteVision AI demonstrates the design and implementation of a production-ready, full-stack environmental monitoring system that bridges the gap between AI-powered waste detection and structured community remediation workflows.
+
+\newpage
+
+\tableofcontents
+\newpage
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\newpage
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Introduction}
+\label{chap:intro}
+
+\section{Overview}
+
+Rapid urbanisation has transformed the scale and complexity of municipal solid waste management worldwide. As cities expand, traditional monitoring approaches — scheduled inspections, citizen complaint portals, and manual field surveys — are unable to keep pace with the volume and geographic dispersion of waste incidents. A road littered with plastic bags, a waterway choked with bottles, or an illegal dumping site growing undetected for weeks represent not only an ecological hazard but a public health risk that reactive, human-only workflows consistently fail to address in time.
+
+Advances in computer vision and deep learning have created a genuine opportunity to change this. Single-shot object detectors such as YOLOv8 can identify waste categories in real-world images in under three seconds on commodity hardware. Geospatial databases can cluster individual reports into pollution hotspots automatically. Role-aware collaboration platforms can route detected incidents through structured remediation workflows. Yet no existing open system brings all of these capabilities together in a coherent, deployable application.
+
+\textbf{WasteVision AI} was built to close this gap. It is a full-stack web platform that combines a fine-tuned YOLOv8m detection model, a high-performance asynchronous Python backend, an interactive geospatial map, and a community engagement layer into a single, unified application that takes a waste incident from image capture all the way through to verified, logged cleanup.
+
+\section{Problem Statement}
+
+Effective urban waste remediation requires three capabilities to coexist simultaneously within a single system:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{\arabic*.}]
+  \item \textbf{Automated, real-time detection:} The ability to analyse submitted images and video frames using a trained object detection model and instantly return class labels, confidence scores, and bounding box coordinates without human labelling effort.
+  \item \textbf{Geo-tagged, role-aware reporting:} A structured submission workflow where geo-coordinates are captured at the point of upload, severity is classified by the reporter, and submissions are queued for administrator approval before appearing on the public map, preventing unverified data from polluting the shared geospatial dataset.
+  \item \textbf{Closed-loop remediation tracking:} A cleanup coordination module that links approved waste reports through pollution hotspot aggregation to concrete, assignable cleanup tasks, and records verifiable proof of completion to produce a measurable environmental impact log.
+\end{enumerate}
+
+No existing production-grade open platform satisfies all three requirements simultaneously. WasteVision AI is designed to address exactly this gap while remaining architecturally coherent enough to be maintained and extended by a small team.
+
+\section{Project Objectives}
+
+The primary objectives of this project are:
+
+\begin{itemize}[leftmargin=*]
+  \item Design and implement a \textbf{decoupled three-tier architecture} with a Next.js frontend and FastAPI backend communicating over a clean REST API, with the frontend holding no database credentials.
+  \item Fine-tune a \textbf{YOLOv8m detection model} on a custom annotated three-class waste dataset and serve it as a real-time asynchronous inference API endpoint.
+  \item Build an \textbf{interactive geospatial map} using Leaflet.js that renders severity-coded waste report pins and auto-detected pollution hotspot zones derived from spatial clustering of approved reports using PostGIS.
+  \item Implement a \textbf{three-tier role architecture} — user, reporter, and administrator — with JWT HttpOnly cookie authentication, CSRF protection, and row-level database security policies enforcing strict per-role data access.
+  \item Deliver a \textbf{closed-loop cleanup coordination system} with a three-stage task lifecycle, proof-of-completion photo verification, and a gamified trust tier system that awards points for community contributions.
+  \item Provide an \textbf{administrator analytics dashboard} aggregating over 65 platform metrics covering detection activity, report volumes, cleanup completion rates, campaign participation, and environmental impact.
+\end{itemize}
+
+\section{Scope and Limitations}
+
+WasteVision AI is presented as a research and academic prototype. The YOLOv8m model is trained on three waste classes — general waste, plastic bags, and plastic bottles — which covers a substantial fraction of common urban litter but does not encompass the full taxonomy of waste types. The pollution hotspot algorithm uses a fixed-radius spatial clustering approach; more sophisticated geospatial clustering methods such as DBSCAN on PostGIS data remain a roadmap item.
+
+The platform is scoped to English-language interfaces and standard browser-based image and video upload. An offline-capable mobile application for field reporters, real-time video stream ingestion from fixed environmental cameras, and satellite-based large-area monitoring are identified as future extensions. Image storage uses AWS S3 with an automatic local filesystem fallback, and the deployment target is a single-node server without horizontal scaling. These constraints are intentional for the prototype phase and define a clear path toward production readiness.
+
+\section{Report Organisation}
+
+Chapter~\ref{chap:techstack} introduces the technology stack and the rationale for key technology choices. Chapter~\ref{chap:architecture} describes the overall three-tier system architecture and communication patterns. Chapter~\ref{chap:frontend} details the frontend implementation including the map interface, detection flow, and role-specific pages. Chapter~\ref{chap:backend} covers the backend API layer, detection pipeline, authentication, and cleanup coordination. Chapter~\ref{chap:database} describes the database and storage tier including the fifteen-table schema, PostGIS spatial design, and row-level security. Chapter~\ref{chap:ml} explains the YOLOv8m model, training methodology, and inference pipeline. Chapter~\ref{chap:community} covers the community and safety features including the trust tier system, campaign management, and the security stack. Chapter~\ref{chap:conclusion} concludes with lessons learned and future directions.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Technology Stack}
+\label{chap:techstack}
+
+\section{Overview}
+
+WasteVision AI is built entirely on open-source or freely available developer tools. Technology choices were guided by three criteria: suitability for computer vision and geospatial workloads, developer ergonomics for a small team operating under an academic timeline, and production-grade reliability for a publicly deployable platform. Table~\ref{tab:techstack} summarises the full stack.
+
+\begin{table}[H]
+  \caption{WasteVision AI Technology Stack}
+  \label{tab:techstack}
+  \centering
+  \begin{tabular}{@{}p{3cm}p{3.5cm}p{7.5cm}@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Technology} & \textbf{Role} \\
+    \midrule
+    Frontend      & Next.js 16              & App Router, API proxy rewrites, SSR \\
+    UI Library    & React 19                & Component model, hooks, context \\
+    Styling       & Tailwind CSS 4          & Utility-first responsive design \\
+    Map           & Leaflet.js 1.9          & Interactive waste map with pins and hotspot overlays \\
+    Language      & TypeScript 5            & Type safety across all frontend code \\
+    Backend       & FastAPI 0.128           & Async Python API, 15 RESTful routers \\
+    Server        & Uvicorn 0.40            & ASGI server, asyncio event loop \\
+    ML Model      & YOLOv8m (Ultralytics)   & Three-class waste object detection \\
+    Deep Learning & PyTorch 2.10            & Model inference runtime \\
+    Image I/O     & OpenCV 4.13             & Frame extraction, image pre-processing \\
+    Database      & Supabase PostgreSQL     & Primary relational store, Auth, Storage \\
+    Spatial       & PostGIS                 & Hotspot spatial clustering, radius filtering \\
+    Auth          & Supabase Auth           & Email/password and Google OAuth \\
+    Storage       & AWS S3 / Supabase       & Media file storage with local fallback \\
+    Auth Tokens   & PyJWT (HS256)           & JWT cookie validation and issuance \\
+    Launcher      & Node.js run-dev.js      & Cross-platform dual-server development launcher \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Frontend Technology Choices}
+
+\textbf{Next.js 16 with App Router} was selected because its built-in API route rewriting allows all frontend calls to target local \texttt{/api/*} paths, which Next.js transparently proxies to the FastAPI backend. This eliminates cross-origin request complexity during development and mirrors the Nginx proxy configuration used in production. The App Router's file-based routing also kept the project structure intuitive as the number of role-specific pages grew.
+
+\textbf{Leaflet.js via react-leaflet} was chosen for the interactive map over alternatives such as Mapbox GL or Google Maps for two reasons. First, Leaflet is fully open-source with no API key requirement for the base tile layer when using OpenStreetMap tiles. Second, react-leaflet's component model integrates naturally with React's state management, making it straightforward to re-render severity-coded markers and hotspot overlay circles in response to filter state changes without full page reloads.
+
+\textbf{Tailwind CSS 4} was preferred over a component library such as Material UI or Chakra UI because it enforces a consistent design vocabulary through utility classes without imposing an opinionated component structure. This gave the team full control over the appearance of the detection results overlay, the map sidebar, and the admin dashboard without fighting pre-styled defaults.
+
+\section{Backend Technology Choices}
+
+\textbf{FastAPI} was the clear choice for the backend. Its async-first design and automatic OpenAPI documentation generation make it well-suited for a service where CPU-bound YOLOv8 inference must coexist with I/O-bound database and storage operations on a single event loop. FastAPI's dependency injection system provided a clean abstraction for the role-based access control guards applied to all protected routes.
+
+\textbf{YOLOv8m} was selected over lighter variants (nano, small) and heavier variants (large, extra-large) after evaluating the accuracy–latency trade-off for three-class waste detection. The medium configuration with 25.9 million parameters provided sufficient model capacity for the discrimination task — particularly for the challenging plastic bag class — without exceeding the memory constraints of a single-GPU deployment server. The anchor-free detection head in YOLOv8 eliminates the need to tune anchor priors, which is advantageous when target objects vary widely in shape and aspect ratio across outdoor scenes.
+
+\textbf{Supabase} was chosen over a self-hosted PostgreSQL instance to reduce operational complexity. Supabase provides a managed PostgreSQL database, a built-in authentication service with OAuth provider support, and an S3-compatible object storage service under a single SDK, replacing three separate infrastructure components with one. Row-level security policies are defined directly in Supabase and are enforced at the database engine level, providing a defence-in-depth security layer independent of the application code.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{System Architecture}
+\label{chap:architecture}
+
+\section{High-Level Overview}
+
+WasteVision AI follows a strict three-tier architecture in which the presentation layer, application layer, and data layer are fully decoupled. The Next.js frontend communicates exclusively with the FastAPI backend through HTTP/JSON REST calls; it holds no database credentials and never contacts Supabase directly. The FastAPI backend is the single point of entry to the data layer, responsible for all business logic, authentication validation, model inference orchestration, and database interaction.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{architecture.png}
+  \caption{WasteVision AI three-tier system architecture: Next.js frontend, FastAPI backend, and the Supabase data layer connected through a clean REST API boundary.}
+  \label{fig:system}
+\end{figure}
+
+This architecture was deliberately chosen because it provides a single point of security enforcement. Every request,whether a detection upload, a map pin query, or an admin approval action,passes through the backend's authentication middleware and role-based access control guards before any database or storage operation is performed. The frontend is a pure presentation layer that renders data returned by the API and can be replaced or redeployed independently of the backend.
+
+\section{Service Decomposition}
+
+The application consists of two independently runnable services and one cloud-hosted data platform:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{\arabic*.}]
+  \item \textbf{next-app:} The Next.js 16 frontend development server on port 3000. In production, this is replaced by a static export served via Nginx or a Vercel edge deployment. All API calls target \texttt{/api/*} routes, which Next.js rewrites to the FastAPI backend, ensuring no direct browser-to-database communication even in development.
+  \item \textbf{api:} The FastAPI backend running on Uvicorn, port 8000. This service loads the YOLOv8m model weights at startup into a singleton \texttt{YOLOService} instance and exposes fifteen routers covering all platform functionality. It is the only service that holds Supabase credentials.
+  \item \textbf{Supabase Cloud:} A managed PostgreSQL database with PostGIS, a Supabase Auth service for email/password and Google OAuth, and an S3-compatible object storage bucket. Supabase enforces row-level security policies at the database engine level as a second-line defence below the application layer.
+\end{enumerate}
+
+A cross-platform Node.js launcher script (\texttt{run-dev.js}) starts both local services concurrently, routing their output to colour-coded terminal streams, so a single \texttt{npm run dev} command launches the full development stack.
+
+\section{Communication Patterns}
+
+Two communication patterns are used across the system.
+
+\textbf{HTTP REST (JSON)} is used for all standard API calls: authentication, report submission, map pin retrieval, admin actions, and analytics queries. The frontend uses the browser Fetch API with credentials included so that HttpOnly cookies are automatically attached. JSON is the universal data exchange format; file uploads use \texttt{multipart/form-data}.
+
+\textbf{WebSocket} is used by the real-time notification system. When a reporter's submission is reviewed by an admin, or when a new cleanup task is assigned, a WebSocket message is pushed to the relevant connected client to update the notification bell without requiring a page refresh.
+
+\section{Request Data Flow}
+
+A typical waste report submission follows this path through the system:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{Step \arabic*.}]
+  \item The reporter selects an image on the \texttt{/submit} page. The frontend sends a \texttt{POST /detect} request with the image as multipart form data.
+  \item The FastAPI \texttt{detect} router validates the JWT cookie, checks the user's role, and dispatches the image to the \texttt{YOLOService} singleton inside an \texttt{asyncio.run\_in\_executor} thread pool call to avoid blocking the event loop.
+  \item YOLOv8m runs inference at 768\(\times\)768 resolution. Detections above the 0.45 confidence threshold are returned to the route handler as a list of class, confidence, and bounding box tuples.
+  \item The frontend renders the detection overlay on the image preview and enables the report submission form fields.
+  \item The reporter fills in GPS coordinates, severity, and description, then submits via \texttt{POST /reports}. The backend inserts a row with status \texttt{pending} into the \texttt{reports} table and persists the detection rows to the \texttt{detections} table. If the reporter has a sufficiently high trust tier, the report is auto-approved and a \texttt{map\_pins} row is immediately created.
+  \item All admins receive a WebSocket notification about the pending submission. On approval via \texttt{PUT /admin/reports/\{id\}/approve}, a database trigger creates the \texttt{map\_pins} row and triggers the PostGIS hotspot recalculation for the surrounding area.
+  \item The reporter receives an in-app notification that their report was approved and the pin is now visible on the public map.
+\end{enumerate}
+
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Frontend Implementation}
+\label{chap:frontend}
+
+\section{Application Structure}
+
+The frontend is a Next.js 16 application using the App Router. Routes are organised into three access tiers: public routes accessible without authentication (\texttt{/}, \texttt{/about}, \texttt{/map}, \texttt{/stats}), authenticated routes for all logged-in users (\texttt{/history}, \texttt{/profile}, \texttt{/notifications}), and role-restricted routes for reporters (\texttt{/submit}, \texttt{/my-reports}, \texttt{/cleanup}) and administrators (\texttt{/admin} and all sub-routes). Route protection is enforced by a shared \texttt{AuthContext} that reads the user role from the decoded JWT and redirects unauthorised access attempts.
+
+Global authentication state is managed through a React context provider that wraps the entire application. API communication is centralised in a typed fetch utility that automatically attaches the session cookie on every outgoing request and handles token refresh on 401 responses transparently.
+
+\section{Landing Page}
+
+The landing page is the public-facing entry point of the application. It introduces WasteVision AI to new visitors and directs them toward sign-up. The page is structured into three sections: a hero area with the platform headline and a call-to-action button leading to the sign-up flow, a features section presenting the AI detection, interactive map, and community cleanup capabilities as card components, and a closing section with platform statistics and a footer with navigation links.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{images/landing.png}
+  \caption{WasteVision AI landing page hero section with platform headline and sign-up call-to-action.}
+  \label{fig:landing}
+\end{figure}
+
+\section{Login and Sign-Up Page}
+
+Authentication is handled through the backend's \texttt{/auth/*} router, which wraps Supabase Auth. The login page presents a clean form supporting email/password credentials and a Google OAuth option. On successful authentication, the backend sets two HttpOnly Secure cookies,an access token with a one-hour TTL and a refresh token with a seven-day TTL,in the Set-Cookie response header. JavaScript running in the browser cannot read these cookies, preventing credential theft via cross-site scripting.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{images/login.png}
+  \caption{WasteVision AI login page with email/password and Google OAuth sign-in options.}
+  \label{fig:login}
+\end{figure}
+
+New users who register via the sign-up form are assigned the \texttt{user} role by default. After initial registration, a mandatory profile completion step collects a display name and notification preferences before the user is permitted to access any protected route.
+
+\newpage
+
+\section{Waste Detection Interface}
+
+The detection interface is the core reporter-facing feature of the platform. It is the primary page reporters use to analyse waste images before submitting geo-tagged reports.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{images/detect.png}
+  \caption{Waste detection interface showing the upload zone, AI detection overlay with bounding boxes and confidence scores, and the report submission form.}
+  \label{fig:detect}
+\end{figure}
+
+\subsection{Upload and Detection Preview}
+
+The upload zone accepts JPEG, PNG, and WEBP images up to 20\,MB, and MP4, MOV, AVI, WEBM, and MKV videos up to 100\,MB. File type validation using MIME type checking and size validation are performed client-side before the request is dispatched. On image upload, the frontend immediately sends the file to \texttt{POST /detect} and renders the detection bounding boxes as SVG overlays on the image preview, labelled with class name and confidence percentage. Each bounding box is colour-coded by class: orange for general waste, blue for plastic bags, and green for plastic bottles.
+
+\subsection{Geolocation Capture}
+
+Below the detection preview, a geolocation capture component requests the browser GPS permission and populates latitude and longitude fields automatically. For reporters in controlled environments or indoors, a fallback embedded mini-map allows manual pin dropping. The coordinates are sent as part of the report submission payload and stored in the \texttt{reports} table for use in hotspot spatial queries.
+
+\subsection{Report Submission Form}
+
+After the detection preview is confirmed, the reporter completes the report form with a free-text description of the waste situation, a severity classification (Low, Medium, High, or Critical), and optional hashtag-style tags such as \texttt{\#roadside} or \texttt{\#river}. A final preview summarises the uploaded media thumbnail, detection results, map pin location, and severity before the reporter submits via \texttt{POST /reports}.
+
+\section{Interactive Waste Map}
+
+The map page is the primary public-facing feature of the platform. It renders all approved waste report pins on a Leaflet.js map using OpenStreetMap as the base tile layer.
+
+\begin{figure}[H]
+  \centering
+ \includegraphics[width=\textwidth]{map.png}
+  \caption{Interactive waste map showing severity-coded report pins, pollution hotspot zone circles, and the filter sidebar with class and severity controls.}
+  \label{fig:map}
+\end{figure}
+
+\subsection{Severity-Coded Markers}
+
+Each approved report is rendered as a circular marker whose fill colour reflects the report's severity: green for Low, amber for Medium, red for High, and dark red with a pulsing ring for Critical. Clicking a marker opens a popup panel showing the report thumbnail, detected waste classes with confidence scores, the reporter display name, the submission timestamp, and a link to the full report detail page.
+
+\subsection{Pollution Hotspot Overlays}
+
+Areas where multiple approved reports cluster within a defined radius are automatically aggregated into pollution hotspots by a PostGIS spatial query. Each hotspot is rendered as a semi-transparent circle overlay on the map, with radius proportional to the severity score and fill colour on the same severity colour scale as individual pins. Clicking a hotspot overlay opens a sidebar panel listing all contributing reports, the cumulative detected waste count, and the linked cleanup request status if one has been created.
+
+\subsection{Map Filters}
+
+A collapsible filter sidebar allows users to filter the visible pins by waste class, severity level, and date range. A toggle switch enables a waste density heatmap overlay generated from the same pin coordinate dataset. All filter changes update the map state through a React context without requiring a page navigation or full data re-fetch.
+
+\section{Reporter Submission Pages}
+
+Reporters have access to a personal submissions dashboard at \texttt{/my-reports}, which lists all their submissions with status badges: Pending Review (amber), Approved (green), and Rejected (red). Each row shows a thumbnail, submission timestamp, severity, and detection count. Clicking a row opens the full report detail page with the AI detection breakdown, the reviewer's note if rejected, and a direct link to the map pin for approved reports.
+
+\begin{figure}[H]
+  \centering
+   \includegraphics[width=\textwidth]{myreports.png}
+  \caption{Reporter's submission history page showing status badges, detection thumbnails, and per-report action controls.}
+  \label{fig:myreports}
+\end{figure}
+
+The \texttt{/cleanup/my} page lists cleanup tasks assigned to the reporter. Each task shows the linked waste report location, site photos, and an action area with an Accept button and, once accepted, a Mark Complete button that opens a proof photo upload dialog.
+
+\section{Administrator Dashboard}
+
+The administrator dashboard at \texttt{/admin} provides a high-level overview of platform health through KPI cards: total scans, pending reports awaiting review, active hotspots, open cleanup tasks, and current-month environmental impact in kilograms. A recent activity feed shows the last twenty events with actor identity and timestamp.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{admin.png}
+  \caption{Administrator dashboard showing KPI summary cards, platform activity feed, and navigation to the report queue, user management, and analytics sub-pages.}
+  \label{fig:admin}
+\end{figure}
+
+\subsection{Report Review Queue}
+
+The \texttt{/admin/reports} page presents all pending submissions in a paginated table with sortable columns for submission date, reporter trust tier, severity, and detected waste count. Each row has three inline action buttons: Approve (green), Reject with reason (red), and Flag for later review (amber). On approval, the backend creates the map pin and triggers the hotspot recalculation without requiring the admin to leave the queue page.
+
+\subsection{Analytics Page}
+
+The \texttt{/admin/analytics} page renders charts for detection volume over time broken down by waste class, report approval rate trend, hotspot severity distribution, cleanup task completion rate, and campaign participation counts. All chart data is fetched from \texttt{GET /admin/stats}, which aggregates over 65 metrics from the \texttt{analytics} table.
+
+\section{Authentication and Route Protection}
+
+Route protection is implemented through a higher-order component wrapper applied to all authenticated and role-restricted layouts. On initial page load the wrapper calls \texttt{GET /auth/me} to verify the session cookie and retrieve the user profile including the role field. If the response is 401, the user is redirected to \texttt{/auth/login}. If the role does not satisfy the route's required minimum role, the user is redirected to the home page. This check runs before any protected page HTML is rendered.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Backend Implementation}
+\label{chap:backend}
+
+\section{API Layer Architecture}
+
+The backend is a FastAPI 0.128 application running on Uvicorn with a pure asyncio event loop. The design follows a single principle: never block the event loop. Every I/O operation,database queries, Supabase storage uploads, reverse geocoding calls, and model inference,is either awaited as a coroutine or dispatched to a thread pool via \texttt{asyncio.run\_in\_executor} for CPU-bound work.
+
+The application is divided into fifteen routers, each mounted under a descriptive path prefix. A shared authentication middleware registered before all routers extracts and validates the JWT from the incoming cookie on every protected request. The \texttt{require\_role()} FastAPI dependency is then composed with individual route handlers to enforce the minimum role required for each endpoint.
+
+\section{Authentication and Role-Based Access Control}
+
+\subsection{JWT Cookie Authentication}
+
+Authentication uses Supabase Auth supporting email/password and Google OAuth. On successful login, the \texttt{POST /auth/login} endpoint calls the Supabase Auth SDK, receives a session object, and sets two HttpOnly Secure cookies: \texttt{wv\_access\_token} with a one-hour TTL and \texttt{wv\_refresh\_token} with a seven-day TTL. Subsequent requests are validated using PyJWT with HS256 against the \texttt{SUPABASE\_JWT\_SECRET} environment variable, with a network fallback to \texttt{supabase.auth.get\_user()} when local validation fails.
+
+\subsection{CSRF Protection}
+
+All state-mutating operations (POST, PUT, PATCH, DELETE) require a CSRF token sent in the \texttt{X-CSRF-Token} request header and validated server-side. The CSRF token is issued as a separate non-HttpOnly cookie on login, readable by JavaScript only for inclusion in request headers. This double-submit cookie pattern prevents cross-site request forgery without requiring server-side session storage.
+
+\subsection{Role Enforcement}
+
+Three roles are enforced by the \texttt{require\_role()} FastAPI dependency: \texttt{user} (public map access, informal reports queued for approval), \texttt{reporter} (pre-approved reports, cleanup tasks, campaign management), and \texttt{admin} (full platform control). Suspended accounts return a 403 response regardless of role. The role is read from the \texttt{users} table row associated with the validated JWT subject, not from the token itself, so role changes take effect immediately without requiring re-authentication.
+
+\section{Detection and Report Pipeline}
+
+The waste detection and report generation pipeline is the most performance-critical path in the backend. It combines asynchronous I/O for storage operations with thread-pool-dispatched synchronous inference for the YOLOv8 model.
+
+\subsection{Image Detection Endpoint}
+
+The \texttt{POST /detect} endpoint accepts a multipart file upload, validates the MIME type against the allowlist (image/jpeg, image/png, image/webp), saves the file to a temporary local path, and dispatches the inference call to a thread pool executor. The \texttt{YOLOService} singleton,instantiated once at application startup to avoid repeated model loading overhead,runs YOLOv8m inference at 768\(\times\)768 resolution and returns all detections above the 0.45 confidence threshold. The response includes the class label, confidence score, and normalised bounding box coordinates for each detection, along with a summary of the primary class and estimated waste mass in kilograms based on a per-class lookup table.
+
+\subsection{Video Detection Endpoint}
+
+The \texttt{POST /detect/video} endpoint accepts video files up to 100\,MB in MP4, MPEG, MOV, AVI, WEBM, and MKV formats. OpenCV \texttt{cv2.VideoCapture} extracts frames at a configurable interval (default: every two seconds, maximum six frames). YOLOv8m inference runs on each extracted frame and the results are aggregated into a unified detection summary reporting the total objects found, the predominant waste class, and the per-class confidence distribution across all frames.
+
+\subsection{Report Submission}
+
+The \texttt{POST /reports} endpoint creates the report database record with status \texttt{pending}, persists all detection rows linked to the report, uploads the media file to AWS S3 (with fallback to the local \texttt{/uploads/} static mount), performs reverse geocoding to convert the submitted lat/lng to a human-readable address, and awards three trust points to the submitting reporter. For reporters with a trust tier of Gold or above, the status is immediately set to \texttt{approved} and a \texttt{map\_pins} row is created in the same transaction, bypassing the admin review queue.
+
+\section{Cleanup Coordination}
+
+The cleanup coordination module implements a three-stage task lifecycle managed by the \texttt{/cleanup} router.
+
+A reporter creates a task linked to a waste report site, attaching up to five garbage-site photographs (status: \texttt{open}). Volunteers upload one to five proof-of-completion photographs; on submission the task transitions to \texttt{proof\_submitted}. The reporter who created the task then either confirms the cleanup,transitioning the status to \texttt{completed} and awarding the volunteer five trust points,or rejects the proof, reverting the status to \texttt{open} and sending the volunteer a notification with the rejection reason.
+
+\section{API Endpoint Reference}
+
+\begin{table}[H]
+  \caption{Backend API Endpoint Reference}
+  \label{tab:api}
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lllp{5cm}@{}}
+    \toprule
+    \textbf{Endpoint} & \textbf{Method} & \textbf{Auth} & \textbf{Description} \\
+    \midrule
+
+    \texttt{/detect}                       & POST & JWT reporter & Run YOLOv8m on uploaded image \\
+    \texttt{/detect/video}                 & POST & JWT reporter & Run inference on video frames \\
+    \addlinespace
+    \texttt{/reports}                      & POST & JWT reporter & Submit a geo-tagged report \\
+    \texttt{/reports}                      & GET  & JWT any      & List approved public reports \\
+    \texttt{/reports/\{id\}}               & GET  & JWT any      & Single report detail \\
+    \addlinespace
+    \texttt{/map/pins}                     & GET  & None         & All approved map pin coordinates \\
+    \texttt{/map/hotspots}                 & GET  & None         & Active pollution hotspot zones \\
+    \addlinespace
+    \texttt{/cleanup}                      & GET  & JWT any      & Active cleanup request list \\
+    \texttt{/cleanup/\{id\}/complete}      & PUT  & JWT reporter & Submit cleanup proof photos \\
+    \addlinespace
+    \texttt{/campaigns}                    & GET  & None         & Active and upcoming campaigns \\
+    \texttt{/campaigns/\{id\}/join}        & POST & JWT any      & Join a campaign \\
+    \addlinespace
+    \texttt{/auth/login}                   & POST & None         & Email/password login \\
+    \texttt{/auth/signup}                  & POST & None         & New user registration \\
+    \texttt{/auth/logout}                  & POST & JWT any      & Invalidate session \\
+    \texttt{/auth/me}                      & GET  & JWT any      & Current user profile \\
+    \addlinespace
+    \texttt{/notifications}                & GET  & JWT any      & Notification inbox \\
+    \addlinespace
+    \texttt{/admin/reports/\{id\}/approve} & PUT  & JWT admin    & Approve a report \\
+    \texttt{/admin/users}                  & GET  & JWT admin    & All users paginated \\
+    \texttt{/admin/stats}                  & GET  & JWT admin    & Full platform analytics \\
+    \addlinespace
+    \texttt{/health}                       & GET  & None         & Service health check \\
+
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Database and Storage Layer}
+\label{chap:database}
+
+\section{Storage Architecture Overview}
+
+WasteVision AI uses Supabase as its unified data platform, which provides three integrated services: a managed PostgreSQL database with PostGIS spatial extensions, a Supabase Auth service, and an S3-compatible object storage service. Using a single integrated platform rather than separate self-hosted components reduces operational complexity significantly. All three services share the same access control model and are administered through a single management console.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{images/storage.png}
+  \caption{Storage architecture: Supabase PostgreSQL with PostGIS for relational and spatial data, Supabase Auth for identity management, and S3-compatible storage for waste media files.}
+  \label{fig:storage}
+\end{figure}
+
+\section{Database Schema}
+
+The database comprises fifteen tables organised into four functional groups. The core data tables,\texttt{users}, \texttt{reports}, \texttt{detections}, and \texttt{map\_pins},form the foundation of the waste detection and reporting workflow. The operational tables,\texttt{cleanup\_tasks}, \texttt{cleanup\_campaigns}, and \texttt{campaign\_participants},support the community remediation workflows. The engagement tables,\texttt{notifications}, \texttt{watch\_zones}, \texttt{feedback}, and \texttt{reporter\_badges},sustain community participation. The analytics and governance tables,\texttt{analytics}, \texttt{impact\_log}, \texttt{model\_versions}, and \texttt{admin\_logs},support platform measurement and auditability.
+
+\subsection{Core Tables}
+
+The \texttt{users} table stores account records with an email, role field constrained to the values \texttt{admin}, \texttt{reporter}, and \texttt{user}, suspension flag, trust tier label, and cumulative trust point count. The \texttt{reports} table stores each geo-tagged submission with a PostGIS \texttt{GEOGRAPHY(Point,~4326)} column for the coordinates, a severity label, and a status field constrained to \texttt{pending}, \texttt{approved}, \texttt{rejected}, and \texttt{flagged}. The \texttt{detections} table stores individual detection results linked to a report row, with columns for class label, confidence score, and the normalised bounding box in YOLO format (centre-x, centre-y, width, height). Bounding box coordinates are converted to corner format (x1, y1, x2, y2) server-side before being returned to the frontend for overlay rendering.
+
+\subsection{Map Pins and PostGIS Spatial Design}
+
+The \texttt{map\_pins} table caches a denormalised subset of approved report data,coordinates, severity, primary waste class, detected object count, and thumbnail URL,for efficient map rendering. All map tile requests read from this table rather than joining across the full \texttt{reports} and \texttt{detections} tables, reducing query latency for the most frequent read path in the system.
+
+Pollution hotspot aggregation is performed using a PostGIS query that finds all approved \texttt{map\_pins} rows within a configurable clustering radius, groups them by spatial proximity, and writes aggregated hotspot records to the \texttt{pollution\_hotspots} table. This query is triggered after every admin approval action via a PostgreSQL function, ensuring the hotspot layer remains current without any application-level polling.
+
+\begin{table}[H]
+  \caption{Database Table Summary}
+  \label{tab:tables}
+  \centering
+  \begin{tabular}{@{}p{3.8cm}p{9.5cm}@{}}
+    \toprule
+    \textbf{Table} & \textbf{Purpose} \\
+    \midrule
+    users                & Accounts, roles, trust tier and point balance \\
+    reports              & Geo-tagged waste submissions with status lifecycle \\
+    detections           & Per-detection rows linked to a report \\
+    map\_pins            & Denormalised approved report coordinates for map rendering \\
+    pollution\_hotspots  & Spatially aggregated clusters of approved report pins \\
+    cleanup\_tasks       & Three-stage cleanup lifecycle records \\
+    cleanup\_campaigns   & Time-bound community cleanup event definitions \\
+    campaign\_participants & Reporter campaign membership and contribution counts \\
+    notifications        & In-app notification inbox per user \\
+    watch\_zones         & User-defined GeoJSON polygon monitoring areas \\
+    feedback             & Community detection accuracy corrections \\
+    reporter\_badges     & Earned badge records per reporter \\
+    analytics            & Per-user and per-report metric aggregates \\
+    impact\_log          & Verified cleanup outcome records (kg removed, CO\textsubscript{2}) \\
+    model\_versions      & Registered YOLOv8 model version history \\
+    admin\_logs          & Immutable audit log of all admin actions \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Row-Level Security}
+
+Row-level security (RLS) policies are defined in Supabase and enforced at the PostgreSQL engine level independently of the application code. This provides a defence-in-depth guarantee: even if a bug in the FastAPI application code incorrectly passed a user's JWT to a query that should have been restricted to admin use, the RLS policy would silently filter the result set to only rows the authenticated user is permitted to see.
+
+The primary RLS policies applied are: reporters can only read and modify their own \texttt{reports} rows; users can only read \texttt{map\_pins} rows with status \texttt{approved}; \texttt{notifications} rows are visible only to the user identified by the row's \texttt{user\_id} column; and \texttt{admin\_logs} rows are readable only by accounts with the \texttt{admin} role. Administrative queries use the Supabase service role key, which bypasses RLS and is stored server-side only in the backend environment variables.
+
+\section{File Storage Architecture}
+
+Uploaded waste images and videos are stored in an AWS S3 bucket with a structured path schema: \texttt{/images/\{uuid\}.jpg} for images, \texttt{/videos/\{uuid\}.mp4} for videos, and \texttt{/thumbnails/\{uuid\}.jpg} for auto-generated report thumbnails. Presigned URLs with a short expiry are used for secure read access, preventing direct public enumeration of stored media. When the \texttt{S3\_BUCKET} environment variable is not configured, uploads fall back to a local \texttt{/uploads/} directory served as a static file mount by Uvicorn, allowing the platform to run fully locally without any cloud dependencies during development.
+
+\section{Waste Estimation}
+
+Waste mass is estimated per detected object using a class-specific lookup table: plastic bottle 0.025\,kg, plastic bag 0.008\,kg, glass bottle 0.35\,kg, aluminium can 0.015\,kg, cardboard 0.20\,kg, styrofoam 0.03\,kg, tyre 4.5\,kg, battery 0.20\,kg, e-waste 0.50\,kg, and general waste 0.15\,kg as a fallback. Waste quantity follows a source hierarchy: verified impact log records from completed cleanups take precedence over cleanup-linked estimates, which supersede report-level per-object approximations. CO\textsubscript{2} savings are computed as \(\text{waste\_kg} \times 2.5\), providing a conservative environmental impact estimate consistent with IPCC Sixth Assessment Report figures.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{ML Model and Detection Pipeline}
+\label{chap:ml}
+
+\section{YOLOv8m Architecture}
+
+WasteVision AI uses a fine-tuned YOLOv8m model for waste object detection. YOLOv8, introduced by Ultralytics in 2023, represents the current state of the art in single-stage object detection. Its key architectural innovations over prior YOLO generations include an anchor-free detection head that directly regresses bounding box centre coordinates, width, and height without predefined anchor priors; a redesigned C2f (Cross Stage Partial with two feature extraction modules) backbone neck that fuses multi-scale feature maps at three detection scales; and a task-aligned label assignment strategy that jointly optimises classification and localisation targets during training.
+
+For the WasteVision AI deployment, the anchor-free design is particularly advantageous. Waste objects,plastic bags, bottles, and mixed debris,vary widely in shape, aspect ratio, and deformation across outdoor scenes. Anchor-based detectors require careful hand-tuning of anchor dimensions to cover this variability; the anchor-free head in YOLOv8 eliminates this requirement entirely, allowing the model to generalise across the highly irregular silhouettes characteristic of real-world litter.
+
+\section{Dataset Preparation and Training}
+
+\subsection{Dataset Composition}
+
+The training dataset covers three waste classes: \texttt{general\_waste} (class 0), \texttt{plastic\_bag} (class 1), and \texttt{plastic\_bottle} (class 2). Images were collected from diverse outdoor environments including roadsides, public parks, water bodies, and open-air markets to maximise scene diversity and lighting variability. All images were annotated using Roboflow in the YOLO bounding box format, where each annotation specifies the class index and four normalised values: centre-x, centre-y, width, and height relative to the image dimensions. The dataset was exported with an 80/20 train/validation split.
+
+\subsection{Data Augmentation}
+
+The training pipeline applied the following augmentation strategies to improve generalisation: horizontal flipping with 50\% probability, HSV colour jitter to simulate varying lighting conditions, mosaic augmentation combining four training images into a single composite at each training step, and random scaling between 50\% and 150\% of the nominal input resolution. These augmentations increase effective dataset size and expose the model to the spatial and photometric variation typical of uncontrolled outdoor waste scenes.
+
+\subsection{Training Configuration}
+
+The model was initialised from publicly available YOLOv8m pretrained weights and fine-tuned for 150 epochs using the SGD optimiser with momentum 0.937 and weight decay \(5 \times 10^{-4}\). The input resolution was set to 768\(\times\)768 pixels, higher than the YOLOv8 default of 640\(\times\)640, to preserve spatial detail for small and partially occluded waste objects. The trained weights are persisted at \texttt{model/best.pt} and loaded at server startup into the \texttt{YOLOService} singleton.
+
+\section{Inference Pipeline}
+
+\subsection{Singleton Service Pattern}
+
+The \texttt{YOLOService} class implements a singleton pattern: the model weights are loaded exactly once at FastAPI application startup and held in memory for the lifetime of the server process. This eliminates the 2--4 second model loading overhead that would otherwise occur on every detection request. Because YOLOv8 inference is a synchronous, CPU-bound operation, all calls to \texttt{YOLOService.detect()} are dispatched via \texttt{asyncio.run\_in\_executor} using FastAPI's default thread pool, allowing the event loop to continue processing other requests concurrently during inference.
+
+\subsection{Confidence Filtering and Post-Processing}
+
+After inference, all detections with a confidence score below 0.45 are discarded. This threshold was selected empirically to suppress false detections on background textures,particularly road surfaces and natural vegetation,while retaining sensitivity to partially occluded or distant waste objects. Retained detections are converted from the YOLO normalised format (centre-x, centre-y, width, height) to corner format (x1, y1, x2, y2) in pixel coordinates for frontend overlay rendering. A primary class is determined by majority count across all retained detections, and the total estimated waste mass in kilograms is computed by summing per-class mass estimates across all detected objects.
+
+\section{Model Performance}
+
+\begin{table}[H]
+  \caption{YOLOv8m Detection Performance on the Custom Three-Class Waste Dataset\\(validation set, conf\,=\,0.45, imgsz\,=\,768)}
+  \label{tab:performance}
+  \centering
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Class} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} & \textbf{AP@0.5 (\%)} \\
+    \midrule
+    general\_waste  & 73.96 & 60.10 & 66.32 & 67.03 \\
+    plastic\_bag    & 66.67 & 23.53 & 34.78 & 45.51 \\
+    plastic\_bottle & 76.94 & 56.75 & 65.32 & 67.58 \\
+    \midrule
+    \textbf{Overall (mAP@0.5)} & \textbf{72.52} & \textbf{46.79} & \textbf{56.88} & \textbf{60.04} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Class-Level Analysis}
+
+Plastic bottle achieves the highest AP@0.5 of 67.58\%, benefiting from its consistent cylindrical shape and reflective surface which produce stable discriminative features across lighting conditions. General waste achieves an AP@0.5 of 67.03\%, relying on contextual rather than shape-specific features since it spans highly diverse object types,food wrappers, broken glass, and mixed debris.
+
+Plastic bag presents the highest detection challenge, achieving an AP@0.5 of only 45.51\%. This is attributable to its highly variable crumpled morphology, semi-transparency, and tendency to blend visually with ground textures such as light-coloured pavement or leaf litter. The low recall of 23.53\% indicates that a substantial fraction of plastic bags in the validation set are missed rather than falsely classified, suggesting that the model has learned a conservative decision boundary for this class to avoid false positives. Future dataset expansion with more diverse plastic bag examples collected under varied illumination is expected to improve recall substantially.
+
+\begin{figure}[H]
+  \centering
+  \imgplaceholder{6cm}{pr\_curves}
+  \caption{Precision-recall curves for all three waste detection classes at conf\,=\,0.45 and imgsz\,=\,768.}
+  \label{fig:prcurve}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \imgplaceholder{6cm}{training\_curves}
+  \caption{Training loss curves (box loss, classification loss, DFL loss) and validation mAP progression across 150 epochs.}
+  \label{fig:training}
+\end{figure}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Community Features and Security}
+\label{chap:community}
+
+\section{Trust Tier System}
+
+The trust tier system is designed to incentivise sustained community contribution and to create a self-regulating quality control mechanism that reduces the admin review burden over time.
+
+\subsection{Point Accumulation}
+
+Trust points are awarded for verifiable positive contributions. Submitting a report that is subsequently approved by an administrator earns the reporter three trust points. Having a cleanup task confirmed as successfully completed earns the responsible volunteer five trust points. Receiving a positive accuracy rating from the administrator when submitting detection feedback earns one trust point. Points are stored cumulatively in the \texttt{users} table and are never decremented; only inactivity or a manual admin override can affect tier standing.
+
+\subsection{Tier Definitions}
+
+\begin{table}[H]
+  \caption{Reporter Trust Tier Thresholds and Privileges}
+  \label{tab:trust}
+  \centering
+  \begin{tabular}{@{}p{2.5cm}p{2.5cm}p{8.5cm}@{}}
+    \toprule
+    \textbf{Tier} & \textbf{Points} & \textbf{Privilege} \\
+    \midrule
+    Bronze   & 0--9   & Reports queued for admin approval before map publication \\
+    Silver   & 10--29 & Priority display in the report review queue; notification preference \\
+    Gold     & 30--99 & Reports auto-approved on submission; map pin created immediately \\
+    Verified & 100+   & Auto-approval, priority assignment for cleanup tasks, verified badge on profile \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The auto-approval privilege at Gold tier and above is the most operationally significant benefit of the system. It creates a direct reduction in admin workload proportional to the fraction of high-trust reporters on the platform, while preserving the approval queue as a quality gate for new and low-activity reporters.
+
+\section{Cleanup Campaign Management}
+
+Cleanup campaigns allow reporters to organise time-bound, geographically scoped community environmental drives. A reporter creates a campaign with a start date, end date, target location, and an associated pollution hotspot. The campaign enters the \texttt{pending\_approval} state and is reviewed by an administrator. On approval, the platform automatically manages status transitions: the campaign transitions to \texttt{upcoming} when the creation is approved, to \texttt{active} when the start date is reached, and to \texttt{completed} when the end date passes. These transitions are driven by scheduled checks rather than manual admin action.
+
+Participants join active campaigns through the \texttt{POST /campaigns/\{id\}/join} endpoint. Reports submitted by participating reporters while a campaign is active are automatically linked to the campaign, contributing to a per-campaign report count and waste impact total visible on the campaign detail page and leaderboard. The leaderboard ranks participants by number of approved reports submitted within the campaign period, providing a transparent gamification layer that encourages high-quality submissions.
+
+\section{Watch Zones}
+
+The watch zone feature allows users to define named geographic areas of personal interest using a GeoJSON polygon drawn on the interactive map. The system stores each polygon in the \texttt{watch\_zones} table using a PostGIS geometry column and checks all new incoming approved reports against all active watch zone polygons using a PostGIS containment query. If a report's coordinates fall within a user's watch zone, the user receives an in-app notification, enabling passive monitoring of specific locations such as a neighbourhood, a local park, or a waterway without requiring the user to manually check the map.
+
+\section{Security Framework}
+
+The WasteVision AI security stack implements multiple complementary layers of protection to ensure the platform can be deployed publicly without exposing user data or allowing privilege escalation.
+
+\subsection{Transport and Cookie Security}
+
+All traffic between the frontend, backend, and Supabase is transmitted over HTTPS. Session credentials are stored exclusively in HttpOnly Secure cookies, preventing JavaScript access and reducing the attack surface for cross-site scripting. The access token has a one-hour TTL; the refresh token has a seven-day TTL and is rotated on each use.
+
+\subsection{CSRF Protection}
+
+Every state-mutating API request is required to include a CSRF token in the \texttt{X-CSRF-Token} header. The token is issued as a separate non-HttpOnly cookie and is validated server-side on every POST, PUT, PATCH, and DELETE request. Requests without a valid CSRF token receive a 403 response regardless of the validity of the session cookie.
+
+\subsection{HTTP Security Headers}
+
+Every API response includes the following security headers: \texttt{X-Content-Type-Options: nosniff} to prevent MIME sniffing; \texttt{X-Frame-Options: DENY} to block clickjacking; \texttt{X-XSS-Protection: 1; mode=block} as a legacy XSS filter; \texttt{Referrer-Policy: strict-origin-when-cross-origin}; \texttt{Permissions-Policy} disabling camera, microphone, and geolocation access from embedded frames; a restrictive \texttt{Content-Security-Policy}; and \texttt{Strict-Transport-Security} with a two-year max-age on HTTPS connections. CORS is restricted to the configured frontend origin, rejecting cross-origin requests from unrecognised domains.
+
+\subsection{Row-Level Security and Role Isolation}
+
+As described in Chapter~\ref{chap:database}, Supabase row-level security policies enforce per-user data isolation at the database engine level. Administrative queries use the Supabase service role key exclusively on the server side, so the key is never transmitted to any client. Suspended accounts are blocked at the role guard layer before any database query is executed, ensuring that suspension takes effect immediately for all endpoints including those with cached JWTs.
+
+\subsection{Media Access Control}
+
+Waste media files stored in AWS S3 are not publicly accessible by default. The backend generates presigned S3 URLs with a short expiry (15 minutes) on each request for media access, ensuring that URLs embedded in report responses cannot be shared or enumerated after expiry. The bucket policy explicitly denies public GetObject access, so all file access is mediated through the backend.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter{Conclusion}
+\label{chap:conclusion}
+
+\section{Summary}
+
+WasteVision AI started as an answer to a straightforward question: can a small team build a full-stack environmental monitoring platform that is simultaneously useful for community members, manageable for administrators, and honest about the limitations of its AI model? Based on the system described in this report, the answer is yes, with important caveats.
+
+From a full-stack development perspective, the project surfaced several non-obvious engineering lessons. The singleton service pattern for YOLOv8 model loading is essential; loading model weights per request would make the \texttt{/detect} endpoint unusable in practice. Dispatching CPU-bound inference to a thread pool executor via \texttt{asyncio.run\_in\_executor} is the correct abstraction for preserving FastAPI responsiveness under concurrent detection load. The Next.js API proxy rewrite eliminates cross-origin complexity in development and mirrors the production Nginx configuration cleanly.
+
+The PostGIS-based hotspot aggregation triggered by a PostgreSQL function on each approval event proved to be a significantly cleaner design than application-level polling. Database triggers ensure the hotspot layer is always consistent with the approved report dataset without any additional cron job or background worker process. Row-level security at the Supabase layer caught several cases during testing where the application-level RBAC guard was not yet applied to a new endpoint, preventing data leaks before application code was corrected.
+
+The trust tier system achieved its design goal of reducing admin review burden: reporters reaching the Gold tier effectively self-certify their submissions, converting the approval queue from a blocking gate to an exception-handling mechanism. The gamified point system maintained reporter engagement throughout the development and testing period.
+
+\section{Future Directions}
+
+Several extensions are identified as the most impactful next steps for the platform. Expanding the detection model to a broader waste taxonomy beyond the current three classes would substantially increase practical coverage. Integrating PostGIS DBSCAN spatial clustering for hotspot delineation would produce more accurate and geographically precise hotspot boundaries than the current fixed-radius approach. Developing an offline-capable Progressive Web App for field reporters would remove the dependency on reliable mobile internet coverage in remote or semi-urban areas. Enabling real-time video stream ingestion from fixed environmental cameras deployed at known waste-prone locations would allow the platform to transition from reactive community reporting to continuous automated monitoring. Finally, incorporating satellite imagery analysis for large-scale waste monitoring without on-ground coverage would extend the platform's reach to areas where community reporter density is insufficient for comprehensive incident capture.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\chapter*{References}
+\addcontentsline{toc}{chapter}{References}
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}]
+
+  \item L. A. Guerrero, G. Maas, and W. Hogland, ``Solid waste management challenges for cities in developing countries,'' \textit{Waste Management}, vol. 33, no. 1, pp. 220--232, Jan. 2013.
+
+  \item J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, ``You only look once: Unified, real-time object detection,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, Las Vegas, NV, USA, 2016, pp. 779--788.
+
+  \item A. Bochkovskiy, C.-Y. Wang, and H.-Y. M. Liao, ``YOLOv4: Optimal speed and accuracy of object detection,'' \textit{arXiv preprint arXiv:2004.10934}, Apr. 2020.
+
+  \item G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' GitHub repository, 2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+
+  \item O. Adedeji and Z. Wang, ``Intelligent waste classification system using deep learning convolutional neural network,'' \textit{Procedia Manufacturing}, vol. 35, pp. 607--612, 2019.
+
+  \item P. F. Proença and P. Simões, ``TACO: Trash annotations in context for litter detection,'' \textit{arXiv preprint arXiv:2003.06975}, Mar. 2020.
+
+  \item C. Bircanoğlu, M. Atay, F. Beşer, Ö. Genç, and M. A. Kızrak, ``RecycleNet: Intelligent waste sorting using deep neural networks,'' in \textit{Proc. IEEE Int. Conf. Innovations in Intelligent Systems and Applications (INISTA)}, Thessaloniki, Greece, 2018, pp. 1--7.
+
+  \item S. Majchrowska \textit{et al.}, ``Deep learning-based waste detection in natural and urban environments,'' \textit{Waste Management}, vol. 138, pp. 274--284, Feb. 2022.
+
+  \item M. A. Hannan \textit{et al.}, ``A review on technologies and their usage in solid waste monitoring and management systems,'' \textit{Waste Management}, vol. 43, pp. 509--523, Sep. 2015.
+
+  \item G. White, C. Cabrera, A. Palade, F. Li, and S. Clarke, ``WasteNet: Waste classification at the edge for smart bins,'' \textit{arXiv preprint arXiv:2006.05873}, Jun. 2020.
+
+\end{enumerate}
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}, start=11]
+
+  \item Intergovernmental Panel on Climate Change (IPCC), ``Climate Change 2022: Mitigation of Climate Change,Contribution of Working Group III to the Sixth Assessment Report,'' Cambridge University Press, Cambridge, UK, 2022.
+
+  \item Vercel. \textit{Next.js 16,Official Documentation}. 2024.\\
+        \url{https://nextjs.org/docs}
+
+  \item Meta Open Source. \textit{React 19,Official Documentation}. 2024.\\
+        \url{https://react.dev}
+
+  \item Tailwind Labs. \textit{Tailwind CSS,Official Documentation}. 2024.\\
+        \url{https://tailwindcss.com/docs}
+
+  \item Leaflet. \textit{Leaflet.js,Open-Source JavaScript Library for Mobile-Friendly Interactive Maps}. 2024.\\
+        \url{https://leafletjs.com}
+
+  \item S. Ramirez. \textit{FastAPI,Modern Python Web Framework}. 2024.\\
+        \url{https://fastapi.tiangolo.com}
+
+  \item Encode. \textit{Uvicorn,ASGI Server}. 2024.\\
+        \url{https://www.uvicorn.org}
+
+  \item Supabase Inc. \textit{Supabase,Open Source Firebase Alternative}. 2024.\\
+        \url{https://supabase.com/docs}
+
+  \item PostGIS Development Group. \textit{PostGIS,Spatial and Geographic Objects for PostgreSQL}. 2024.\\
+        \url{https://postgis.net/documentation}
+
+  \item Ultralytics. \textit{YOLOv8,Ultralytics Documentation}. 2024.\\
+        \url{https://docs.ultralytics.com}
+
+  \item PyTorch Foundation. \textit{PyTorch,An Open Source Machine Learning Framework}. 2024.\\
+        \url{https://pytorch.org/docs}
+
+  \item OpenCV. \textit{OpenCV,Open Source Computer Vision Library}. 2024.\\
+        \url{https://docs.opencv.org}
+
+  \item Roboflow Inc. \textit{Roboflow,Computer Vision Dataset Management and Annotation}. 2024.\\
+        \url{https://roboflow.com}
+
+  \item Amazon Web Services. \textit{Amazon S3,Object Storage Service Documentation}. 2024.\\
+        \url{https://docs.aws.amazon.com/s3}
+
+\end{enumerate}
+
+\end{document}
+
+
+
+
+

@@ -1,0 +1,1208 @@
+% Etheria — FSD Project Report (pdflatex, run twice)
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{parskip}
+\usepackage{tikz}
+\usepackage{mdframed}
+
+% \imgplaceholder{height cm}{label} — swap with \includegraphics when ready
+\newcommand{\imgplaceholder}[2]{%
+  \begin{tikzpicture}
+    \fill[gray!10] (0,0) rectangle (\linewidth,#1);
+    \draw[gray!50, dashed, line width=1pt] (0,0) rectangle (\linewidth,#1);
+    \node[gray!60, font=\large\itshape] at (0.5\linewidth, 0.5*#1)
+      {[ Screenshot: #2 ]};
+  \end{tikzpicture}%
+}
+
+\onehalfspacing
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}
+  {\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries}
+  {\thesection}{1em}{}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsubsection}{1em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyhead[C]{\small\textit{Etheria: Conversational Health Assessment System}}
+\fancyfoot[L]{\small\textbf{Department of AI \& DS}}
+\fancyfoot[R]{\small Page \thepage}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+  \fancyfoot[L]{\small\textbf{Department of AI \& DS}}
+  \fancyfoot[R]{\small Page \thepage}
+}
+
+\renewcommand{\cftchapdotsep}{\cftdotsep}
+
+\begin{document}
+
+\begin{titlepage}
+\begin{center}
+
+\vspace*{1cm}
+
+{\large \bfseries PROJECT REPORT ON}
+
+\vspace{0.7cm}
+
+\begin{minipage}{0.8\textwidth}
+\centering
+{\Large \bfseries
+ETHERIA: A FULL STACK WEB-BASED CONVERSATIONAL HEALTH ASSESSMENT SYSTEM WITH RAG INTEGRATION AND REAL-TIME VOICE INTERFACE
+}
+\end{minipage}
+
+\vspace{0.8cm}
+
+{\normalsize \textit{A report submitted in partial fulfillment of the requirements for}}
+
+\vspace{0.6cm}
+
+\begin{minipage}{0.7\textwidth}
+\centering
+{\large \bfseries
+PROFESSIONAL CORE COURSE --\\
+FULL STACK DEVELOPMENT (AD2604-1)
+}
+\end{minipage}
+
+\vspace{0.9cm}
+
+{\normalsize \bfseries Submitted by}
+
+\vspace{0.4cm}
+
+\begin{tabular}{p{7cm}r}
+  Samar Rihan              & NNM23AD048 \\
+  Shaun Marvell Rodrigues  & NNM23AD054 \\
+  Sushan Shetty          & NNM23AD065 \\
+  Yash V Maurya            & NNM23AD071 \\
+\end{tabular}
+
+\vspace{0.9cm}
+
+{\normalsize \bfseries Under the Guidance of}
+
+\vspace{0.3cm}
+
+{\normalsize \bfseries Dr. Navaneeth Bhaskar}
+
+{\normalsize Assistant Professor Gd. III}
+
+\vspace{0.7cm}
+
+{\normalsize \bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE \& DATA SCIENCE}
+
+\vspace{0.4cm}
+
+\includegraphics[height=2.2cm]{logo.jpeg}
+
+\end{center}
+\end{titlepage}
+\pagenumbering{roman}
+
+\newpage
+\thispagestyle{empty}
+
+\begin{center}
+\includegraphics[height=2.2cm]{logo.jpeg}
+
+\vspace{0.3cm}
+{\normalsize \bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE \& DATA SCIENCE}
+\end{center}
+
+\vspace{0.3cm}
+
+\vspace{0.8cm}
+
+\begin{center}
+{\large \bfseries CERTIFICATE}
+\end{center}
+
+\vspace{0.8cm}
+
+\begin{center}
+\begin{minipage}{0.85\textwidth}
+
+This is to certify that the project entitled
+\textbf{``ETHERIA: A Full Stack Web-Based Conversational Health Assessment System with RAG Integration and Real-Time Voice Interface''} is a part of the Professional Core Course Full Stack Development (AD2604-1). This report has
+been submitted by Samar Rihan (NNM23AD048),
+Shaun Marvell Rodrigues (NNM23AD054),
+Sushan Shetty (NNM23AD065) and Yash V Maurya
+(NNM23AD071) of VI-semester B.~Tech, bonafide students of NMAM Institute of
+Technology, Nitte. The project work has been carried out during
+the academic year 2025--2026.
+\end{minipage}
+\end{center}
+
+\vfill
+
+\noindent
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.5pt}\\
+\textbf{Course Coordinator}
+\end{minipage}
+\hfill
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.5pt}\\
+\textbf{Project Guide}
+\end{minipage}
+
+\newpage
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Etheria is a full-stack web-based health assessment platform designed to
+enable users to evaluate symptom urgency through an interactive and
+responsive interface before seeking professional care. The system addresses
+limitations in existing solutions by combining structured workflows,
+real-time interaction, and personalized data handling within a unified
+application.
+
+The platform follows a modular full-stack architecture with a clear
+separation between frontend, backend, and data layers. A \textbf{Next.js 16}
+frontend provides a dynamic user interface with real-time chat and voice
+interaction capabilities. It communicates with a \textbf{FastAPI}-based
+backend through REST APIs, Server-Sent Events for streaming responses, and
+WebSocket Secure channels for low-latency voice communication. The backend
+manages request orchestration, session handling, authentication, and business
+logic while integrating retrieval and reasoning modules as supporting
+services.
+
+Data management is handled using a multi-store approach: \textbf{PostgreSQL}
+with pgvector for structured and semantic data, \textbf{Neo4j} for relational
+knowledge traversal, and \textbf{Redis} for caching and session state. The
+system implements a layered processing pipeline to handle user inputs,
+perform validation, retrieve relevant information, and generate structured
+responses with consistent formatting.
+
+The platform includes a real-time voice interface powered by client-side
+Voice Activity Detection, speech-to-text processing, and low-latency
+text-to-speech synthesis, ensuring seamless user interaction. A rule-based
+and validation-driven safety layer enforces controlled outputs, ensuring that
+responses remain informative, non-diagnostic, and properly referenced.
+
+Overall, Etheria demonstrates the design and implementation of a scalable,
+secure, and responsive full-stack system that integrates modern web
+technologies with intelligent data processing to deliver a practical
+health-oriented application.
+
+\newpage
+
+\tableofcontents
+\newpage
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\chapter{Introduction}
+\label{chap:intro}
+
+\section{Overview}
+
+When someone wakes up at midnight with chest tightness, dizziness, and a racing
+heart, the first question they ask is almost never ``should I go to the
+hospital?'' but rather ``what is happening to me?'' Existing tools fail to
+answer that question well. Static symptom checkers follow rigid decision trees
+with no awareness of the user's personal medical history. General-purpose AI
+chatbots can hallucinate clinical facts and carry no structured safety guardrail.
+And calling a triage nurse assumes one is available at that hour.
+
+\textbf{Etheria} was built to close this gap. It is a full-stack web application
+that combines a modern React-based frontend, a high-performance asynchronous
+Python backend, and a multi-agent AI pipeline to deliver structured,
+evidence-cited triage guidance in real time, including a fully functional voice
+interface.
+
+\section{Problem Statement}
+
+Safe and useful pre-triage assistance demands three capabilities to co-exist
+at once:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{\arabic*.}]
+  \item \textbf{Longitudinal personal context:} The ability to reason over a
+        user's own medical records, not just generic population statistics.
+  \item \textbf{Population-level evidence:} Access to current, peer-reviewed
+        literature to ground responses in real science rather than model weights.
+  \item \textbf{Deterministic safety enforcement:} Hard constraints that hold
+        regardless of what the underlying language model decides to generate.
+\end{enumerate}
+
+No production-grade open system currently satisfies all three simultaneously.
+Etheria is designed to address exactly this gap, while remaining architecturally
+coherent enough to be maintained and extended by a small team.
+
+\section{Project Objectives}
+
+The primary objectives of this project are:
+
+\begin{itemize}[leftmargin=*]
+  \item Design and implement a \textbf{decoupled full-stack architecture} with
+        a Next.js frontend and FastAPI backend communicating over streaming
+        HTTP and WebSocket channels.
+  \item Build a \textbf{tri-layer RAG pipeline} that retrieves from personal
+        records, live PubMed, and a biomedical knowledge graph in parallel.
+  \item Implement a \textbf{four-layer safety framework} with deterministic
+        overrides that guarantee emergency guidance is always surfaced.
+  \item Deliver a \textbf{real-time voice interface} with sub-2-second
+        first-audio latency using client-side voice activity detection and
+        sentence-level text-to-speech pipelining.
+\end{itemize}
+
+\section{Scope and Limitations}
+
+Etheria is presented as a research and academic prototype. It is not a
+clinically approved diagnostic tool and makes no claim to replace professional
+medical judgment. The system is scoped to English-language symptom descriptions,
+and the knowledge graph covers the top 500 ICD-10 conditions. PII scrubbing is
+best-effort, and the Neo4j Community Edition used in development is single-node
+and not horizontally scalable. These constraints are intentional, as they keep
+the system honest about what it is, while also defining a clear path toward
+production readiness through FHIR integration, multi-language NLP, and
+prospective clinical validation.
+
+\section{Report Organisation}
+
+Chapter~\ref{chap:techstack} introduces the technology stack.
+Chapter~\ref{chap:architecture} describes the overall system architecture.
+Chapter~\ref{chap:frontend} details the frontend implementation.
+Chapter~\ref{chap:backend} covers the backend and API layer.
+Chapter~\ref{chap:database} describes the data storage tier.
+Chapter~\ref{chap:ai} explains the AI pipeline and RAG architecture.
+Chapter~\ref{chap:safety} covers the safety framework, and
+Chapter~\ref{chap:conclusion} concludes with lessons learned and future directions.
+
+\chapter{Technology Stack}
+\label{chap:techstack}
+
+\section{Overview}
+
+Etheria is built entirely on open-source or freely available developer tools.
+Technology choices were guided by three criteria: production-grade performance,
+developer ergonomics for a small team, and suitability for AI-heavy workloads.
+Table~\ref{tab:techstack} summarises the full stack.
+
+\begin{table}[H]
+  \caption{Etheria Technology Stack}
+  \label{tab:techstack}
+  \centering
+  \begin{tabular}{@{}p{3cm}p{3.5cm}p{7.5cm}@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Technology} & \textbf{Role} \\
+    \midrule
+    Frontend      & Next.js 16              & App Router, SSE streaming, WebSocket voice \\
+    UI Library    & React 18                & Component model, hooks, Suspense \\
+    State         & Zustand                 & Global chat and voice session state \\
+    Auth          & Clerk                   & RS256 JWT issuance and validation \\
+    Styling       & Tailwind CSS            & Utility-first responsive design \\
+    Canvas        & HTML Canvas API         & Animated voice orb at 60 fps \\
+    Backend       & FastAPI 0.111           & Async Python API, SSE, WebSocket \\
+    Server        & Uvicorn                 & ASGI server, asyncio event loop \\
+    AI Pipeline   & LangGraph               & Multi-agent directed acyclic graph \\
+    LLMs          & GPT-4o mini / Claude Haiku 4.5 & Intent, triage, and generation \\
+    NER           & scispaCy + medspaCy     & Biomedical entity extraction \\
+    Embeddings    & BAAI/bge-large-en       & 1,024-dimensional dense retrieval \\
+    Reranking     & ms-marco-MiniLM         & Cross-encoder passage scoring \\
+    VAD           & Silero VAD (ONNX)       & Client-side voice activity detection \\
+    STT           & OpenAI Whisper          & Speech-to-text transcription \\
+    Vector DB     & PostgreSQL + pgvector   & Approximate nearest-neighbour search \\
+    Graph DB      & Neo4j 5                 & UMLS/SNOMED knowledge graph \\
+    Cache         & Redis 7                 & RAG result caching, rate limiting \\
+    Workflow      & Temporal                & Durable document ingestion \\
+    Container     & Docker + Compose        & Seven-service deployment \\
+    Reverse Proxy & Nginx                   & TLS termination, port proxying \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Frontend Technology Choices}
+
+\textbf{Next.js 16 with App Router} was selected because its native support for
+Server Components, streaming responses, and the ReadableStream API made building
+a real-time SSE chat interface significantly simpler than alternatives such as
+Vite with plain React. The App Router's file-based routing also kept the project
+structure clean as the number of pages grew.
+
+\textbf{Zustand} was preferred over Redux for global state management. Redux
+introduces considerable boilerplate for a project of this size, and Zustand's
+atomic store model integrates naturally with the in-place token-append pattern
+required for a smooth streaming chat UI.
+
+\textbf{Tailwind CSS} was chosen for styling because it enforces a consistent
+design vocabulary without the overhead of maintaining a separate component
+library. The utility-first approach worked well for the responsive breakpoints
+needed across the chat, voice, and upload interfaces.
+
+\section{Backend Technology Choices}
+
+\textbf{FastAPI} was the clear choice on the backend. Its async-first design,
+automatic OpenAPI documentation, and tight Pydantic integration make it ideal
+for a pipeline where dozens of concurrent AI calls need to coexist on a single
+event loop. A non-standard approach to rate limiting was required due to the
+framework's interaction with SSE streams, which is discussed in detail in
+Chapter~\ref{chap:backend}.
+
+\textbf{LangGraph} was chosen over alternatives like CrewAI or AutoGen because
+it exposes the agent graph as an explicit directed acyclic graph with typed
+state. This made debugging multi-agent interactions tractable, as every
+inter-agent data handoff is a named key in a typed dictionary and the graph
+structure can be visualised and replayed.
+
+\textbf{pgvector} was chosen over a standalone vector database such as Pinecone
+to keep the infrastructure footprint minimal. Since user records already require
+a relational store for metadata and ownership, adding an HNSW index to
+PostgreSQL eliminated a separate service with no measurable accuracy tradeoff
+at the dataset sizes involved.
+
+\chapter{System Architecture}
+\label{chap:architecture}
+
+\section{High-Level Overview}
+
+Etheria is a seven-service containerised system. All services communicate over
+a shared Docker bridge network called \texttt{etheria\_network}. No service is
+exposed to the public internet except the FastAPI server on port 8000, which
+is reverse-proxied through Nginx in production deployments.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{system_architecture.png}
+  \caption{Etheria high-level system architecture showing the Next.js frontend,
+    FastAPI backend, and the three-tier storage layer connected over a shared
+    Docker bridge network.}
+  \label{fig:system}
+\end{figure}
+
+\newpage
+
+\section{Service Decomposition}
+
+The seven Docker services and their responsibilities are listed below:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{\arabic*.}]
+  \item \textbf{next-app:} The Next.js 16 frontend server, internal on port 3000.
+  \item \textbf{api:} The FastAPI backend, the only externally reachable service,
+        on port 8000 and proxied via Nginx.
+  \item \textbf{postgres:} PostgreSQL 16 with the pgvector extension, internal
+        on port 5432.
+  \item \textbf{neo4j:} Neo4j 5 Community Edition for the knowledge graph,
+        internal on port 7687.
+  \item \textbf{redis:} Redis 7 for caching and session state, internal on
+        port 6379.
+  \item \textbf{temporal:} The Temporal server for durable workflow execution,
+        internal on port 7233.
+  \item \textbf{worker:} The Temporal worker that runs document ingestion
+        activities outside the API process.
+\end{enumerate}
+
+\section{Communication Patterns}
+
+Three distinct communication patterns are used across the system, each chosen
+for its specific performance characteristics.
+
+\textbf{HTTPS and Server-Sent Events (SSE)} are used for the chat interface.
+The client opens a persistent HTTP connection and the server pushes token
+chunks as a \texttt{text/event-stream}. This gives the user visible streaming
+output without the overhead of a full WebSocket handshake for each message.
+
+\textbf{WebSocket Secure (WSS)} is used for the voice interface. This protocol
+provides bidirectional, low-latency binary framing: audio chunks flow from
+client to server, and synthesised speech PCM flows from server to client.
+
+\textbf{Internal HTTP} is used for all other service-to-service calls within
+the Docker network, with Temporal using gRPC for its worker communication.
+
+\newpage
+
+\section{Request Data Flow}
+
+A typical chat message follows this path through the system:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{Step \arabic*.}]
+  \item The user types a message in the Next.js UI. Zustand immediately adds
+        an optimistic pending entry to the chat state.
+  \item The client sends a POST request to \texttt{/chat} carrying the message,
+        conversation history, and a Clerk-issued JWT.
+  \item Nginx terminates TLS and forwards the request to FastAPI.
+  \item The ASGI rate-limit middleware checks the user's token bucket in Redis.
+        If within limits, the request reaches the route handler.
+  \item The route handler launches the LangGraph pipeline as a background async
+        task and immediately returns an SSE stream response.
+  \item The pipeline executes all nine stages, yielding token chunks back
+        through the SSE stream as they are produced.
+  \item The client receives each chunk and appends it to the current assistant
+        message in-place without re-rendering the full message list.
+  \item Once the stream closes, the frontend renders triage badges, ICD-10
+        codes, and collapsible differential diagnosis panels from the final
+        structured JSON event.
+\end{enumerate}
+
+\chapter{Frontend Implementation}
+\label{chap:frontend}
+
+\section{Application Structure}
+
+The frontend is a Next.js 16 application using the App Router. Routes are
+organised under a Clerk-protected layout wrapper that redirects unauthenticated
+users to the sign-in page. The application has four main routes:
+\texttt{/dashboard} for the chat interface, \texttt{/dashboard/history} for
+conversation history, \texttt{/dashboard/upload} for document management, and
+\texttt{/dashboard/profile} for user settings.
+
+Global state is managed by two Zustand stores. The \texttt{chatStore} handles
+the message list and streaming state, while the \texttt{voiceStore} manages
+the voice session state machine. API communication is centralised in a typed
+fetch wrapper that automatically attaches the Clerk JWT as a Bearer token on
+every outgoing request.
+
+\section{Landing Page}
+
+The landing page serves as the public-facing entry point of the application.
+It introduces Etheria's capabilities to new visitors and directs them toward
+sign-up or sign-in. The page is structured into three distinct sections, each
+focusing on a different aspect of the product.
+
+The first section is the hero area, which presents the product headline,
+a brief description of what Etheria does, and a prominent call-to-action
+button that leads to the sign-up flow.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{home_page_1.png}
+  \caption{Etheria landing page -- Hero section with product headline and
+    call-to-action.}
+  \label{fig:home1}
+\end{figure}
+
+The second section highlights the key features of the platform, covering the
+tri-layer RAG pipeline, real-time voice interface, and the four-layer safety
+framework. Each feature is presented as a card with a short description.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{home_page_2.png}
+  \caption{Etheria landing page -- Features section showcasing RAG pipeline,
+    voice interface, and safety framework highlights.}
+  \label{fig:home2}
+\end{figure}
+
+The third section contains a closing call-to-action along with footer links
+covering the knowledge base, privacy policy, and security information pages.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{home_page_3.png}
+  \caption{Etheria landing page -- Closing call-to-action section and footer.}
+  \label{fig:home3}
+\end{figure}
+
+\newpage
+
+\section{Login and Sign-Up Page}
+
+Authentication is handled by Clerk. The login page presents a clean sign-in
+form with email and password fields along with OAuth options. Unauthenticated
+users who attempt to access any route under \texttt{/dashboard} are
+automatically redirected to this page. On successful authentication, Clerk
+issues a short-lived RS256 JWT that is used to authorise all subsequent API
+requests.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{login_page.png}
+  \caption{Etheria login page powered by Clerk, showing the sign-in form
+    and OAuth options.}
+  \label{fig:login}
+\end{figure}
+
+\newpage
+\section{Chat Interface}
+
+The chat interface is the core user-facing feature of the application. It
+streams AI responses token-by-token and presents structured triage output
+after each response completes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{chat_interface.png}
+  \caption{Etheria chat interface showing a triage response with a colour-coded
+    severity badge, differential diagnosis panel, and source citations.}
+  \label{fig:chat}
+\end{figure}
+
+\subsection{Streaming Token Rendering}
+
+The key engineering challenge in the chat UI is rendering streamed tokens
+without triggering full list re-renders on every chunk. The solution uses a
+Zustand action that mutates only the last message entry in-place. Because
+React's reconciler diffs by reference, replacing only the last array element
+causes exactly one \texttt{MessageBubble} component to re-render per token
+chunk rather than the entire conversation list. This keeps the UI performant
+even during long AI responses.
+
+The client side uses the browser \texttt{EventSource} API to receive chunks.
+A custom \texttt{useSSE} hook wraps the connection lifecycle, opening the
+stream on message submit, processing incoming data events, and closing the
+connection when the server sends a terminal \texttt{[DONE]} marker.
+
+\subsection{Triage Badges and Differential Diagnosis}
+
+After the stream closes, the backend delivers a structured JSON payload as
+the final SSE event. The \texttt{TriageBadge} component renders a
+colour-coded pill based on the triage classification:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{RED:} Emergency. Direct the user to emergency services immediately.
+  \item \textbf{YELLOW:} Urgent. Recommend consulting a doctor within 24 hours.
+  \item \textbf{GREEN:} Non-urgent. Provide self-care guidance with monitoring advice.
+\end{itemize}
+
+The \texttt{DifferentialPanel} renders a collapsible list of possible diagnoses,
+each tagged with an ICD-10 code and accompanied by links to supporting PubMed
+citations. This transparency in evidence sourcing is a core design principle
+of the system.
+
+\section{Voice Interface}
+
+The voice interface is the most architecturally complex frontend component. It
+implements a six-state finite state machine: idle, connecting, ready, listening,
+thinking, and speaking. State transitions are driven by WebSocket message types
+received from the backend.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{voice_interface.png}
+  \caption{Etheria voice interface showing the CallOverlay component and the
+    animated CallAvatar canvas orb in the listening state.}
+  \label{fig:voice}
+\end{figure}
+
+\subsection{Client-Side Voice Activity Detection}
+
+Voice activity detection runs entirely in the browser using Silero VAD compiled
+to WebAssembly via ONNX Runtime Web. Silence frames are never transmitted to
+the server, as only speech-containing audio chunks are sent over the WebSocket.
+This substantially reduces server load and avoids unnecessary Whisper inference
+calls on silent audio.
+
+The VAD pipeline works as follows. The browser \texttt{MediaRecorder} captures
+audio at 16\,kHz mono. Silero VAD processes 30-millisecond frames inside a Web
+Worker to avoid blocking the main thread. On speech boundary detection, the
+worker flushes the audio buffer to the main thread, which then sends it over
+the WebSocket as binary data.
+
+\subsection{CallAvatar: Animated Canvas Orb}
+
+The \texttt{CallAvatar} component renders a 60 fps animated orb on an HTML
+Canvas element. The orb has four visual states that correspond to the session
+state machine: pulsing slowly when idle, spinning when connecting, rippling
+outward with audio-amplitude-driven radius when listening, and oscillating
+when the AI is speaking. The animation loop uses \texttt{requestAnimationFrame}
+and reads real-time audio amplitude from a Web Audio API \texttt{AnalyserNode}.
+
+\section{Document Upload Interface}
+
+The upload page uses a drag-and-drop interface that performs MIME type and file
+size validation entirely on the client side before the HTTP request is made.
+Only PDF, JPEG, and PNG files up to a configured size limit are accepted.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{upload_page.png}
+  \caption{Document upload interface showing the drag-and-drop zone and the
+    document list with real-time processing status badges.}
+  \label{fig:upload}
+\end{figure}
+
+After a successful upload, the \texttt{DocumentList} component polls
+\texttt{GET /documents} every 3 seconds while any document is in a processing
+state. Status transitions are displayed as animated badges moving through
+pending, processing, and done or failed states. Once processing is complete,
+the document's embeddings become available to the RAG pipeline for that user.
+
+\section{Authentication and Route Protection}
+
+Authentication is handled entirely by Clerk. All routes under
+\texttt{/dashboard} are wrapped in a Clerk provider guard that redirects
+unauthenticated users to the sign-in page. On authenticated routes, Clerk
+exposes a \texttt{getToken()} hook that returns a short-lived RS256 JWT, which
+is attached as a Bearer token to every API request. The backend verifies this
+token against Clerk's published JWKS key set without any additional network
+call on the hot path.
+
+\chapter{Backend Implementation}
+\label{chap:backend}
+
+\section{API Layer Architecture}
+
+The backend is a FastAPI 0.111 application running on Uvicorn with a pure
+asyncio event loop. The design follows a single principle: never block the
+event loop. Every I/O operation, including database queries, external API
+calls, and model inference, runs either as an awaitable coroutine or inside
+\texttt{asyncio.to\_thread()} for CPU-bound work.
+
+The application is divided into five routers: \texttt{chat}, \texttt{upload},
+\texttt{history}, \texttt{documents}, and \texttt{voice}. A pure-ASGI
+rate-limit middleware is registered before all routers, intercepting at the
+transport layer before any route handler runs.
+
+\section{Rate Limiting via ASGI Middleware}
+
+One of the more interesting backend engineering decisions was implementing rate
+limiting as pure ASGI middleware rather than using FastAPI's built-in dependency
+injection system.
+
+The problem with a \texttt{Depends()}-based approach is that it only fires
+after FastAPI has finished building the route handler and response object. For
+SSE endpoints, the framework has already prepared the streaming response by
+the time the dependency runs, meaning any 429 error raised there arrives too
+late to prevent the server from starting to stream. This causes a 3 to 5 second
+buffering delay before the error reaches the client.
+
+The ASGI middleware solution intercepts at the transport layer, before any
+FastAPI code runs. If a user has exceeded their token bucket for the route,
+the middleware sends a 429 response and returns immediately, without the
+streaming response ever being created. The rate limits are 20 requests per
+minute for the chat endpoint, 5 per minute for upload, and 30 per minute for
+history.
+
+\section{Chat Endpoint and SSE Streaming}
+
+The \texttt{POST /chat} endpoint is the most performance-sensitive route in
+the system. It validates the JWT, launches the LangGraph pipeline, and begins
+streaming tokens to the client within a few hundred milliseconds.
+
+The endpoint returns a \texttt{StreamingResponse} with the media type
+\texttt{text/event-stream}. As the pipeline yields token chunks, the route
+handler formats each one as a Server-Sent Event and pushes it to the response
+body. A terminal \texttt{[DONE]} event signals the client that the stream is
+complete. The response headers include \texttt{X-Accel-Buffering: no}, which
+instructs Nginx not to buffer the stream. Without this header, Nginx would
+hold the entire response in memory before forwarding it, defeating the purpose
+of streaming entirely.
+
+\section{Voice WebSocket Endpoint}
+
+The voice endpoint upgrades an HTTP connection to a WebSocket and manages a
+bidirectional binary stream for the duration of the session. Authentication
+for WebSocket connections cannot use HTTP headers in the standard way, so the
+Clerk JWT is passed as a query parameter and verified at the start of the
+connection.
+
+Once the session is established, two concurrent asyncio tasks run for the
+duration of the call. One task consumes incoming audio chunks and runs them
+through Whisper for transcription. The other task consumes the TTS output
+queue and sends synthesised speech frames back to the client. The session
+state machine mirrors the client-side state machine so that both ends remain
+synchronised throughout the conversation.
+
+\section{Document Ingestion via Temporal}
+
+Document processing runs outside the API process using Temporal, a durable
+workflow engine. When a user uploads a file, the API persists the raw bytes to
+object storage, records a pending entry in PostgreSQL, and triggers the
+\texttt{ProcessDocumentWorkflow}. The API then immediately returns a 202
+Accepted response to the client rather than waiting for processing to complete.
+
+The workflow executes five sequential activities. The Parse activity uses
+pdfplumber with a PyMuPDF fallback, and Tesseract OCR for image files. The
+Chunk activity splits extracted text into 512-token windows with 50-token
+overlap. The Embed activity runs the BGE-large model at batch size 32. The
+Store activity inserts the chunks and their vectors into PostgreSQL. The Update
+activity sets the document status to done and invalidates the user's RAG cache
+key in Redis.
+
+Temporal's retry policy of three attempts with exponential backoff, coefficient
+2.0, and a maximum interval of 30 seconds ensures that multi-minute OCR jobs
+survive container restarts without any application-level retry logic.
+
+\section{API Endpoint Reference}
+
+\begin{table}[H]
+  \caption{Backend API Endpoint Reference}
+  \label{tab:api}
+  \centering
+  \begin{tabular}{@{}p{4cm}p{1.8cm}p{2.2cm}p{5.5cm}@{}}
+    \toprule
+    \textbf{Endpoint} & \textbf{Method} & \textbf{Auth} & \textbf{Description} \\
+    \midrule
+    \texttt{/chat}             & POST   & JWT         & Stream chat response via SSE \\
+    \texttt{/upload}           & POST   & JWT         & Upload a medical document \\
+    \texttt{/documents}        & GET    & JWT         & List documents and status \\
+    \texttt{/documents/\{id\}} & DELETE & JWT         & Delete a document \\
+    \texttt{/history}          & GET    & JWT         & Paginated conversation history \\
+    \texttt{/history/\{id\}}   & GET    & JWT         & Single conversation detail \\
+    \texttt{/voice/ws}         & WS     & Query token & Real-time voice session \\
+    \texttt{/profile}          & GET    & JWT         & User profile and settings \\
+    \texttt{/profile}          & PATCH  & JWT         & Update profile settings \\
+    \texttt{/health}           & GET    & None        & Service health check \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{Database and Storage Layer}
+\label{chap:database}
+
+\section{Storage Architecture Overview}
+
+Etheria uses three complementary storage systems, each chosen for what it does
+best. Using three stores rather than one is a deliberate tradeoff: the added
+operational complexity is justified by the performance and modelling advantages
+each store provides for its specific workload.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{storage_architecture.png}
+  \caption{Three-tier storage architecture. PostgreSQL holds relational data
+    and vector embeddings, Neo4j stores the biomedical knowledge graph, and
+    Redis provides caching and session state.}
+  \label{fig:storage}
+\end{figure}
+
+\section{PostgreSQL 16 with pgvector}
+
+PostgreSQL is the primary relational store. It holds user accounts, document
+metadata, conversation history, triage audit events, and the vector embeddings
+of document chunks. The pgvector extension allows vector similarity search to
+run directly inside PostgreSQL, eliminating the need for a separate vector
+database service.
+
+\subsection{Schema Design}
+
+The core tables are users, documents, document\_chunks, conversations, messages,
+and triage\_events. The document\_chunks table is the most critical for the
+RAG pipeline. Each row stores a 512-token text chunk alongside its 1,024-dimensional
+embedding vector. A foreign key back to both the document and the owning user
+is stored on every chunk row to support strict data isolation.
+
+\subsection{HNSW Vector Index}
+
+The embedding column is indexed using a Hierarchical Navigable Small World
+(HNSW) index with cosine distance operators. The index is built with
+\textit{m}=16 and \textit{ef\_construction}=64, providing sub-millisecond
+approximate nearest-neighbour search. A mandatory WHERE predicate on user\_id
+is included in every vector search query to enforce strict per-user data
+isolation at the database level rather than only at the application level.
+
+\section{Neo4j 5: Biomedical Knowledge Graph}
+
+The knowledge graph is seeded from UMLS Metathesaurus, SNOMED CT, and RxNorm,
+covering approximately 5,000 nodes and 15,000 relationships for the top 500
+ICD-10 conditions.
+
+\subsection{Graph Schema}
+
+Node labels in the graph are Symptom, Condition, Drug, and Procedure.
+Relationship types include \texttt{ASSOCIATED\_WITH} linking symptoms to
+conditions weighted by evidence level, \texttt{TREATED\_BY} linking conditions
+to drugs, \texttt{INTERACTS\_WITH} linking drug pairs with an associated
+severity level, and \texttt{CONTRAINDICATES} for drug-condition pairs.
+
+\subsection{Traversal Strategy}
+
+When the NER pipeline extracts UMLS concept identifiers from a user message,
+the knowledge graph is queried via Cypher to find conditions associated with
+those symptoms, ranked by evidence weight. For any identified conditions, the
+graph is traversed to retrieve first-line treatments and relevant drug
+interactions based on medications the user has mentioned. These structured
+facts are injected into the prompt as a dedicated context block separate from
+the free-text passages.
+
+\section{Redis 7: Caching and Session State}
+
+Redis serves three roles in the system. First, it caches assembled RAG context
+for a given set of concept identifiers with a 15-minute TTL, reducing
+repeated-query latency from 2.8 seconds to 0.4 seconds. Second, it stores
+token bucket state for each user and route combination for rate limiting.
+Third, it stages in-progress audio chunks and partial transcriptions during
+active voice sessions. The UMLS CUI to MeSH term mapping is also cached with
+a 24-hour TTL to reduce dependency on the external UMLS API.
+
+\chapter{AI Pipeline and RAG Architecture}
+\label{chap:ai}
+\vspace{-1em}
+\section{LangGraph Multi-Agent Pipeline}
+
+The AI pipeline is a LangGraph stateful directed acyclic graph with nine
+stages. State is represented as a single typed dictionary that flows through
+all stages, with each stage writing its outputs to specific keys. This design
+makes the data lineage across all nine agents explicit and testable.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth, height=0.45\textheight, keepaspectratio]{langgraph_pipeline.png}
+  \caption{Nine-stage LangGraph agent DAG. Stages shown in brackets execute
+    concurrently via \texttt{asyncio.gather()}, bounding total latency to the slowest
+    active branch.}
+  \label{fig:pipeline}
+\end{figure}
+
+\section{Stage-by-Stage Breakdown}
+
+\subsection{Stage 1: Intent Classification}
+
+The first stage classifies the user's message into one of six intents using
+GPT-4o mini with temperature set to zero and JSON output enforced. The six
+classes are: new symptom, clinical follow-up, reassurance follow-up, upload
+request, general query, and off-topic. Short-circuit intents such as off-topic
+and general skip all retrieval stages entirely, reducing latency for
+conversational turns that do not require medical reasoning.
+
+\subsection{Stage 2: Symptom Extraction}
+
+This stage runs a four-step named entity recognition pipeline. The scispaCy
+\texttt{en\_ner\_bc5cdr\_md} model, a BiLSTM-CRF trained on the BC5CDR
+biomedical corpus, extracts disease and chemical entities from the raw text.
+medspaCy ConText then filters out negated entities, family-scoped entities,
+and hypothetical entities so that statements such as ``no chest pain'' or ``my
+mother has diabetes'' do not trigger irrelevant retrieval. Extracted entities
+are normalised to UMLS concept identifiers via a cached API call. For messages
+where the NER model finds no entities, GPT-4o mini performs a structured
+extraction fallback.
+
+\subsection{Stages 3 to 5: Routing, Retrieval, and Reranking}
+
+These three stages implement the tri-layer RAG architecture described in
+Section~\ref{sec:trilayer}. Stage 3 determines which retrieval layers to
+activate based on the intent classification and the presence of extracted
+entities. Stage 4 executes the active layers in parallel. Stage 5 scores all
+retrieved passages using the cross-encoder reranker and selects the top results
+for the context window.
+
+\subsection{Stage 6: Context Merging}
+
+Reranked passages from all three layers are deduplicated by content hash,
+truncated to a 6,000-token window, and passed through a PII scrubbing function
+before any content reaches an external LLM API. The scrubbing pass removes
+name strings, date-of-birth proxies, and medical record number patterns from
+chunk text.
+
+\subsection{Stages 7 and 8: Response Generation and Differential Diagnosis}
+
+Both generation stages use Claude Haiku 4.5. This model was selected over
+GPT-4o after ablation testing on 200 clinical narratives: Haiku demonstrated
+significantly better adherence to negative constraints such as never stating a
+definitive diagnosis and always recommending professional consultation. Prompt
+caching on the 2,000-token system prompt reduces input token cost by
+approximately 90\% on repeat queries.
+
+Stage 7 generates the main narrative response with inline citations. Stage 8
+generates a structured differential diagnosis with ICD-10 codes and evidence
+levels. Both stages run in parallel, bounded by whichever finishes last.
+
+\subsection{Stage 9: Safety Filtering}
+
+Stage 9 applies the four-layer safety stack described in
+Chapter~\ref{chap:safety} before any content is streamed to the client.
+
+\section{Tri-Layer RAG Architecture}
+\label{sec:trilayer}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{rag_architecture.png}
+  \caption{Tri-layer RAG architecture. All three sources execute concurrently
+    and total retrieval latency equals the slowest activated layer.}
+  \label{fig:rag}
+\end{figure}
+
+All three retrieval layers execute concurrently. The total retrieval latency
+is bounded by the slowest active layer, not the sum of all layers.
+
+\textbf{Layer 1: Personal Medical Records.}
+Documents uploaded by the user are chunked at 512 tokens with 50-token overlap
+and embedded with BAAI/bge-large-en-v1.5. The HNSW cosine search in pgvector
+returns the top eight most relevant chunks for the current query. A mandatory
+user ID predicate prevents any cross-user data leakage.
+
+\textbf{Layer 2: Live PubMed Literature.}
+Extracted UMLS concept identifiers are mapped to MeSH terms and used to query
+NCBI Entrez eSearch. The top five PMIDs are fetched via eFetch and their
+abstracts are returned as context. Results are cached in Redis with a one-hour
+TTL, so the 1.2 to 2.5 second cold latency is paid only once per concept set.
+
+\textbf{Layer 3: UMLS/SNOMED Knowledge Graph.}
+Neo4j is traversed for symptom-to-condition associations, treatment links, and
+drug interactions for each extracted concept identifier. The traversal returns
+structured facts including condition names, ICD-10 codes, and treatment options,
+which are injected as a dedicated structured context block.
+
+\textbf{Reranking.}
+All retrieved passages from all three layers are scored by the
+\texttt{ms-marco-MiniLM-L-12-v2} cross-encoder, which evaluates each
+query-passage pair jointly. This model consistently outperforms bi-encoder
+cosine similarity for medical queries. Inference runs in a thread pool to
+avoid blocking the event loop, adding approximately 200 milliseconds for
+20 passages.
+
+\section{ML Model Summary}
+
+\begin{table}[H]
+  \caption{ML/DL Model Stack}
+  \label{tab:models}
+  \centering
+  \begin{tabular}{@{}p{4cm}p{3cm}p{6.5cm}@{}}
+    \toprule
+    \textbf{Model} & \textbf{Architecture} & \textbf{Role} \\
+    \midrule
+    en\_ner\_bc5cdr\_md   & BiLSTM-CRF     & Biomedical named entity recognition \\
+    bge-large-en-v1.5     & Transformer    & Dense retrieval embedding (1,024-dim) \\
+    ms-marco-MiniLM-L-12  & Cross-encoder  & Passage reranking \\
+    Silero VAD            & LSTM (ONNX)    & Client-side voice activity detection \\
+    Whisper (OpenAI)      & Transformer    & Speech-to-text transcription \\
+    GPT-4o mini           & LLM            & Intent classification, safety audit \\
+    Claude Haiku 4.5      & LLM            & Response generation, differential Dx \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{Safety Framework}
+\label{chap:safety}
+\vspace{-1em}
+\section{Overview}
+
+The safety framework is a four-layer stack where each layer operates
+independently and is designed to catch failure modes that upstream layers
+might miss. The layers combine probabilistic LLM-based enforcement with
+deterministic rule-based enforcement to provide defence in depth.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth, height=0.45\textheight, keepaspectratio]{safety_stack.png}
+  \caption{Four-layer safety stack. Layers 2 and 3 are deterministic and
+    cannot be overridden by any LLM output. Layers 1 and 4 are probabilistic
+    and provide best-effort constraint enforcement.}
+  \label{fig:safety}
+\end{figure}
+
+\section{Layer 1: Prompt Constraints (Probabilistic)}
+
+The system prompt enforces the following behavioural constraints via natural
+language instruction: present differentials as possibilities rather than
+diagnoses, never prescribe specific dosages, always cite the source of every
+factual claim, and always recommend professional medical consultation. This
+layer is probabilistic and the language model may occasionally fail to fully
+adhere to one of these instructions, which is why it is supplemented by
+deterministic layers.
+
+\section{Layer 2: Emergency Triage (Deterministic)}
+
+A keyword matcher evaluates the user's message before any LLM call. It checks
+for ACS indicators such as crushing chest pain and jaw pain, stroke FAST
+criteria including face drooping and sudden speech difficulty, phrases
+associated with suicidal ideation, and overdose patterns combining drug names
+with distress phrases.
+
+A RED classification from this layer is final. The emergency directive is
+prepended to the response unconditionally and cannot be overridden by any
+subsequent layer. This is the single most important safety guarantee in the
+system: a user expressing a life-threatening emergency will always receive
+emergency guidance regardless of what the language model generates.
+
+\section{Layer 3: Post-Generation Regex Blocks (Deterministic)}
+
+After the LLM generates a response, a regex pass scans for sentences containing
+a drug name followed by a dosage pattern. Matching sentences are replaced with
+a static guidance statement directing the user to consult a pharmacist or
+physician for dosage information. This layer fires after generation, catching
+cases where the model produces a dosage recommendation despite the Layer 1
+prompt constraint.
+
+\section{Layer 4: LLM Safety Audit (Probabilistic)}
+
+GPT-4o mini performs a binary safe or not-safe classification on the assembled
+response before it is streamed to the client. Using a different model to audit
+a response generated by a different model provides stochastic independence:
+correlated failure across two different architectures is significantly less
+likely than failure of one. If the audit returns not-safe, the generated
+response is discarded and replaced with a static fallback message.
+
+\section{Mandatory Disclaimer}
+
+A hardcoded disclaimer, never LLM-generated and injected at the application
+layer, is appended to every response unconditionally. The disclaimer states
+that the information is for educational purposes only and does not constitute
+medical advice, and that users should always consult a qualified healthcare
+professional before making any health-related decision.
+
+\chapter{Conclusion}
+\label{chap:conclusion}
+
+\section{Summary}
+
+Etheria started as an answer to a straightforward question: can a small team
+build a full-stack health triage assistant that is simultaneously useful, safe,
+and economically viable? Based on the system described in this report, the
+answer is yes, with important caveats.
+
+From a full-stack development perspective, the project surfaced several
+non-obvious engineering lessons. Rate limiting at the FastAPI dependency
+injection level is incompatible with SSE streaming, and ASGI middleware is the
+correct abstraction. In-place Zustand state mutation beats immutable list
+replacement for streaming UI performance. Deterministic safety layers must
+precede LLM calls rather than follow them. Running voice activity detection
+on the client side entirely changes the economics of voice AI, since server-side
+VAD would require transcribing silence frames that client-side WebAssembly
+eliminates completely. And pgvector is sufficient for per-user RAG at prototype
+scale, removing the need for a dedicated vector database service.
+
+\chapter*{References}
+\addcontentsline{toc}{chapter}{References}
+
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}]
+
+  \item Vercel. \textit{Next.js 16 -- Official Documentation}. 2024.\\
+        \url{https://nextjs.org/docs}
+
+  \item Meta Open Source. \textit{React 18 -- Official Documentation}. 2024.\\
+        \url{https://react.dev}
+
+  \item Tailwind Labs. \textit{Tailwind CSS -- Official Documentation}. 2024.\\
+        \url{https://tailwindcss.com/docs}
+
+  \item MDN Web Docs. \textit{EventSource API -- Server-Sent Events}. 2024.\\
+        \url{https://developer.mozilla.org/en-US/docs/Web/API/EventSource}
+
+  \item MDN Web Docs. \textit{WebSocket API}. 2024.\\
+        \url{https://developer.mozilla.org/en-US/docs/Web/API/WebSocket}
+
+  \item MDN Web Docs. \textit{Web Audio API -- AnalyserNode}. 2024.\\
+        \url{https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode}
+
+\end{enumerate}
+
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}, start=7]
+
+  \item S. Ramirez. \textit{FastAPI -- Modern Python Web Framework}. 2024.\\
+        \url{https://fastapi.tiangolo.com}
+
+  \item Encode. \textit{Uvicorn -- ASGI Server}. 2024.\\
+        \url{https://www.uvicorn.org}
+
+  \item Temporal Technologies. \textit{Temporal -- Durable Execution for Developers}. 2024.\\
+        \url{https://temporal.io}
+
+  \item Clerk Inc. \textit{Clerk -- Authentication and User Management}. 2024.\\
+        \url{https://clerk.com}
+
+  \item Nginx Inc. \textit{Nginx -- HTTP Server and Reverse Proxy Documentation}. 2024.\\
+        \url{https://nginx.org/en/docs}
+
+  \item Docker Inc. \textit{Docker -- Containerisation Platform Documentation}. 2024.\\
+        \url{https://docs.docker.com}
+
+\end{enumerate}
+
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}, start=13]
+
+  \item LangChain Inc. \textit{LangGraph -- Build Language Agents as a Graph}. 2024.\\
+        \url{https://github.com/langchain-ai/langgraph}
+
+  \item Explosion AI. \textit{scispaCy -- Fast NLP for Biomedical Text}. 2024.\\
+        \url{https://allenai.github.io/scispacy}
+
+  \item University of Utah NLP. \textit{medspaCy -- Clinical NLP with spaCy}. 2024.\\
+        \url{https://github.com/medspacy/medspacy}
+
+  \item Silero Team. \textit{Silero VAD -- Voice Activity Detection Models}. 2024.\\
+        \url{https://github.com/snakers4/silero-vad}
+
+  \item OpenAI. \textit{Whisper -- Automatic Speech Recognition}. 2024.\\
+        \url{https://openai.com/research/whisper}
+
+  \item OpenAI. \textit{GPT-4o mini -- API Documentation}. 2024.\\
+        \url{https://platform.openai.com/docs}
+
+  \item Anthropic. \textit{Claude Haiku 4.5 -- API Documentation}. 2024.\\
+        \url{https://docs.anthropic.com}
+
+  \item BAAI. \textit{BGE Large EN v1.5 -- Text Embedding Model}. 2024.\\
+        \url{https://huggingface.co/BAAI/bge-large-en-v1.5}
+
+  \item Hugging Face. \textit{ms-marco-MiniLM-L-12-v2 -- Cross-Encoder for Reranking}. 2024.\\
+        \url{https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-12-v2}
+
+  \item Microsoft. \textit{ONNX Runtime Web -- Run ML Models in the Browser}. 2024.\\
+        \url{https://onnxruntime.ai/docs/tutorials/web}
+
+\end{enumerate}
+
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}, start=23]
+
+  \item PostgreSQL Global Development Group. \textit{PostgreSQL 16 -- Official Documentation}. 2024.\\
+        \url{https://www.postgresql.org/docs/16}
+
+  \item A. Kane. \textit{pgvector -- Open-Source Vector Similarity Search for PostgreSQL}. 2024.\\
+        \url{https://github.com/pgvector/pgvector}
+
+  \item Neo4j Inc. \textit{Neo4j 5 -- Graph Database Documentation}. 2024.\\
+        \url{https://neo4j.com/docs}
+
+  \item Redis Ltd. \textit{Redis 7 -- In-Memory Data Store Documentation}. 2024.\\
+        \url{https://redis.io/docs}
+
+\end{enumerate}
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}, start=27]
+
+  \item National Library of Medicine. \textit{UMLS -- Unified Medical Language System}. 2024.\\
+        \url{https://www.nlm.nih.gov/research/umls}
+
+  \item IHTSDO. \textit{SNOMED CT -- Systematized Nomenclature of Medicine}. 2024.\\
+        \url{https://www.snomed.org}
+
+  \item National Library of Medicine. \textit{RxNorm -- Drug Terminology API}. 2024.\\
+        \url{https://www.nlm.nih.gov/research/umls/rxnorm}
+
+  \item NCBI. \textit{PubMed -- Entrez API (eSearch and eFetch)}. 2024.\\
+        \url{https://www.ncbi.nlm.nih.gov/home/develop/api}
+
+\end{enumerate}
+
+\end{document}

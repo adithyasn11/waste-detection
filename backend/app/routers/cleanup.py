@@ -57,6 +57,7 @@ class CleanupCreate(BaseModel):
     longitude: Optional[float] = None
     priority: str = "medium"
     garbage_photo_urls: Optional[list[str]] = None
+    report_id: Optional[str] = None  # link back to the originating report
 
 
 class ProofSubmit(BaseModel):
@@ -127,6 +128,8 @@ async def create_cleanup(
             "status": "open",
             "garbage_photo_urls": body.garbage_photo_urls or [],
         }
+        if body.report_id:
+            row["report_id"] = body.report_id
 
         # Reverse geocode if address not provided but coordinates are
         if not body.address and body.latitude is not None and body.longitude is not None:
@@ -165,7 +168,7 @@ async def my_created_cleanups(
             .select(
                 "id, created_by, title, description, location_name, address, latitude, longitude, "
                 "priority, status, proof_photo_url, proof_photo_urls, garbage_photo_urls, "
-                "submitted_by, submitted_at, "
+                "submitted_by, submitted_at, report_id, "
                 "confirmed_by, confirmed_at, rejected_reason, submitter_name, created_at"
             )
             .eq("created_by", reporter["id"])
@@ -178,6 +181,30 @@ async def my_created_cleanups(
     except Exception as e:
         logger.error(f"my_created_cleanups error: {e}")
         raise HTTPException(status_code=500, detail="Failed to fetch your cleanup tasks")
+
+
+# ── Reporter: get cleanup task linked to a report ────────────────────────────
+
+@router.get("/by-report/{report_id}")
+async def get_cleanup_by_report(
+    report_id: str,
+    reporter=Depends(require_role("reporter")),
+):
+    """Returns the cleanup task linked to a specific report, if any."""
+    try:
+        resp = (
+            supabase_admin.table("cleanup_tasks")
+            .select("id, status, title, created_at")
+            .eq("report_id", report_id)
+            .eq("created_by", reporter["id"])
+            .limit(1)
+            .execute()
+        )
+        task = resp.data[0] if resp.data else None
+        return {"task": task}
+    except Exception as e:
+        logger.error(f"get_cleanup_by_report error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to check linked cleanup task")
 
 
 # ── Reporter: update own task ─────────────────────────────────────────────────
@@ -282,7 +309,7 @@ async def confirm_proof(
     try:
         task_resp = (
             supabase_admin.table("cleanup_tasks")
-            .select("id, created_by, status, submitted_by, title")
+            .select("id, created_by, status, submitted_by, title, report_id")
             .eq("id", task_id)
             .single()
             .execute()
@@ -306,6 +333,18 @@ async def confirm_proof(
             .eq("id", task_id)
             .execute()
         )
+
+        # If this task was created from a report, mark that report as resolved
+        if task.get("report_id"):
+            try:
+                update_resp = supabase_admin.table("reports") \
+                    .update({"status": "resolved"}) \
+                    .eq("id", task["report_id"]) \
+                    .execute()
+                if not update_resp.data:
+                    logger.error(f"Report {task['report_id']} status update returned no rows — constraint or RLS issue?")
+            except Exception as e:
+                logger.error(f"Failed to mark report {task['report_id']} as resolved: {e}")
 
         # Award trust points to the reporter who created and confirmed the task
         award_points(reporter["id"], "cleanup_completed")

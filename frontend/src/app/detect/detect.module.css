@@ -198,12 +198,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
   overflow: hidden;
   transition: border-color 0.2s, background 0.2s;
 }
 
-.dropzone:hover, .dropzoneActive {
+.dropzoneActive {
   border-color: var(--col-primary);
   background: var(--col-primary-dim);
   border-style: solid;
@@ -244,6 +243,65 @@
 .dropSub {
   font-size: 0.85rem;
   color: var(--col-text-muted);
+}
+
+/* Desktop browse button — hidden on mobile */
+.dropDesktopBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid rgba(201,169,110,0.35);
+  background: rgba(201,169,110,0.08);
+  color: var(--col-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  margin-top: 4px;
+}
+.dropDesktopBtn:hover { background: rgba(201,169,110,0.16); border-color: rgba(201,169,110,0.55); }
+
+/* Mobile two-button row — hidden on desktop */
+.mobilePickRow {
+  display: none;
+  gap: 10px;
+  margin-top: 4px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.mobilePickBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 10px;
+  border-radius: 10px;
+  border: none;
+  background: var(--col-primary);
+  color: #0C0A0E;
+  font-size: 0.83rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.mobilePickBtn:hover { opacity: 0.85; }
+
+.mobilePickBtnGhost {
+  background: rgba(201,169,110,0.1);
+  color: var(--col-primary);
+  border: 1px solid rgba(201,169,110,0.28);
+}
+.mobilePickBtnGhost:hover { background: rgba(201,169,110,0.18); opacity: 1; }
+
+@media (max-width: 768px) {
+  .dropDesktopBtn { display: none; }
+  .mobilePickRow  { display: flex; }
 }
 
 .dropFormats {

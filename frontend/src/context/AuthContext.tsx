@@ -47,6 +47,16 @@ interface AuthState {
   isLoading: boolean;
 }
 
+export interface UpdateProfilePayload {
+  full_name?: string;
+  bio?: string;
+  location?: string;
+  phone?: string;
+  organisation?: string;
+  avatar_url?: string;
+  avatarFile?: File;
+}
+
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<AuthUser>;
   signup: (email: string, password: string, role: string) => Promise<void>;
@@ -55,6 +65,7 @@ interface AuthContextValue extends AuthState {
   loginWithGoogle: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
   completeProfile: (payload: CompleteProfilePayload) => Promise<void>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
   setUser: (user: AuthUser) => void;
 }
 
@@ -482,6 +493,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     safeSetState({ user: updatedUser, isLoading: false });
   }
 
+  async function updateProfile(payload: UpdateProfilePayload): Promise<void> {
+    if (!state.user) throw new Error('Not authenticated');
+
+    const csrf = getCsrfToken() || '';
+    let avatarUrl = payload.avatar_url;
+
+    async function uploadFile(file: File, folder: string): Promise<string> {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/upload-asset?folder=${folder}`, {
+        method: 'POST',
+        body: form,
+      });
+      if (!res.ok) {
+        const contentType = res.headers.get('content-type') || '';
+        let errMsg = `Upload failed (${res.status})`;
+        if (contentType.includes('application/json')) {
+          const err = await res.json().catch(() => ({}));
+          errMsg = err.error || errMsg;
+        }
+        throw new Error(errMsg);
+      }
+      const data = await res.json();
+      return data.url as string;
+    }
+
+    if (payload.avatarFile) {
+      avatarUrl = await uploadFile(payload.avatarFile, 'avatars');
+    }
+
+    const res = await fetch(`${API_URL}/auth/update-profile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      credentials: 'include',
+      body: JSON.stringify({
+        full_name: payload.full_name,
+        bio: payload.bio,
+        location: payload.location,
+        phone: payload.phone,
+        organisation: payload.organisation,
+        avatar_url: avatarUrl,
+      }),
+    });
+    if (!res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      let detail = 'Profile update failed';
+      if (contentType.includes('application/json')) {
+        const body = await res.json().catch(() => ({}));
+        detail = body.detail || detail;
+      }
+      throw new Error(detail);
+    }
+
+    const updatedUser: AuthUser = {
+      ...state.user!,
+      full_name: payload.full_name ?? state.user!.full_name,
+      bio: payload.bio ?? state.user!.bio,
+      location: payload.location ?? state.user!.location,
+      phone: payload.phone ?? state.user!.phone,
+      organisation: payload.organisation ?? state.user!.organisation,
+      avatar_url: avatarUrl ?? state.user!.avatar_url,
+    };
+    safeSetState({ user: updatedUser, isLoading: false });
+  }
+
   function setUser(user: AuthUser) {
     safeSetState({ user, isLoading: false });
   }
@@ -495,6 +571,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loginWithGoogle,
     refreshSession,
     completeProfile,
+    updateProfile,
     setUser,
   };
 

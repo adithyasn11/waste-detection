@@ -513,21 +513,24 @@
 }
 
 /* ── Responsive ───────────────────────────────────────────────── */
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   .links     { display: none; }
   .actions   { display: none; }
   .status    { display: none; }
   .hamburger { display: flex; }
 }
 
-@media (min-width: 769px) {
+@media (min-width: 961px) {
   .drawer   { display: none; }
   .backdrop { display: none; }
 }
 
 /* Prevent text overflow on medium viewports */
-@media (max-width: 1100px) and (min-width: 769px) {
-  .inner { padding: 0 24px; }
+@media (max-width: 1200px) and (min-width: 961px) {
+  .inner { padding: 0 20px; }
   .userName { max-width: 80px; }
-  .link { padding: 4px 8px; font-size: 11px; }
+  .link { padding: 4px 7px; font-size: 11px; letter-spacing: 0.04em; }
+  .userSep { display: none; }
+  .userRole { display: none; }
+  .logoutBtn { padding: 5px 10px 6px; font-size: 10px; }
 }

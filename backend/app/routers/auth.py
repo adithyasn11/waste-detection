@@ -843,6 +843,68 @@ async def get_me(response: Response, user: dict = Depends(_get_verified_user)):
     }
 
 
+class UpdateProfileRequest(BaseModel):
+    full_name: Optional[str] = None
+    bio: Optional[str] = None
+    location: Optional[str] = None
+    phone: Optional[str] = None
+    organisation: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+    @field_validator("full_name", "bio", "location", "organisation")
+    @classmethod
+    def sanitize_strings(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and len(v) > 500:
+            raise ValueError("Field must be 500 characters or fewer")
+        return v
+
+
+@router.post("/update-profile", dependencies=[Depends(validate_csrf)])
+@limiter.limit("15/minute")
+async def update_profile(
+    request: Request,
+    body: UpdateProfileRequest,
+    user: dict = Depends(_get_verified_user),
+):
+    """Update editable profile fields for the current user."""
+    if not supabase_admin:
+        raise HTTPException(status_code=500, detail="Database not configured")
+
+    user_id = user["id"]
+
+    # Fetch current role so we can gate reporter-only fields
+    try:
+        row_resp = supabase_admin.table("users").select("role").eq("id", user_id).single().execute()
+        current_role = (row_resp.data or {}).get("role", "user")
+    except Exception:
+        current_role = "user"
+
+    update_data: dict = {}
+    if body.full_name is not None:
+        update_data["full_name"] = body.full_name[:500]
+    if body.bio is not None:
+        update_data["bio"] = body.bio[:500]
+    if body.location is not None:
+        update_data["location"] = body.location[:500]
+    if body.avatar_url is not None:
+        update_data["avatar_url"] = body.avatar_url
+    if current_role in ("reporter", "admin"):
+        if body.phone is not None:
+            update_data["phone"] = body.phone[:50]
+        if body.organisation is not None:
+            update_data["organisation"] = body.organisation[:500]
+
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    try:
+        supabase_admin.table("users").update(update_data).eq("id", user_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
+
+    return {"status": "ok", **update_data}
+
+
 ALLOWED_ASSET_FOLDERS = {"avatars", "id-documents"}
 ASSET_MAX_SIZE = 10 * 1024 * 1024  # 10 MB
 
