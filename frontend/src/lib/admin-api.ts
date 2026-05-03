@@ -149,6 +149,8 @@ export const updateUser = (id: string, data: {
   reporter_verified?: boolean;
 }) => mutate<{ status: string; user: AdminUser }>('PUT', `/users/${id}`, data);
 
+export const deleteUser = (id: string) => mutate<{ deleted: boolean; user_id: string }>('DELETE', `/users/${id}`);
+
 // ── Logs ───────────────────────────────────────────────────────────────────────
 export interface AdminLog {
   id: string;

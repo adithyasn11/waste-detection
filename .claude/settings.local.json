@@ -112,7 +112,10 @@
       "Bash(Get-ChildItem -Path \"D:\\\\waste management\" -Recurse -Force)",
       "Bash(Select-Object -First 100)",
       "Bash(Format-Table FullName)",
-      "PowerShell(head *)"
+      "PowerShell(head *)",
+      "Bash(Get-ChildItem -Path \"D:\\\\waste management\" -Recurse -Directory -Name)",
+      "Bash(Select-Object -First 30)",
+      "PowerShell(Get-ChildItem -Path \"D:\\\\waste management\" -Recurse -Directory | Select-Object -First 30 | ForEach-Object { $_.FullName })"
     ]
   }
 }

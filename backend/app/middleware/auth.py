@@ -70,11 +70,11 @@ async def verify_jwt_token(
         user_id, email = _get_user_id_email_from_token(token)
 
         # Fetch role, suspension, and profile completion from users table
-        row_resp = supabase_admin.table("users").select("role, is_suspended, profile_complete, reporter_verified").eq("id", user_id).execute()
+        row_resp = supabase_admin.table("users").select("role, is_suspended, profile_complete, reporter_verified, verification_revoked").eq("id", user_id).execute()
 
         if not row_resp.data:
             # User authenticated but not yet in users table — treat as basic user
-            return {"id": user_id, "email": email, "role": "user", "profile_complete": False, "reporter_verified": False}
+            return {"id": user_id, "email": email, "role": "user", "profile_complete": False, "reporter_verified": False, "verification_revoked": False}
 
         row = row_resp.data[0]
         if row.get("is_suspended"):
@@ -87,6 +87,7 @@ async def verify_jwt_token(
             "role": row.get("role", "user"),
             "profile_complete": row.get("profile_complete", False),
             "reporter_verified": row.get("reporter_verified", False),
+            "verification_revoked": row.get("verification_revoked", False),
         }
 
     except HTTPException:
@@ -108,6 +109,9 @@ def require_role(*roles: str):
         verified = await verify_jwt_token(request, credentials)
         if verified["role"] not in roles:
             raise HTTPException(status_code=403, detail="Insufficient permissions")
+        # Block reporters whose verification has been revoked by an admin
+        if verified["role"] == "reporter" and verified.get("verification_revoked"):
+            raise HTTPException(status_code=403, detail="Reporter verification has been revoked")
         return verified
     return check
 

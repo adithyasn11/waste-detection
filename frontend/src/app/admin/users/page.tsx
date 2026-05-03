@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { getUsers, updateUser, type AdminUser } from '@/lib/admin-api';
+import { getUsers, updateUser, deleteUser, type AdminUser } from '@/lib/admin-api';
 import { fmtDate as istFmtDate, timeAgo as istTimeAgo } from '@/lib/date-utils';
 import { useAuth } from '@/context/AuthContext';
 import styles from '../admin.module.css';
@@ -49,6 +49,7 @@ export default function AdminUsersPage() {
   const [editRole, setEditRole] = useState('');
   const [editSuspended, setEditSuspended] = useState(false);
   const [editVerified, setEditVerified] = useState(false);
+  const [deleteConfirmUser, setDeleteConfirmUser] = useState<AdminUser | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -130,6 +131,21 @@ export default function AdminUsersPage() {
       setUsers((prev) => prev.map((x) => x.id === u.id ? { ...x, ...res.user } : x));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Verify failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDelete = async (u: AdminUser) => {
+    setActionLoading(u.id);
+    try {
+      await deleteUser(u.id);
+      setUsers((prev) => prev.filter((x) => x.id !== u.id));
+      setTotalCount((prev) => prev - 1);
+      setDeleteConfirmUser(null);
+      setEditUser(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
       setActionLoading(null);
     }
@@ -311,6 +327,36 @@ export default function AdminUsersPage() {
         </>
       )}
 
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmUser && (
+        <div className={styles.modalOverlay} onClick={() => setDeleteConfirmUser(null)}>
+          <div className={styles.modal} style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h3 className={styles.modalTitle}>Delete Account</h3>
+              <button className={styles.btnIcon} onClick={() => setDeleteConfirmUser(null)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <div style={{ color: '#ef4444', fontWeight: 600, marginBottom: 10 }}>This action is permanent and cannot be undone.</div>
+              <div style={{ fontSize: '0.875rem', color: 'var(--col-text-muted)', marginBottom: 16 }}>
+                Deleting <strong>{deleteConfirmUser.full_name || deleteConfirmUser.email}</strong> will permanently remove their account, all reports, detections, cleanup tasks, and all other associated data.
+              </div>
+            </div>
+            <div className={styles.modalFooter}>
+              <button className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setDeleteConfirmUser(null)}>Cancel</button>
+              <button
+                className={`${styles.btn} ${styles.btnDanger}`}
+                disabled={actionLoading === deleteConfirmUser.id}
+                onClick={() => handleDelete(deleteConfirmUser)}
+              >
+                {actionLoading === deleteConfirmUser.id ? 'Deleting...' : 'Yes, Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Edit User Modal */}
       {editUser && (
         <div className={styles.modalOverlay} onClick={() => setEditUser(null)}>
@@ -430,6 +476,16 @@ export default function AdminUsersPage() {
               </div>
             </div>
             <div className={styles.modalFooter}>
+              {editUser.role !== 'admin' && (
+                <button
+                  className={`${styles.btn} ${styles.btnDanger}`}
+                  disabled={!!actionLoading}
+                  onClick={() => setDeleteConfirmUser(editUser)}
+                  style={{ marginRight: 'auto' }}
+                >
+                  Delete Account
+                </button>
+              )}
               <button className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setEditUser(null)}>Cancel</button>
               <button
                 className={`${styles.btn} ${styles.btnPrimary}`}

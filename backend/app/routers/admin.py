@@ -188,6 +188,52 @@ async def update_user(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.delete("/users/{user_id}", dependencies=[Depends(validate_csrf)])
+async def delete_user(user_id: str, admin: dict = Depends(require_admin)):
+    """Permanently delete a user and all their associated data."""
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=400, detail="Admin cannot delete their own account")
+
+    try:
+        # Verify user exists and is not an admin
+        existing = supabase_admin.table("users").select("id, role").eq("id", user_id).single().execute()
+        if not existing.data:
+            raise HTTPException(status_code=404, detail="User not found")
+        if existing.data.get("role") == "admin":
+            raise HTTPException(status_code=400, detail="Admin accounts cannot be deleted")
+
+        # Delete child data in dependency order
+        report_ids_resp = supabase_admin.table("reports").select("id").eq("reporter_id", user_id).execute()
+        report_ids = [r["id"] for r in (report_ids_resp.data or [])]
+
+        if report_ids:
+            supabase_admin.table("detections").delete().in_("report_id", report_ids).execute()
+            supabase_admin.table("report_actions").delete().in_("report_id", report_ids).execute()
+            supabase_admin.table("map_pins").delete().in_("report_id", report_ids).execute()
+            supabase_admin.table("reports").delete().in_("id", report_ids).execute()
+
+        for table in ("cleanup_tasks", "notifications", "analytics", "feedback", "admin_logs"):
+            try:
+                col = "created_by" if table == "cleanup_tasks" else "user_id" if table in ("notifications", "analytics", "feedback") else "admin_id"
+                supabase_admin.table(table).delete().eq(col, user_id).execute()
+            except Exception:
+                pass
+
+        supabase_admin.table("users").delete().eq("id", user_id).execute()
+
+        try:
+            supabase_admin.auth.admin.delete_user(user_id)
+        except Exception as e:
+            logger.warning(f"Could not delete auth user {user_id}: {e}")
+
+        _log_action(admin["id"], "delete_user", user_id)
+        return {"deleted": True, "user_id": user_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ── Reports ───────────────────────────────────────────────────────────────────
 
 @router.get("/reports")
