@@ -344,6 +344,155 @@ async def delete_my_report(report_id: str, user=Depends(require_role("user", "re
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ── Reporter: view / manage all user-submitted reports ───────────────────────
+
+class ReportStatusUpdateSchema(BaseModel):
+    status: Literal["pending", "approved", "resolved", "rejected"]
+
+
+@router.get("/reporter/user-reports")
+async def reporter_list_user_reports(
+    user=Depends(require_role("reporter", "admin")),
+    limit: int = 20,
+    offset: int = 0,
+    status: Optional[str] = None,
+):
+    """
+    Returns all reports submitted by regular users (source_type='user_submit').
+    Accessible by reporters and admins.
+    """
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database not configured")
+
+    try:
+        q = (
+            supabase_admin.table("reports")
+            .select(
+                "id, image_url, video_url, media_type, source_type, latitude, longitude, "
+                "address, city, state, country, severity, status, estimated_waste_kg, "
+                "description, detection_rating, created_at, reporter_id",
+                count="exact",
+            )
+            .eq("source_type", "user_submit")
+            .order("created_at", desc=True)
+        )
+        if status:
+            q = q.eq("status", status)
+        res = q.range(offset, offset + limit - 1).execute()
+        return {"reports": res.data or [], "count": res.count or 0}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/reporter/user-reports/{report_id}")
+async def reporter_get_user_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
+    """Return a single user-submitted report with its detections."""
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database not configured")
+    try:
+        res = (
+            supabase_admin.table("reports")
+            .select("*, detections(*)")
+            .eq("id", report_id)
+            .eq("source_type", "user_submit")
+            .single()
+            .execute()
+        )
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Report not found")
+        return res.data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.patch("/reporter/user-reports/{report_id}/status", dependencies=[Depends(validate_csrf)])
+async def reporter_update_user_report_status(
+    report_id: str,
+    body: ReportStatusUpdateSchema,
+    user=Depends(require_role("reporter", "admin")),
+):
+    """
+    Update the status of a user-submitted report.
+    If approved/resolved, a map pin is also created/updated.
+    """
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database not configured")
+
+    try:
+        existing = (
+            supabase_admin.table("reports")
+            .select("id, source_type, status, latitude, longitude, severity, image_url, address")
+            .eq("id", report_id)
+            .single()
+            .execute()
+        )
+        if not existing.data:
+            raise HTTPException(status_code=404, detail="Report not found")
+        if existing.data.get("source_type") != "user_submit":
+            raise HTTPException(status_code=400, detail="Not a user-submitted report")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    try:
+        res = supabase_admin.table("reports").update({"status": body.status}).eq("id", report_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Create / update a map pin when the report is approved or resolved
+    if body.status in ("approved", "resolved"):
+        r = existing.data
+        if r.get("latitude") and r.get("longitude"):
+            try:
+                _persist_map_pin(
+                    report_id=report_id,
+                    latitude=r["latitude"],
+                    longitude=r["longitude"],
+                    severity=r.get("severity", "low"),
+                    primary_class=None,
+                    thumbnail_url=r.get("image_url"),
+                    total_objects=0,
+                    address=r.get("address"),
+                )
+            except Exception:
+                pass  # non-fatal
+
+    return {"status": "updated", "report": res.data[0] if res.data else {}}
+
+
+@router.delete("/reporter/user-reports/{report_id}", dependencies=[Depends(validate_csrf)])
+async def reporter_delete_user_report(report_id: str, user=Depends(require_role("reporter", "admin"))):
+    """Delete a user-submitted report (and cascade detections/map pins)."""
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database not configured")
+
+    try:
+        existing = (
+            supabase_admin.table("reports")
+            .select("id, source_type")
+            .eq("id", report_id)
+            .single()
+            .execute()
+        )
+        if not existing.data:
+            raise HTTPException(status_code=404, detail="Report not found")
+        if existing.data.get("source_type") != "user_submit":
+            raise HTTPException(status_code=400, detail="Not a user-submitted report")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    try:
+        supabase_admin.table("reports").delete().eq("id", report_id).execute()
+        return {"status": "deleted", "report_id": report_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ── User Submit (pending — requires admin approval to appear on map) ──────────
 
 @router.post("/user-submit", dependencies=[Depends(validate_csrf)])

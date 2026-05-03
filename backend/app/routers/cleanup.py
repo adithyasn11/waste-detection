@@ -334,17 +334,24 @@ async def confirm_proof(
             .execute()
         )
 
-        # If this task was created from a report, mark that report as resolved
+        # If this task was created from a report, mark it resolved and remove its map pin
         if task.get("report_id"):
+            report_id = task["report_id"]
             try:
                 update_resp = supabase_admin.table("reports") \
                     .update({"status": "resolved"}) \
-                    .eq("id", task["report_id"]) \
+                    .eq("id", report_id) \
                     .execute()
                 if not update_resp.data:
-                    logger.error(f"Report {task['report_id']} status update returned no rows — constraint or RLS issue?")
+                    logger.error(f"Report {report_id} status update returned no rows — constraint or RLS issue?")
             except Exception as e:
-                logger.error(f"Failed to mark report {task['report_id']} as resolved: {e}")
+                logger.error(f"Failed to mark report {report_id} as resolved: {e}")
+
+            # Remove the map pin so the resolved site no longer appears on the live map
+            try:
+                supabase_admin.table("map_pins").delete().eq("report_id", report_id).execute()
+            except Exception as e:
+                logger.error(f"Failed to remove map pin for resolved report {report_id}: {e}")
 
         # Award trust points to the reporter who created and confirmed the task
         award_points(reporter["id"], "cleanup_completed")

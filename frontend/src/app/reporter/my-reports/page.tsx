@@ -182,31 +182,39 @@ function ReportDetailModal({ report, onClose }: { report: Report; onClose: () =>
         }}>
           {/* Left — Media + Details */}
           <div style={{ overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18, borderRight: '1px solid #1e1a24' }}>
-            {/* Media */}
-            {playUrl && (
-              <div style={{ borderRadius: 10, overflow: 'hidden', background: '#000', border: '1px solid #2a2530' }}>
-                {isVideo ? (
-                  <video src={playUrl} controls style={{ width: '100%', maxHeight: 280, display: 'block', background: '#000' }} />
-                ) : (
-                  <div style={{ position: 'relative' }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={mediaMode === 'full' ? playUrl : (thumbUrl || playUrl)}
-                      alt="Report"
-                      style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block', cursor: 'pointer' }}
-                      onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}
-                    />
-                    <div style={{
-                      position: 'absolute', bottom: 8, right: 8,
-                      background: 'rgba(0,0,0,0.6)', borderRadius: 6, padding: '3px 8px',
-                      fontSize: '0.65rem', color: 'rgba(255,255,255,0.6)', cursor: 'pointer',
-                    }} onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}>
-                      {mediaMode === 'full' ? 'Show thumbnail' : 'Full image'}
-                    </div>
+            {/* Media — always rendered, placeholder when no image */}
+            <div style={{ borderRadius: 10, overflow: 'hidden', background: '#0a0810', border: '1px solid #2a2530', height: 260, flexShrink: 0, position: 'relative' }}>
+              {isVideo && playUrl ? (
+                <video src={playUrl} controls style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', background: '#000' }} />
+              ) : playUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={mediaMode === 'full' ? playUrl : (thumbUrl || playUrl)}
+                    alt="Report"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: 'pointer' }}
+                    onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}
+                  />
+                  <div style={{
+                    position: 'absolute', bottom: 8, right: 8,
+                    background: 'rgba(0,0,0,0.65)', borderRadius: 6, padding: '3px 10px',
+                    fontSize: '0.62rem', color: 'rgba(255,255,255,0.65)', cursor: 'pointer',
+                    backdropFilter: 'blur(4px)',
+                  }} onClick={() => setMediaMode(m => m === 'full' ? 'thumb' : 'full')}>
+                    {mediaMode === 'full' ? 'Thumbnail' : 'Full image'}
                   </div>
-                )}
-              </div>
-            )}
+                </>
+              ) : (
+                <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'rgba(255,255,255,0.15)' }}>
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1} strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+                  </svg>
+                  <span style={{ fontSize: '0.72rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>No photo</span>
+                </div>
+              )}
+              {/* Severity stripe */}
+              <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: sevColor, opacity: 0.5 }} />
+            </div>
 
             {/* Stats row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
