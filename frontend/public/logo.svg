@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Outer hexagon ring -->
+  <polygon
+    points="24,3 42,13.5 42,34.5 24,45 6,34.5 6,13.5"
+    stroke="#C9A96E" stroke-width="1.6" fill="none" opacity="0.55"
+  />
+  <!-- Eye outline -->
+  <path
+    d="M10 24 C14 16, 34 16, 38 24 C34 32, 14 32, 10 24 Z"
+    stroke="#C9A96E" stroke-width="1.8" fill="none"
+  />
+  <!-- Iris -->
+  <circle cx="24" cy="24" r="5.5" stroke="#C9A96E" stroke-width="1.6" fill="none"/>
+  <!-- Pupil -->
+  <circle cx="24" cy="24" r="2" fill="#C9A96E"/>
+  <!-- Scan line -->
+  <line x1="24" y1="18.5" x2="24" y2="10" stroke="#C9A96E" stroke-width="1" opacity="0.45"/>
+  <line x1="24" y1="29.5" x2="24" y2="38" stroke="#C9A96E" stroke-width="1" opacity="0.45"/>
+  <!-- Corner brackets top-left -->
+  <path d="M9 17 L9 13 L13 13" stroke="#C9A96E" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <!-- Corner brackets top-right -->
+  <path d="M39 17 L39 13 L35 13" stroke="#C9A96E" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <!-- Corner brackets bottom-left -->
+  <path d="M9 31 L9 35 L13 35" stroke="#C9A96E" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <!-- Corner brackets bottom-right -->
+  <path d="M39 31 L39 35 L35 35" stroke="#C9A96E" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+</svg>

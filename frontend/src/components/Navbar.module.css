@@ -34,13 +34,10 @@
 }
 .logo:hover { opacity: 0.8; }
 
-.logoDiamond {
+.logoMark {
   display: block;
-  width: 6px; height: 6px;
-  background: var(--col-primary);
-  transform: rotate(45deg);
+  width: 26px; height: 26px;
   flex-shrink: 0;
-  opacity: 0.85;
 }
 
 .logoText {

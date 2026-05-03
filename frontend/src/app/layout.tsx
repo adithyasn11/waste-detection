@@ -72,6 +72,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={fontClasses} data-scroll-behavior="smooth">
       <head>
+        <link rel="icon" type="image/svg+xml" href="/logo.svg" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_SUPABASE_URL || ''} />
       </head>

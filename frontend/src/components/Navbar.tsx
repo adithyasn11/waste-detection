@@ -77,7 +77,7 @@ export default function Navbar() {
         <div className={styles.inner}>
           {/* Logo — diamond + serif wordmark */}
           <Link href="/" className={styles.logo}>
-            <span className={styles.logoDiamond} />
+            <img src="/logo.svg" alt="" className={styles.logoMark} aria-hidden="true" />
             <span className={styles.logoText}>
               Waste<span className={styles.logoAccent}>Vision</span>
             </span>
