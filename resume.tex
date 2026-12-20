@@ -1,0 +1,115 @@
+\documentclass[11pt,a4paper,sans]{moderncv}
+
+% ModernCV themes
+\moderncvstyle{banking}
+\moderncvcolor{blue}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[scale=0.90]{geometry}
+\usepackage{fontawesome5}
+
+% Personal data
+\name{Adithya}{S Nayak}
+\title{Building at the Intersection of Web and Intelligence}
+\address{Udupi, Karnataka, India}{}
+\phone[mobile]{+91 63624 06227}
+\email{adithyasn2487@gmail.com}
+\social[linkedin]{adithya-s-nayak}
+\social[github]{adithyasn11}
+
+\begin{document}
+\makecvtitle
+
+%----------------------------------------------------------------------------------
+%   OBJECTIVE
+%----------------------------------------------------------------------------------
+\section{Objective}
+Full Stack Developer skilled in building scalable web applications and deploying machine learning models into production. Experienced in end-to-end development spanning backend APIs, frontend interfaces, and AI/ML pipelines, with a proactive approach to learning new technologies and solving real-world problems.
+
+\vspace{6pt}
+
+%----------------------------------------------------------------------------------
+%   PROJECTS
+%----------------------------------------------------------------------------------
+\section{Projects}
+
+\cventry{Oct 2025}{Predicting Near-Earth Objects Using Machine Learning}{Published IEEE Paper}{}{}{
+\textit{Python • Scikit-learn • Random Forest • XGBoost • Pandas}
+\begin{itemize}
+\item Built an end-to-end ML pipeline to classify Near-Earth Objects as hazardous or non-hazardous using a NASA dataset of 90,000+ records, analysing features such as diameter, relative velocity, and miss distance.
+\item Evaluated four classification algorithms and achieved 95.88\% accuracy and 85.84\% F1 score through feature engineering, hyperparameter tuning, and SMOTE oversampling to address class imbalance.
+\item Work was reviewed and accepted for IEEE publication, demonstrating research-grade quality in methodology, evaluation, and documentation.
+\end{itemize}
+}
+
+\vspace{6pt}
+
+\cventry{Oct 2025}{AstraPay — Fintech Mobile Payment Application}{Academic Project}{}{}{
+\textit{Flutter • Firebase • Cloud Functions • TypeScript • Firestore}
+\begin{itemize}
+\item Designed and implemented the full backend architecture for a mobile payments application using Firebase Cloud Functions, Firestore, and Firebase Authentication.
+\item Integrated security features including multi-factor authentication, biometric login, and server-side rate limiting to protect user transactions and sensitive financial data.
+\item Structured the app with a clean separation between UI, business logic, and data layers to ensure maintainability and scalability for future feature additions.
+\end{itemize}
+}
+
+\vspace{6pt}
+
+\cventry{Apr 2026}{WasteVision — AI-Powered Waste Detection \& Reporting Platform}{Academic Project}{}{}{
+\textit{Next.js • FastAPI • YOLOv8 • Supabase • Python}
+\begin{itemize}
+\item Built a full-stack platform where users upload images to detect waste using a custom-trained YOLOv8m model across 3 waste classes with GPS-tagged reporting visualised on an interactive map.
+\item Designed a REST API with FastAPI, role-based access control via Supabase JWT authentication, and a React/Next.js dashboard supporting admin, reporter, and general user roles.
+\item Implemented an admin panel for user management and report moderation, with the detection model loaded as a singleton service to ensure efficient inference without reloading on each request.
+\end{itemize}
+}
+
+\vspace{6pt}
+
+%----------------------------------------------------------------------------------
+%   PROFESSIONAL EXPERIENCE
+%----------------------------------------------------------------------------------
+\section{Experience}
+
+\cventry{Jan 2026 -- Present}{Technical Committee Member}{Incridea NMAMIT -- National Techno-Cultural Fest}{Nitte, Karnataka}{}{
+\begin{itemize}
+\item Leading development of the official fest platform serving thousands of participants, featuring a 3D UI, real-time event updates, and gamification systems built with modern web technologies.
+\item Collaborating with a cross-functional team to deliver a production-grade progressive web application with event registration, leaderboards, and admin management systems.
+\end{itemize}
+}
+
+\vspace{8pt}
+
+\cventry{Aug 2024 -- Present}{Technical Team Member}{IDEA, NMAMIT -- Dept. of AI \& DS}{Nitte, Karnataka}{}{
+\begin{itemize}
+\item Contributing to the development and maintenance of the department website and event management systems using Next.js and Firebase, ensuring reliability across technical events.
+\item Collaborating with cross-functional teams to design and deploy digital solutions for department initiatives, workshops, and student-facing platforms.
+\end{itemize}
+}
+
+\vspace{6pt}
+
+%----------------------------------------------------------------------------------
+%   TECHNICAL SKILLS
+%----------------------------------------------------------------------------------
+\section{Technical Skills}
+
+\cvitem{Languages}{Python, C++, JavaScript, TypeScript, SQL, HTML5, CSS3}
+\cvitem{Frontend}{React.js, Next.js, Flutter, Three.js, Tailwind CSS}
+\cvitem{Backend}{Node.js, Express.js, Firebase Functions, FastAPI, Socket.io}
+\cvitem{Databases}{Firestore, MongoDB, PostgreSQL, Supabase}
+\cvitem{AI/ML}{Machine Learning, Scikit-learn, Deep Learning, YOLOv8, NLP}
+\cvitem{DSA}{Data Structures \& Algorithms}
+\cvitem{Tools}{Git, GitHub, Vite, Google Maps API, Postman, VS Code}
+
+\vspace{6pt}
+
+%----------------------------------------------------------------------------------
+%   ACHIEVEMENTS
+%----------------------------------------------------------------------------------
+\section{Achievements}
+
+\cvitem{Research}{Published IEEE conference paper on ML-based Near-Earth Object classification achieving 95.88\% accuracy (Oct 2025).}
+\cvitem{Leadership}{Technical Committee Member of Incridea (national techno-cultural fest) and Core Member of IDEA Technical Team, managing fest platform development and department digital infrastructure (2024 -- Present).}
+
+\end{document}

@@ -18,16 +18,7 @@ const GLYPHS: Record<string, { w: number; h: number; vb: string; d: string }> = 
 
 // ─── Funny word pool — any letters, text-rendered ────────────────────────────
 const WORD_POOL = [
-  'VIBING',
-  'PANICKING',
-  'BUFFERING',
-  'YIKES',
-  'BRUH',
-  'COPING',
-  'SWEATING',
-  'NAPPING',
-  'EXISTING',
-  'THINKING',
+  'LOADING'
 ];
 
 function shuffle(arr: string[]): string[] {

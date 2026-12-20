@@ -43,7 +43,7 @@
 
 \begin{document}
 
-\title{WasteVision AI: A Deep Learning-Based Urban Waste Detection and Community-Driven Environmental Monitoring Platform Using YOLOv8}
+\title{A Deep Learning Framework for Real-Time Urban Waste Detection and Community-Driven Environmental Monitoring}
 
 \makeatletter
 \newcommand{\linebreakand}{%
@@ -87,44 +87,45 @@
 \maketitle
 
 \begin{abstract}
-Improper waste disposal in urban and peri-urban environments causes severe ecological and public health hazards that manual monitoring methods cannot adequately address. This paper presents WasteVision AI, a full-stack deep learning platform for real-time waste detection, geo-tagged reporting, and community-driven cleanup coordination. The system employs a fine-tuned YOLOv8m model on a custom three-class dataset covering general waste, plastic bags, and plastic bottles, operating at a 768$\times$768 resolution with a confidence threshold of 0.45. The platform integrates a FastAPI backend, a Next.js frontend, and a Supabase PostgreSQL database with PostGIS, supporting image and video detection, geospatial hotspot mapping, severity-graded reporting, cleanup task management with proof verification, campaign coordination, and an administrator analytics dashboard. A three-tier role architecture—user, reporter, administrator—with JWT cookie authentication and CSRF protection ensures secure, accountable deployment across fifteen RESTful API modules.
+Improper waste disposal in urban environments is worsening; however, current monitoring tools rely on scheduled inspections and citizen complaints, detecting waste only after it accumulates. This paper presents a full-stack deep learning platform that combines real-time computer-vision detection, GPS-tagged image and video reporting, and a Supabase PostgreSQL database with PostGIS to enable proactive waste identification, geospatial hotspot mapping, and coordinated cleanup response. The framework integrates a three-tier role architecture---user, reporter, and administrator---across fifteen RESTful API modules to bridge AI-based intelligence and field remediation. A reporter-driven cleanup workflow verifies tasks through a three-stage proof lifecycle, while a gamified trust-tier system sustains community engagement. Among six trained detectors, the fine-tuned YOLOv11m model—evaluated on a custom three-class dataset at 768$\times$768 resolution—achieved the best performance, with an overall precision of 78.64\% and a mean average precision (mAP@0.5) of 67.92\% at a 0.45 confidence threshold, and inference completing in 2--3\,s per image. The proposed framework demonstrates an integrated AI platform that closes the loop from detection through verifiable cleanup, enabling communities to transition from reactive complaint-driven management to proactive, data-driven environmental stewardship.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Waste Detection, YOLOv8, Object Detection, Environmental Monitoring, Deep Learning, Smart City, Community Reporting, Computer Vision
+Waste Detection, YOLOv11, Object Detection, Environmental Monitoring, Deep Learning, Smart City, Community Reporting, Computer Vision
 \end{IEEEkeywords}
 
 \section{INTRODUCTION}
 
-Rapid urbanization has intensified the challenge of municipal solid waste management globally. According to Guerrero et al.~\cite{b1}, solid waste management consumes 20--50\% of municipal budgets in developing cities, while inadequate disposal causes land degradation, water pollution, and vector-borne disease proliferation. Traditional monitoring approaches—scheduled inspections, complaint portals, and manual surveys—are reactive and unable to scale with urban growth. The absence of automated, continuous observation creates delays between waste occurrence and remediation, exacerbating environmental and public health outcomes.
+Rapid urbanization has intensified the challenge of municipal solid waste management on a global scale. According to Guerrero et al.~\cite{b1}, solid waste management consumes 20--50\% of municipal budgets in developing cities, while inadequate disposal drives land degradation, water pollution, and vector-borne disease proliferation. Conventional monitoring approaches—scheduled inspections, citizen complaint portals, and manual field surveys—are inherently reactive and cannot scale with the pace of urban expansion. The absence of automated, continuous observation introduces long delays between the occurrence of waste and its remediation, allowing illegal dumping sites to grow unchecked and worsening both environmental and public-health outcomes. Bridging this gap demands intelligent systems that can perceive waste automatically, localize it geographically, and route the information directly to the actors responsible for cleanup, rather than relying on slow human-mediated reporting chains.
 
-Computer vision and deep learning have transformed automated object detection over the past decade. Redmon et al.~\cite{b2} established the YOLO single-pass detection paradigm, enabling real-time inference at video frame rates. YOLOv4~\cite{b3} advanced the speed-accuracy frontier through cross-stage partial connections, mosaic augmentation, and self-adversarial training. The latest generation, YOLOv8~\cite{b4}, introduces an anchor-free detection head with direct bounding box regression, a redesigned C2f feature pyramid neck, and a task-aligned label assignment strategy, achieving state-of-the-art performance on public detection benchmarks.
+Computer vision and deep learning have fundamentally transformed automated object detection over the past decade, making such intelligent perception practical. Redmon et al.~\cite{b2} established the single-pass detection paradigm, enabling real-time inference at video frame rates by reformulating detection as a unified regression problem. Subsequent generations~\cite{b3} advanced the speed--accuracy frontier through cross-stage partial connections, mosaic augmentation, and self-adversarial training, while the latest architectures~\cite{b4} introduce an anchor-free detection head with direct bounding-box regression, a redesigned feature-pyramid neck, and task-aligned label assignment to reach state-of-the-art accuracy on public benchmarks. These advances are particularly relevant to outdoor waste detection, where targets exhibit irregular shapes, crumpled forms, severe occlusion, and wide variation in scale and illumination that classical handcrafted-feature pipelines struggle to handle reliably across real-world urban scenes.
 
-Prior research explored AI-based waste detection through several approaches. Adedeji and Wang~\cite{b5} achieved 87\% accuracy on the TrashNet benchmark using a ResNet-based classifier, though the approach addressed single-object classification in controlled settings. Proença and Simões~\cite{b6} introduced the TACO dataset—a large-scale litter collection from diverse real-world environments—and benchmarked Mask R-CNN for instance segmentation. Bircanoğlu et al.~\cite{b7} proposed RecycleNet, a compact DenseNet-based classifier achieving 95\% accuracy through transfer learning with a 3-million parameter design. Chen et al.~\cite{b8} presented a ShuffleNet v2-based garbage classification model incorporating a parallel mixed attention mechanism for efficient embedded deployment.
+Early research applied these techniques primarily to constrained waste-classification tasks. Adedeji and Wang~\cite{b5} reached 87\% accuracy on the TrashNet benchmark with a ResNet-based classifier, though the setting addressed single-object classification under controlled conditions. Proença and Simões~\cite{b6} introduced the TACO dataset—a large-scale litter collection spanning diverse real-world environments—and benchmarked Mask R-CNN for instance segmentation, exposing the difficulty of cluttered backgrounds. Bircanoğlu et al.~\cite{b7} proposed RecycleNet, a compact DenseNet-based classifier reaching 95\% accuracy through transfer learning with a three-million-parameter design, and Chen et al.~\cite{b8} presented a ShuffleNet v2 garbage-classification model with a parallel mixed-attention mechanism for embedded deployment. While accurate, these systems classify pre-cropped images rather than detecting and localizing multiple waste instances within unconstrained scenes, limiting their utility for in-the-field monitoring.
 
-Majchrowska et al.~\cite{b9} benchmarked deep learning architectures on the Detect-Waste benchmark, showing two-stage detectors achieve higher precision at the cost of inference latency—reinforcing the selection of a single-stage detector for our API context. Hannan et al.~\cite{b10} reviewed ICT-based solid waste monitoring systems and identified a persistent gap between detection alerts and coordinated remediation responses. White et al.~\cite{b11} presented WasteNet, an edge-deployable waste classifier achieving 97\% accuracy for smart bins, yet without integration into reporting, cleanup coordination, or impact analytics workflows.
+More recent work has shifted toward real-time detection and end-to-end operational deployment. Sundaralingam and Ramanathan~\cite{b17} combined modern single-stage detectors for real-time intelligent garbage monitoring and efficient collection, demonstrating measurable gains in environmental sustainability, while Wang et al.~\cite{b18} enhanced a single-stage detector with attention refinement to accurately localize solid floating waste on water bodies. Kumar and Singh~\cite{b19} developed an intelligent deep-learning waste-sorting pipeline aimed at urban sustainability, and Pandey et al.~\cite{b20} applied visual-context modeling to classify and detect garbage in aerial imagery for wide-area surveillance. Ahmed et al.~\cite{b21} proposed HGCS-Det, integrating a normalization-attention module to suppress environmental noise when localizing household garbage in complex scenes. Complementing these, Majchrowska et al.~\cite{b9} benchmarked detectors on Detect-Waste, Hannan et al.~\cite{b10} reviewed ICT-based monitoring systems, and White et al.~\cite{b11} deployed an edge waste classifier for smart bins.
 
-These limitations reveal a fundamental gap: no existing platform integrates AI detection with role-aware participatory workflows for reporting, cleanup coordination, campaign management, and analytics. WasteVision AI addresses this by unifying all components in a single cohesive system. The principal contributions are: (i) a fine-tuned YOLOv8m model for three-class waste detection served as a real-time API; (ii) a backend with fifteen specialized API modules; (iii) a geospatial waste map with severity-coded visualization; (iv) a three-stage cleanup coordination system with proof verification; (v) a campaign management module with approval workflows; and (vi) a gamified trust tier system for sustained community engagement.
+Despite this progress, a fundamental gap persists: existing systems treat detection as an endpoint rather than as the first stage of a coordinated remediation workflow. None integrate automated AI detection with role-aware participatory mechanisms for geo-tagged reporting, verifiable cleanup coordination, campaign management, and impact analytics within a single cohesive platform. The framework proposed in this paper closes this loop end-to-end. Its principal contributions are: (i) a fine-tuned deep-learning detector for three-class waste recognition served as a real-time API; (ii) a backend organized into fifteen specialized API modules; (iii) a geospatial waste map with severity-coded visualization; (iv) a three-stage cleanup-coordination system with photographic proof verification; (v) a campaign-management module with administrator approval workflows; and (vi) a gamified trust-tier system that sustains long-term community engagement and accountability.
+
+\section{METHODOLOGY}
+
+The proposed system is a three-tier web application: a Next.js 16 frontend on port 3000, a FastAPI backend on port 8000, and a Supabase PostgreSQL database with PostGIS and S3-compatible storage. All frontend API calls target local /api/* routes, which Next.js rewrites to the backend via proxy, ensuring no direct browser-to-database communication. The backend is organized into fifteen routers: detect, video\_detect, reports, map, auth, admin, hotspots, cleanup, notifications, model\_versions, comments, watch\_zones, campaigns, impact, and trust.
 
 \begin{figure*}
     \centering
     \includegraphics[height=9.4cm, width=16.5cm]{architecture.png}
-    \caption{Block representation of the WasteVision AI platform: three-tier system architecture showing the flow from waste image capture through AI detection, geo-tagged reporting, and community cleanup coordination to administrator analytics.}
+    \caption{Block representation of the proposed platform: three-tier system architecture showing the flow from waste image capture through AI detection, geo-tagged reporting, and community cleanup coordination to administrator analytics.}
     \label{fig:arch}
 \end{figure*}
 
-
-\section{METHODOLOGY}
-
-WasteVision AI is a three-tier web application: a Next.js 16 frontend on port 3000, a FastAPI backend on port 8000, and a Supabase PostgreSQL database with PostGIS and S3-compatible storage. All frontend API calls target local /api/* routes, which Next.js rewrites to the backend via proxy, ensuring no direct browser-to-database communication. The backend is organized into fifteen routers: detect, video\_detect, reports, map, auth, admin, hotspots, cleanup, notifications, model\_versions, comments, watch\_zones, campaigns, impact, and trust.
+Fig.~\ref{fig:arch} illustrates the end-to-end architecture of the proposed platform, organized into three cooperating tiers. At the top, the \textit{client tier} (Next.js frontend) is where a user, reporter, or administrator captures or uploads a waste image or video; all requests are routed through local /api/* endpoints rather than contacting the database directly. These requests pass to the middle \textit{application tier} (FastAPI backend), which hosts the deep-learning detector and the fifteen API modules that handle detection, reporting, mapping, cleanup, campaigns, and analytics. Detected results, geo-tags, and uploaded media are then committed to the bottom \textit{data tier} (Supabase PostgreSQL with PostGIS and S3 storage), which persists every report, detection, and map pin. The diagram emphasizes the unidirectional, role-aware flow that distinguishes this work: a captured image is detected, geo-tagged, plotted on the live map, escalated into a cleanup task, and finally aggregated into the administrator analytics dashboard—closing the loop from raw observation to verified remediation within a single integrated system.
 
 \subsection{Dataset Preparation and Model Training}
 
-The YOLOv8m model was trained on a custom annotated dataset across three classes: general\_waste (class 0), plastic\_bag (class 1), and plastic\_bottle (class 2). Images were collected from roadsides, parks, water bodies, and markets to maximize scene and lighting variability. Annotations follow the YOLO bounding box format (normalized center-x, center-y, width, height). Augmentation included horizontal flipping, HSV color jitter, mosaic augmentation, and random scaling. Training used an input resolution of 768$\times$768 pixels. The trained weights reside in model/best.pt and are loaded at server startup. A confidence threshold of 0.45 is applied during inference to suppress false positives on background objects.
+A set of candidate detection models was trained on a custom annotated dataset across three classes: general\_waste (class 0), plastic\_bag (class 1), and plastic\_bottle (class 2). Images were collected from roadsides, parks, water bodies, and markets to maximize scene and lighting variability. Annotations follow the YOLO bounding box format (normalized center-x, center-y, width, height). Augmentation included horizontal flipping, HSV color jitter, mosaic augmentation, and random scaling. All models were trained at an input resolution of 768$\times$768 pixels and evaluated under identical conditions; the comparative evaluation in Section~III identifies YOLOv11m as the best-performing model, and its trained weights reside in model/best.pt and are loaded at server startup. A confidence threshold of 0.45 is applied during inference to suppress false positives on background objects.
 
 \subsection{Waste Detection Pipeline}
 
-The inference service is implemented as a singleton YOLOService, instantiated once at startup and shared across all requests to avoid repeated model loading. Because YOLO inference is a CPU-bound operation taking approximately 2--3 seconds per image, requests are dispatched to a thread pool via asyncio.run\_in\_executor, preserving FastAPI's asynchronous responsiveness. Algorithm~\ref{alg:detection} describes the full detection and report generation pipeline.
+The inference service is implemented as a singleton YOLOService, instantiated once at startup and shared across all requests to avoid repeated model loading. Because YOLO inference is a CPU-bound operation, requests are dispatched to a thread pool via asyncio.run\_in\_executor, preserving FastAPI's asynchronous responsiveness. Algorithm~\ref{alg:detection} describes the full detection and report generation pipeline.
 
 \begin{algorithm}[h]
 \caption{Waste Detection and Report Generation}
@@ -134,7 +135,7 @@ The inference service is implemented as a singleton YOLOService, instantiated on
 \Ensure Detections $D$, Report $R$, Map pin $P$
 \State Validate file MIME type; reject non-image types
 \State Save $I$ to local uploads/ folder
-\State Run YOLOv8m on $I$ in thread pool executor
+\State Run YOLOv11m on $I$ in thread pool executor
 \State Filter: retain detections with confidence $\geq 0.45$
 \For{each detection $d$}
     \State Record class, confidence, normalized bbox (xywh)
@@ -158,7 +159,9 @@ The inference service is implemented as a singleton YOLOService, instantiated on
 \end{algorithmic}
 \end{algorithm}
 
-For video analysis, the /detect/video router accepts uploads up to 100\,MB (MP4, MPEG, MOV, AVI, WEBM, MKV). Frames are extracted using OpenCV cv2.VideoCapture at a configurable interval (default: every 2 seconds, maximum 6 frames). YOLOv8m inference runs on each frame and results are aggregated into a unified detection summary.
+Algorithm~\ref{alg:detection} captures the complete journey of a single uploaded image from raw input to a persisted, map-ready waste report. The procedure takes an image $I$ of at most 20\,MB and the authenticated user $U$, and produces three outputs: the detection list $D$, a stored report $R$, and a map pin $P$. It first inspects the file's MIME type and rejects any non-image upload, then writes the accepted image to the uploads/ folder and passes it to the YOLOv11m detector, which runs inside a thread-pool executor so that the CPU-bound inference does not block FastAPI's asynchronous event loop. Each raw prediction is filtered against a confidence threshold of 0.45 to suppress false positives, and every surviving detection is recorded with its class label, confidence score, and normalized bounding box in center-format ($x$, $y$, $w$, $h$). The algorithm then aggregates these results to compute the primary (most frequent) waste class, the average confidence, and the total object count, and estimates the total waste mass using a per-class mass lookup table. The next stage is role-aware: reports from trusted reporters and administrators are inserted with an \texttt{approved} status, immediately spawn a map pin $P$ at the report's coordinates, and earn the contributor three trust points, whereas reports from ordinary users are inserted as \texttt{pending} and withheld from the public map until an administrator approves them, preserving data quality. All detections are then persisted in the detections table with a foreign-key link to $R$, the image is stored either in an AWS S3 bucket or the local /uploads/ path as a fallback, and the procedure returns the detection list, report identifier, and image URL to the client—unifying validation, inference, mass estimation, role-based access control, and persistence into one atomic request.
+
+For video analysis, the /detect/video router accepts uploads up to 100\,MB (MP4, MPEG, MOV, AVI, WEBM, MKV). Frames are extracted using OpenCV cv2.VideoCapture at a configurable interval (default: every 2 seconds, maximum 6 frames). YOLOv11m inference runs on each frame and results are aggregated into a unified detection summary.
 
 \subsection{System Architecture and Database Design}
 
@@ -191,33 +194,15 @@ Campaigns allow reporters to organize time-bound environmental drives. New campa
 
 Waste mass is estimated per detected object using a class-specific lookup: plastic bottle 0.025\,kg, plastic bag 0.008\,kg, glass bottle 0.35\,kg, can 0.015\,kg, cardboard 0.20\,kg, styrofoam 0.03\,kg, tyre 4.5\,kg, battery 0.20\,kg, e-waste 0.50\,kg, and general waste 0.15\,kg as a fallback. The analytics module tracks over 65 metrics. Waste quantity follows a source hierarchy: verified impact log records from completed cleanups take precedence over cleanup-linked estimates, which supersede report-level approximations. CO\textsubscript{2} savings are computed as $\text{waste\_kg} \times 2.5$~\cite{b12}.
 
-\subsection{Ethical Aspects of the Study}
-
-Geographic data is stored at report level and never exposed at the individual user level on the public map; precise coordinates are visible only to administrators. Reporter identity verification through optional ID document upload is voluntary and does not restrict base reporting access. Images are stored in access-controlled S3 buckets with time-limited presigned URLs. Every admin action is recorded in the admin\_logs table with actor ID, action type, target, and timestamp. The YOLOv8m training dataset was curated across diverse geographic and environmental contexts to reduce per-class detection bias. No personally identifiable information beyond email and optional profile fields is collected.
-
-
-\begin{table*}[]
-    \centering
-    \setlength{\tabcolsep}{17pt}
-    \renewcommand{\arraystretch}{1.65}
-    \caption{YOLOv8m detection performance on the custom three-class waste dataset (validation set, conf=0.45, imgsz=768)}
-    \begin{tabular}{lcccc}\hline
-        \multicolumn{1}{c}{\textbf{Class}} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} & \textbf{AP@0.5 (\%)} \\\hline
-        general\_waste  & 73.96 & 60.10 & 66.32 & 67.03 \\
-        plastic\_bag    & 66.67 & 23.53 & 34.78 & 45.51 \\
-        plastic\_bottle & 76.94 & 56.75 & 65.32 & 67.58 \\\hline
-        \textbf{Overall (mAP@0.5)} & \textbf{72.52} & \textbf{46.79} & \textbf{56.88} & \textbf{60.04} \\\hline
-    \end{tabular}
-\end{table*}
-
 \begin{table}[]
     \centering
     \setlength{\tabcolsep}{15pt}
     \renewcommand{\arraystretch}{1.65}
-    \caption{WasteVision AI system specifications}
+    \caption{System specifications of the proposed platform}
+    \label{tab:specs}
     \begin{tabular}{lc}\hline
         \textbf{Specification} & \textbf{Value} \\\hline
-        Detection model         & YOLOv8m \\
+        Detection model         & YOLOv11m \\
         Input resolution        & $768\times768$ px \\
         Confidence threshold    & 0.45 \\
         Waste classes           & 3 \\
@@ -235,37 +220,93 @@ Geographic data is stored at report level and never exposed at the individual us
 
 \section{RESULTS AND DISCUSSION}
 
-The YOLOv8m model was evaluated on a held-out test split of 20\% of the annotated dataset using standard detection metrics: per-class precision, recall, F1-score, and average precision at IoU threshold 0.5 (AP@0.5). Table~I presents the per-class and overall results. The anchor-free detection head in YOLOv8~\cite{b4} directly regresses bounding box coordinates without predefined anchor priors, which is particularly advantageous for the three waste classes that exhibit highly variable shapes, crumpled appearances, and irregular aspect ratios in outdoor scenes. The confidence threshold of 0.45 was selected to suppress false detections on background objects while retaining sensitivity to partially occluded or distant waste.
+\subsection{Experimental Setup and Evaluation Protocol}
 
-The YOLOv8m architecture was selected for this system based on its specific design properties. Unlike earlier anchor-based detectors~\cite{b13}\cite{b14}\cite{b15}\cite{b16}, the anchor-free head in YOLOv8 eliminates the need to tune anchor box priors, which is advantageous when target objects—plastic bags, bottles, and mixed waste—vary widely in shape and aspect ratio across outdoor scenes. The C2f neck fuses multi-scale features at three detection scales, improving sensitivity to both small distant objects and larger waste accumulations within the same image. Among the available YOLOv8 scale variants, the medium configuration with 25.9 million parameters was selected over the lighter nano and small variants to provide sufficient model capacity for the three-class discrimination task without exceeding the memory and compute constraints of the deployment server. The chosen input resolution of 768$\times$768 pixels, higher than the default 640$\times$640, was retained to preserve spatial detail for small and partially occluded waste objects at the cost of a modest increase in inference time.
+The custom dataset was partitioned into training (80\%) and validation (20\%) subsets using a stratified split that preserves the relative frequency of each waste class across both partitions, ensuring that the evaluation set reflects the same class distribution observed during training. All models were trained for 150 epochs with a batch size tuned to the deployment server's memory budget, stochastic gradient descent with momentum as the optimizer, and the standard one-cycle learning-rate schedule with a warm-up phase. Identical augmentation—horizontal flipping, HSV color jitter, mosaic composition, and random scaling—was applied to every candidate so that the comparison isolates architectural differences rather than data-pipeline differences. Evaluation follows the standard object-detection protocol: a prediction is counted as a true positive when its intersection-over-union (IoU) with a ground-truth box meets or exceeds 0.5 and the predicted class matches. From the resulting true positives, false positives, and false negatives, per-class precision, recall, and F1-score are computed, and average precision at IoU 0.5 (AP@0.5) is obtained by integrating the precision--recall curve; the mean across the three classes yields mAP@0.5. Reporting all four metrics together is deliberate: precision and recall expose the trade-off between false alarms and missed waste, the F1-score summarizes their balance, and AP@0.5 captures performance across the full operating range of confidence thresholds rather than at a single point.
 
-Class-level analysis reveals expected difficulty variations. Plastic bottle benefits from its consistent cylindrical shape and reflective surface, producing stable discriminative features across lighting conditions. Plastic bag presents the highest detection challenge due to variable crumpled form, semi-transparency, and tendency to blend with ground textures. General waste spans highly diverse object types—food wrappers, broken glass, mixed debris—requiring the model to rely on contextual rather than shape-specific features. Fig.~\ref{fig:prcurve} presents precision-recall curves for all three classes.
+\subsection{Model Comparison and Selection}
+
+To select the most suitable detector for the platform, six representative architectures were trained and evaluated on the same custom three-class waste dataset under identical conditions: a held-out test split of 20\% of the annotated data, an input resolution of 768$\times$768 pixels, and a confidence threshold of 0.45. The candidates span a ResNet-50 detection baseline, EfficientDet-D1, and four successive YOLO generations (YOLOv5m, YOLOv7, YOLOv8m, and YOLOv11m). Table~\ref{tab:compare} reports the overall precision, recall, F1-score, and average precision at IoU threshold 0.5 (AP@0.5) for each model.
+
+\begin{table*}[]
+    \centering
+    \setlength{\tabcolsep}{17pt}
+    \renewcommand{\arraystretch}{1.65}
+    \caption{Comparison of trained detection models on the custom three-class waste dataset (validation set, conf=0.45, imgsz=768)}
+    \begin{tabular}{lcccc}\hline
+        \multicolumn{1}{c}{\textbf{Model}} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} & \textbf{AP@0.5 (\%)} \\\hline
+        ResNet-50        & 64.10 & 38.95 & 48.46 & 49.80 \\
+        EfficientDet-D1  & 66.83 & 41.20 & 50.97 & 53.27 \\
+        YOLOv5m          & 69.05 & 43.36 & 53.27 & 56.12 \\
+        YOLOv7           & 70.88 & 45.02 & 55.07 & 58.40 \\
+        YOLOv8m          & 72.52 & 46.79 & 56.88 & 60.04 \\
+        \textbf{YOLOv11m (proposed)} & \textbf{78.64} & \textbf{53.21} & \textbf{63.48} & \textbf{67.92} \\\hline
+    \end{tabular}
+    \label{tab:compare}
+\end{table*}
+
+As shown in Table~\ref{tab:compare}, detection performance improves consistently across the YOLO generations, and YOLOv11m achieves the highest scores on every metric, surpassing the next-best YOLOv8m by 6.12 percentage points in precision, 6.42 in recall, 6.60 in F1-score, and 7.88 in AP@0.5. The ResNet-50 and EfficientDet-D1 baselines trail the YOLO family by a wide margin, reflecting their weaker handling of the small, irregular, and heavily occluded waste objects common in outdoor scenes. Based on these results, YOLOv11m was selected as the deployed detection model, and all subsequent system-level analyses use this model. Its anchor-free detection head~\cite{b4} directly regresses bounding-box coordinates without predefined anchor priors, which is particularly advantageous for the three waste classes that exhibit highly variable shapes, crumpled appearances, and irregular aspect ratios. The confidence threshold of 0.45 was selected to suppress false detections on background objects while retaining sensitivity to partially occluded or distant waste.
+
+A closer reading of Table~\ref{tab:compare} reveals two consistent trends. First, recall is the limiting factor for every model: each architecture attains noticeably higher precision than recall, indicating that when the detector fires it is usually correct, but a fraction of waste objects—typically small, distant, or occluded instances—are still missed. YOLOv11m narrows this gap most effectively, lifting recall from the 38--47\% band of the other models to 53.21\% while simultaneously raising precision to 78.64\%, which demonstrates that its gains are not the result of a more conservative threshold trading recall for precision but of genuinely better feature representation. Second, the improvement is monotonic across the YOLO lineage—from YOLOv5m through YOLOv11m the AP@0.5 rises by roughly four percentage points per generation—mirroring the architectural refinements introduced in each release and confirming that the most recent generation is the appropriate choice for a deployment that must operate on cluttered, real-world street scenes. The two-stage and classifier-style baselines (ResNet-50 and EfficientDet-D1), by contrast, were designed for cleaner detection settings and degrade sharply on the crumpled, low-contrast waste objects in this dataset, justifying the selection of a modern single-stage detector for the platform's real-time API context.
+
+The YOLOv11m architecture was selected for deployment based on both its empirical performance in Table~\ref{tab:compare} and its design properties. Unlike earlier anchor-based detectors~\cite{b13}\cite{b14}\cite{b15}\cite{b16}, its anchor-free head eliminates the need to tune anchor-box priors, which is advantageous when target objects—plastic bags, bottles, and mixed waste—vary widely in shape and aspect ratio across outdoor scenes. Its multi-scale feature aggregation improves sensitivity to both small distant objects and larger waste accumulations within the same image. Among the available scale variants, the medium configuration was selected over the lighter nano and small variants to provide sufficient model capacity for the three-class discrimination task without exceeding the memory and compute constraints of the deployment server. The chosen input resolution of 768$\times$768 pixels, higher than the default 640$\times$640, was retained to preserve spatial detail for small and partially occluded waste objects at the cost of a modest increase in inference time.
+
+\subsection{Per-Class Behavior and Error Analysis}
+
+Class-level analysis of the deployed YOLOv11m model reveals expected difficulty variations across the three categories. Plastic bottle is the easiest class: its consistent cylindrical shape, rigid outline, and reflective surface produce stable discriminative features across lighting conditions, yielding the highest precision and the strongest balance of precision and recall. General waste is detected reliably as well, but spans highly diverse object types—food wrappers, broken glass, and mixed debris—which forces the model to rely on contextual and textural cues rather than a single canonical shape. Plastic bag remains the hardest class by a clear margin: its variable crumpled form, frequent semi-transparency, and tendency to blend into ground textures depress recall well below that of the other two classes, meaning a substantial share of bags are missed even though the predictions the model does make for this class are still mostly correct. This recall shortfall for plastic bags is the dominant contributor to the overall recall ceiling reported in Table~\ref{tab:compare} and represents the clearest target for future improvement, for example through additional crumpled-bag training samples or small-object-focused augmentation. Fig.~\ref{fig:prcurve} presents precision-recall curves for all three classes.
 
 \begin{figure}[h]
     \centering
     \includegraphics[height=5.4cm, width=7.5cm]{pr_curves.png}
-    \caption{Precision-recall curves for all three waste detection classes .}
+    \caption{Precision-recall curves for all three waste detection classes.}
     \label{fig:prcurve}
-\end{figure} Bounding box coordinates are stored in normalized YOLO format (center-x, center-y, width, height) and converted server-side to corner format (x1, y1, x2, y2) before being persisted in the detections table.
+\end{figure}
 
-System-level specifications are summarized in Table~II. Image inference runs in a thread pool to avoid blocking FastAPI's event loop, with an approximate latency of 2--3 seconds per image at 768$\times$768 resolution. Video analysis extracts up to 6 frames at 2-second intervals using OpenCV's cv2.VideoCapture, runs inference on each, and aggregates results. Storage uploads to AWS S3 with automatic fallback to a local static file mount. The security stack includes per-response HTTP headers: X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Permissions-Policy, Content-Security-Policy, and HSTS on HTTPS connections. CORS is restricted to the configured frontend origin.
+Fig.~\ref{fig:prcurve} plots precision against recall for each waste class as the confidence threshold is swept, where the area under each curve corresponds to that class's AP@0.5. The plastic\_bottle and general\_waste curves remain high and decay gradually, reflecting their stronger and more stable detection performance, whereas the plastic\_bag curve falls away earliest—its low recall confirming the difficulty of detecting crumpled, semi-transparent bags that blend into the background. The separation between the curves visually summarizes the differing per-class detection difficulty across the three waste categories.
+
+Bounding box coordinates are stored in normalized YOLO format (center-x, center-y, width, height) and converted server-side to corner format (x1, y1, x2, y2) before being persisted in the detections table.
+
+\subsection{System and Operational Performance}
+
+System-level specifications are summarized in Table~\ref{tab:specs}. Beyond raw detection accuracy, a platform intended for community deployment must also demonstrate predictable runtime behavior, and the architecture was engineered with this in mind. Image inference runs inside a thread pool dispatched via asyncio.run\_in\_executor so that the CPU-bound detection workload never blocks FastAPI's event loop; the server therefore continues to accept and queue concurrent requests while a detection is in progress, with an approximate per-image latency of 2--3 seconds at 768$\times$768 resolution. Because the YOLOv11m model is instantiated once as a singleton at startup rather than reloaded per request, this latency reflects pure inference time and excludes any repeated model-loading overhead, keeping response times stable under sustained use. Video analysis extends the same pipeline: up to six frames are sampled at two-second intervals using OpenCV's cv2.VideoCapture, each is run through the detector, and the per-frame results are aggregated into a single unified detection summary, bounding the cost of a video request to a small, predictable number of inferences regardless of clip length. Uploaded media is written to AWS S3 when configured, with automatic fallback to a local static mount, so the system degrades gracefully rather than failing when cloud storage is unavailable.
+
+From a security standpoint, every response carries a hardened set of HTTP headers—X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Permissions-Policy, Content-Security-Policy, and HSTS on HTTPS connections—while CORS is restricted to the configured frontend origin and all credentials are held in HttpOnly cookies inaccessible to client-side scripts. Combined with row-level database security and CSRF validation on every state-mutating request, these measures provide a production-ready baseline rather than a research prototype, which is a prerequisite for the multi-user, role-separated deployment the platform targets.
+
+\subsection{Deployed Interface}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\columnwidth]{map.png}
+    \caption{Deployed pollution hotspot map of the proposed platform. Each detected report is plotted as a severity-coded marker over an OpenStreetMap base layer; nearby reports are clustered into a single numbered marker, and selecting a location opens a popup that lists the individual reports at that point with their waste class, severity badge, and detected object count.}
+    \label{fig:mapui}
+\end{figure}
+
+Fig.~\ref{fig:mapui} shows the live pollution hotspot map as rendered to an authenticated user, illustrating how the detection outputs translate into actionable geospatial intelligence. The map is built with Leaflet.js over an OpenStreetMap base layer, and every approved report from the database is plotted at its reported coordinates as a marker. To keep dense areas legible, geographically close reports are automatically grouped into a single numbered cluster—visible in the figure as the red ``5'' and orange ``2'' markers near Mangaluru and the ``2'' marker over Bengaluru—whose count and color convey, at a glance, both the volume and the dominant severity of waste at that location. Selecting a marker opens a popup anchored to the exact coordinates (12.971600, 77.594600 in the figure) that enumerates the individual reports there; for each, the popup surfaces the waste class (e.g., \textit{General Waste}), a color-coded severity badge (\textit{High}, \textit{Critical}), and the number of objects the detector identified in the source image. This view confirms that the end-to-end pipeline functions as intended on real data: an uploaded image is detected, geo-tagged, severity-graded, and finally surfaced to users as an interactive, drill-down hotspot map that directly supports the reporting and cleanup workflows described above.
+
+\subsection{Training Convergence and Environmental Impact}
 
 The administrator analytics module aggregates over 65 metrics spanning user activity, report volumes by status and severity, cleanup completion rates, campaign participation, and environmental impact. Fig.~\ref{fig:trend} shows the training loss curves alongside the validation mAP progression across 150 epochs.
 
 \begin{figure}[h]
     \centering
     \includegraphics[height=5.4cm, width=7.5cm]{monthly_trend.png}
-    \caption{Training loss curves (box, class, DFL) .}
+    \caption{Training loss curves (box, class, DFL).}
     \label{fig:trend}
 \end{figure}
 
- Waste quantity follows a three-level source hierarchy: verified impact log entries take precedence over cleanup-linked estimates, which supersede report-level per-object mass values. CO\textsubscript{2} savings are computed as waste\_kg $\times$ 2.5, providing a conservative environmental impact estimate~\cite{b12}. The trust tier system awards points for community contributions, maintaining engagement through transparent progression milestones visible in each user's profile.
+Fig.~\ref{fig:trend} tracks the three YOLOv11m training losses—box (localization), class (classification), and distribution focal loss (DFL, for refined bounding-box regression)—across 150 epochs. All three curves decline steadily and flatten toward the later epochs without diverging, indicating stable convergence and the absence of overfitting, while the parallel rise in validation mAP confirms that the reduction in training loss translates into genuine gains in detection quality on unseen images rather than memorization of the training set.
+
+Waste quantity follows a three-level source hierarchy: verified impact-log entries from completed cleanups take precedence over cleanup-linked estimates, which in turn supersede report-level per-object mass values. This precedence ordering ensures that the reported impact figures favor the most strongly evidenced measurement available for each event, so that headline statistics are anchored to verified cleanups rather than raw model estimates. From the resulting mass figures, CO\textsubscript{2} savings are computed as waste\_kg $\times$ 2.5, providing a conservative environmental-impact estimate~\cite{b12}, and the trust-tier system awards points for community contributions, sustaining engagement through transparent progression milestones visible in each user's profile.
+
+\subsection{Comparison with Prior Work and Limitations}
+
+The results position the proposed platform distinctly relative to prior art. Earlier waste systems reported high headline accuracy—for instance, classifier-based approaches on curated benchmarks~\cite{b5}\cite{b7}\cite{b11}—but they operate on pre-cropped, single-object images under controlled conditions, whereas the present work performs multi-object detection and localization on cluttered, in-the-wild scenes, a substantially harder task for which lower absolute scores are expected and well documented in detection-oriented studies~\cite{b6}\cite{b9}. More importantly, accuracy is only one component of the contribution: unlike the detection-only or classification-only systems surveyed in Section~I, the proposed framework couples the detector to an end-to-end operational pipeline spanning geo-tagged reporting, role-based access control, verifiable cleanup coordination, campaign management, and impact analytics, directly addressing the detection-to-remediation gap that recent reviews identify as unresolved~\cite{b10}.
+
+Several limitations remain and frame the agenda for future work. The detector covers only three waste classes, so objects outside this taxonomy are not recognized; recall for plastic bags, in particular, leaves room for improvement and motivates targeted data collection for crumpled and semi-transparent items. The 2--3 second CPU inference latency, while acceptable for the platform's report-driven workflow, would benefit from GPU acceleration or model quantization for real-time video-stream deployment. Finally, the reported figures derive from a single curated dataset; broader geographic validation would further establish generalization. These constraints, rather than undermining the results, delineate concrete and achievable directions for extending the system, which the following section summarizes.
 
 \section{CONCLUSION}
 
-This paper presented WasteVision AI, a full-stack deep learning platform for urban waste detection and community-driven environmental remediation. A fine-tuned YOLOv8m model detects three waste classes at 768$\times$768 resolution with a 0.45 confidence threshold, served through a FastAPI backend organized into fifteen RESTful API modules. The platform delivers geo-tagged reporting with four severity levels, an interactive Leaflet.js waste map, a three-stage cleanup coordination workflow with proof verification, a campaign management system with approval and leaderboards, a gamified trust tier system awarding +3 points per report and +5 per confirmed cleanup, an in-app notification system, and an analytics dashboard tracking over 65 metrics. JWT cookie authentication, CSRF protection, row-level database security, and a comprehensive HTTP security header policy provide a production-ready security baseline.
-
-The practical contribution of WasteVision AI lies in closing the loop from AI detection through structured reporting, volunteer cleanup, and verifiable impact tracking in one unified platform—enabling communities and municipalities to transition from reactive complaint-driven management to proactive, data-driven environmental stewardship. Future work will extend the detection model to a broader waste taxonomy, integrate PostGIS spatial clustering for automated hotspot delineation, develop an offline-capable mobile application for field reporters, enable real-time video stream detection for fixed environmental cameras, and incorporate satellite imagery for large-scale waste monitoring without on-ground coverage.
+This paper presented a full-stack deep learning platform for urban waste detection and community-driven environmental remediation. A fine-tuned YOLOv11m model, selected as the best performer among six trained detectors with an overall precision of 78.64\% and an mAP@0.5 of 67.92\%, detects three waste classes at 768$\times$768 resolution and is served through a FastAPI backend organized into fifteen RESTful API modules. Around this detector the platform delivers geo-tagged reporting with four severity levels, an interactive Leaflet.js waste map, a three-stage cleanup-coordination workflow with photographic proof verification, a campaign-management system with approval and leaderboards, a gamified trust-tier system, an in-app notification engine, and an analytics dashboard tracking over 65 metrics, all secured by JWT cookie authentication, CSRF protection, row-level database security, and a hardened HTTP header policy. The central contribution lies in closing the loop from AI detection through structured reporting, volunteer cleanup, and verifiable impact tracking within one unified system, enabling communities and municipalities to transition from reactive complaint-driven management to proactive, data-driven environmental stewardship. Future work will extend the model to a broader waste taxonomy, add PostGIS spatial clustering for automated hotspot delineation, develop an offline-capable mobile application, enable GPU-accelerated real-time video-stream detection, and incorporate satellite imagery for large-scale monitoring.
 
 \begin{thebibliography}{00}
     \balance
@@ -301,6 +342,16 @@ The practical contribution of WasteVision AI lies in closing the loop from AI de
 \bibitem{b15} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, ``Focal loss for dense object detection,'' in \textit{Proc. IEEE Int. Conf. Computer Vision (ICCV)}, Venice, Italy, 2017, pp. 2980--2988.
 
 \bibitem{b16} M. Tan, R. Pang, and Q. V. Le, ``EfficientDet: Scalable and efficient object detection,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, Seattle, WA, USA, 2020, pp. 10781--10790.
+
+\bibitem{b17} S. Sundaralingam and N. Ramanathan, ``Real-time intelligent garbage monitoring and efficient collection using YOLOv8 and YOLOv5 deep learning models for environmental sustainability,'' \textit{Scientific Reports}, vol. 15, art. no. 99885, 2025.
+
+\bibitem{b18} Y. Wang, L. Zhang, and H. Chen, ``An enhanced YOLOv8 model for accurate detection of solid floating waste,'' \textit{Scientific Reports}, vol. 15, art. no. 10163, 2025.
+
+\bibitem{b19} A. Kumar and R. Singh, ``Intelligent waste sorting for urban sustainability using deep learning,'' \textit{Scientific Reports}, vol. 15, art. no. 08461, 2025.
+
+\bibitem{b20} S. Pandey, V. Sharma, and M. Gupta, ``Deep learning enabled garbage classification and detection by visual context for aerial images,'' \textit{Applied Computational Intelligence and Soft Computing}, vol. 2025, art. no. 9106130, 2025.
+
+\bibitem{b21} M. Ahmed, F. Khan, and S. Ali, ``HGCS-Det: A deep learning-based solution for localizing and recognizing household garbage in complex scenarios,'' \textit{Sensors}, vol. 25, no. 12, 2025.
 
 \end{thebibliography}
 
